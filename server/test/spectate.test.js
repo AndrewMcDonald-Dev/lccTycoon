@@ -135,6 +135,10 @@ test('with spectateDelayMs, spectators see each racer\'s screen that much later'
     ann.conn.onWrite = () => { if (!annAt && gameRows(ann.conn) !== before) annAt = performance.now(); };
     cat.conn.onWrite = () => { if (annAt && !catAt && gameRows(cat.conn) === gameRows(ann.conn)) catAt = performance.now(); };
     ann.game.pushKeys('?');                                    // help screen: a big change on ann's screen
+    await until(() => annAt);
+    key(room, cat, 'b'); key(room, cat, 's');                   // a full repaint inside the delay window
+    room.resize(cat, 31, 101); room.resize(cat, 31, 100);       // and two resize repaints
+    assert.strictEqual(gameRows(cat.conn), before, 'a repaint does not show the live screen early');
     await until(() => catAt);
     assert.ok(catAt - annAt >= delay - 5, `shown ${Math.round(catAt - annAt)} ms after ann saw it`);
     // the delay line holds about delay / FRAME_MS frames, not the whole race

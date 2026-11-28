@@ -386,6 +386,7 @@ class Room {
 
   // Never lets an error reach the racer's own game.
   framePresented(racer, addr) {
+    if (racer.result) return;       // already out: its spectators were moved on when the result was recorded
     // A racer who just finished presents its end screen (a win, before any sleep): record the
     // finish now and move spectators on, so they never see the end screen.
     try {
