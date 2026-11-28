@@ -34,7 +34,7 @@ to fight and when to sneak past, and which part to swap in.
 ## Scope
 
 - In: title screen; procedurally generated floors (rooms + corridors, doors, stairs),
-  10 depths; FOV radius ~8 with remembered tiles; time-unit scheduler (propulsion sets
+  10 depths; FOV radius ~8 with remembered tiles and seen floor parts; time-unit scheduler (propulsion sets
   your speed); 8 slots (2 propulsion, 1 power, 3 weapon, 2 utility) + 4 inventory; 26
   parts in 3 tiers; energy (power regen, weapons cost energy); ranged fire mode with
   target cycling, bump melee; damage spread over parts and the core; 9 robot types with
@@ -98,7 +98,8 @@ are too short; `Weapons held  Dist N` (`A_WARN`) when all ranged weapons are hol
 else `No ranged  Dist N`. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
 with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look --` to
 inspect what is under the cursor: a visible robot (same name/HP/hit preview as Target),
-else a floor item on a known tile (name, `[<kind> <stat>]  hp/max`, tile kind + distance),
+else a floor item on a visible tile or a previously seen one on a remembered tile (name,
+`[<kind> <stat>]  hp/max`, tile kind + distance),
 else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`, `Rubble`,
 plus `You (core)` on the player or `Remembered` off-LOS), else `Unexplored`. Panel row 22
 is a status line showing the active auto-action (`Running...` / `Resting...` /
