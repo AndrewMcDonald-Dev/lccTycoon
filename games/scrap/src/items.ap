@@ -5,7 +5,7 @@
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; itm_clear        ()                         -> -        free every record (new floor / new game)
-;; itm_place        r0=x r1=y r2=part r3=hp    -> r0=item index, or -1 (pool full or no free walkable tile). If (x,y) already holds an item, uses the nearest walkable
+;; itm_place        r0=x r1=y r2=part r3=hp    -> r0=item index, or -1 (pool full or no free walkable tile); clears st_item_seen[index]. If (x,y) already holds an item, uses the nearest walkable
 ;;                   item-free tile within distance 2 (never T_STAIRS or T_FIXTURE, including (x,y) itself).
 ;; itm_at           r0=x r1=y                  -> r0=item index on that tile, -1 none
 ;; itm_remove       r0=item index              -> -        free the record
@@ -217,6 +217,10 @@ itm_pl_commit:
         str r1, r2, I_Y
         ldr r1, fp, -4
         str r1, r2, I_HP
+        lea r2, st_item_seen    ; not seen yet: render remembers it only once drawn visible
+        add r2, r2, r0
+        mov r1, 0
+        str r1, r2, 0
         br itm_pl_out
 
 itm_pl_fail:

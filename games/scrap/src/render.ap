@@ -8,7 +8,8 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
-;   items  on visible tiles: the part's P_CELL
+;   items  on visible tiles: the part's P_CELL (and st_item_seen[i] = 1);
+;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG;
@@ -29,7 +30,7 @@
 ;   fp-1  band table ptr (Layer 1), then st_fov ptr (Layers 2..5)
 ;   fp-2  st_rmap - st_fov (MAP_SIZE)
 ;   fp-3  view_base = video_addr(VIEW_ROW, VIEW_COL)
-;   fp-4  remaining rows in Layer 1
+;   fp-4  remaining rows in Layer 1, then &st_item_seen[i] in Layer 2
 ren_draw:
         push r0
         push r1
@@ -116,10 +117,12 @@ ren_c1_slow:
         add r3, r3, 4
         br ren_blk_next
 
-        ; ---- Layer 2: floor items on visible tiles ------------------
+        ; ---- Layer 2: floor items (visible: P_CELL; remembered + seen: glyph in A_MEMORY)
 ren_items:
         lea r0, st_fov
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
+        lea r0, st_item_seen
+        str r0, fp, -4          ; &st_item_seen[i], parallel to r4 (fp-4 is free after Layer 1)
         lea r4, st_items
         mov r3, MAX_ITEMS
 ren_itm_lp:
@@ -128,18 +131,51 @@ ren_itm_lp:
         brz ren_itm_next
         ldr r0, r4, I_X
         ldr r1, r4, I_Y
-        ldr r2, fp, -1
-        bl ren_vis_addr         ; r0 = cell ptr if visible, else 0
+        mov r2, 0
+        bl ren_vis_addr         ; r0 = cell ptr if in the viewport, else 0
         cmp r0, 0
         brz ren_itm_next
-        mov r1, r0
+        mov r1, r0              ; r1 = cell ptr
+        ldr r0, r4, I_Y
+        sll r0, MAP_SHIFT
+        ldr r2, r4, I_X
+        add r0, r0, r2
+        ldr r2, fp, -1
+        add r2, r2, r0
+        ldr r2, r2, 0           ; FOV_* bits of the item's tile
+        and r0, r2, FOV_VISIBLE
+        brz ren_itm_mem
+        ldr r2, fp, -4
+        mov r0, 1
+        str r0, r2, 0           ; seen
         ldr r0, r4, I_PART
         bl prt_info
         cmp r0, 0
         brz ren_itm_next
         ldr r2, r0, P_CELL
+        br ren_itm_put
+ren_itm_mem:
+        and r2, r2, FOV_KNOWN
+        brz ren_itm_next        ; unknown tile
+        ldr r2, fp, -4
+        ldr r2, r2, 0
+        cmp r2, 0
+        brz ren_itm_next        ; never seen (e.g. dropped out of sight)
+        ldr r0, r4, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz ren_itm_next
+        ldr r2, r0, P_CELL
+        ld r0, ren_m_glyph
+        and r2, r2, r0
+        ld r0, ren_a_memory
+        or r2, r0
+ren_itm_put:
         str r2, r1, 0
 ren_itm_next:
+        ldr r0, fp, -4
+        add r0, r0, 1
+        str r0, fp, -4
         add r4, r4, ITEM_SIZE
         sub r3, r3, 1
         brp ren_itm_lp
@@ -793,3 +829,5 @@ ren_k_rmap_off: .word MAP_SIZE    ; st_rmap - st_fov (defs invariant 4)
 ren_c_player:   .word GL_PLAYER|A_PLAYER
 ren_m_nobg:     .word 0x0FFF
 ren_bg_armed:   .word A_ARMED_BG
+ren_m_glyph:    .word 0x00FF
+ren_a_memory:   .word A_MEMORY

@@ -11,6 +11,9 @@
 ;   'l'  MODE_LOOK cursor A_LOOK_BG on visible enemy, remembered tile, unknown tile, player
 ;   'p'  worst-case perf: all 1536 tiles visible + 32 items + 24 enemies + target
 ;   'r'  worst-case remembered perf: all 1536 tiles remembered (slowest tile branch)
+;   's'  remembered items: frame 0 marks visible items seen; frame 1 hides (1,4)
+;        (seen -> glyph in A_MEMORY), keeps never-seen item 3 hidden on its
+;        remembered tile and item 4 hidden on its unknown tile even if seen
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -41,6 +44,32 @@ drv_main:
         mov r1, 'r'
         cmp r0, r1
         brz drv_case_perf_mem
+        mov r1, 's'
+        cmp r0, r1
+        brz drv_case_seen
+        halt
+
+; ---- 's': remembered items ----------------------------------------------
+drv_case_seen:
+        bl drv_setup_scene
+        mov r0, MODE_MAP
+        st r0, st_mode
+        bl ren_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        ; (1,4) goes out of sight (remembered only); item 4 on unknown (5,4) marked seen
+        mov r0, 1
+        mov r1, 4
+        mov r2, FOV_KNOWN
+        bl drv_set_fov
+        mov r0, 1
+        lea r1, st_item_seen
+        str r0, r1, 4
+        bl ren_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
         halt
 
 ; ---- 'c': ren_tile_cell direct checks + register preservation -------
@@ -516,6 +545,9 @@ drv_clear_world:
         lea r0, st_items
         mov r1, 0
         mov r2, MAX_ITEMS*ITEM_SIZE
+        bl drv_fill_words
+        lea r0, st_item_seen
+        mov r2, MAX_ITEMS
         bl drv_fill_words
         lea r0, st_enemies
         mov r1, 0

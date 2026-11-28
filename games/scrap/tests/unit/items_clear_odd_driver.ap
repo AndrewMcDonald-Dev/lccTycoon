@@ -69,6 +69,7 @@ drv_canary3:    .word 4444
 drv_pool_or:    .word 99
 
 ; Minimal stubs for external symbols referenced by src/items.ap
+st_item_seen:   .zero MAX_ITEMS
 st_map:         .word 0
 st_px:          .word 0
                 .word 0

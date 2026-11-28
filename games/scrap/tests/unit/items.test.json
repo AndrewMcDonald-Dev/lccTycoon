@@ -13,6 +13,7 @@
           "drv_p0_x": 10,
           "drv_p0_y": 6,
           "drv_p0_hp": 9,
+          "drv_p0_seen": 0,
           "drv_empty_at": -1,
           "drv_oob_at": -1,
           "drv_bad_part": -1,

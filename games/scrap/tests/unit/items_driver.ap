@@ -36,6 +36,8 @@ drv_rm_x:
         str r1, r0, I_Y
         mov r1, 12
         str r1, r0, I_HP
+        mov r1, 1               ; slot 0 left marked seen by a previous item
+        st r1, st_item_seen
 
         bl itm_clear
         mov r0, 10
@@ -66,6 +68,8 @@ drv_rm_x:
         st r0, drv_p0_y         ; expect 6
         ldr r0, r4, I_HP
         st r0, drv_p0_hp        ; expect 9
+        ld r0, st_item_seen
+        st r0, drv_p0_seen      ; expect 0: a placed item starts unseen
 
         ; Empty tile and out-of-bounds queries
         mov r0, 11
@@ -410,6 +414,7 @@ drv_p0_y:       .word 0
 drv_p0_hp:      .word 0
 drv_empty_at:   .word 0
 drv_oob_at:     .word 0
+drv_p0_seen:    .word 0
 drv_bad_part:   .word 0
 drv_bad_oob:    .word 0
 drv_p1_idx:     .word 0
