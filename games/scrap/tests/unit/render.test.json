@@ -141,6 +141,23 @@
         "status": "halted",
         "maxStepsPerFrame": 150000
       }
+    },
+    {
+      "name": "remembered items: an item seen on a visible tile stays drawn in A_MEMORY once its tile is only remembered; never-seen items (incl. one under a visible robot; the one under the player counts as seen) and unknown tiles stay hidden",
+      "keys": "s",
+      "tail": 3,
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "st_item_seen": [1, 1, 1, 0, 1, 0, 1, 0],
+          "drv_reg_seen": 165
+        },
+        "frames": [
+          { "frame": 0, "screen": { "lines": { "4": " /*&·" } }, "colors": { "lines": { "4": " wCMb" } } }
+        ],
+        "screen": { "lines": { "4": " /*&·" } },
+        "colors": { "lines": { "4": " bCMb" } }
+      }
     }
   ]
 }

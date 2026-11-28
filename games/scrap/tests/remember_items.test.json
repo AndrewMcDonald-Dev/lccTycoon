@@ -1,0 +1,85 @@
+{
+  "scenarios": [
+    {
+      "name": "a part seen on the first floor stays on the map in A_MEMORY after auto-explore leaves its room",
+      "keys": "<space> _ o*30",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 1] },
+        "frames": [
+          {
+            "frame": 1,
+            "screen": { "matches": ["^ {12}╣·/°∙,∙····"] },
+            "colors": { "matches": ["^ {12}yywKrKr"] }
+          }
+        ],
+        "screen": { "matches": ["^ {12}╣·/°∙,∙····║"] },
+        "colors": { "matches": ["^ {12}bbbbbbbbbbbb"] }
+      }
+    },
+    {
+      "name": "a part only ever seen under a robot stays hidden once its tile is remembered (Flit on the part, then the player steps away)",
+      "clock": 2,
+      "keys": "<space> _ o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k",
+      "expect": {
+        "frames": [
+          { "frame": 204, "screen": { "matches": ["^ {24}║·∙··║ {13}║∙·····,║ {6}f "] } },
+          { "frame": 205, "screen": { "matches": ["^ {24}║·∙··║ {13}║∙·····,║ {6}· "] } }
+        ]
+      }
+    },
+    {
+      "name": "parts under the help overlay are not marked seen: closing help and stepping away in one frame leaves the tile bare, and look shows no part",
+      "clock": 64,
+      "keys": "<space>? _ !k ; h*4 j*9",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 1, 0, 1] },
+        "frames": [
+          { "frame": 2, "screen": { "matches": ["^ {29}·· {33}│"] } }
+        ],
+        "screen": { "contains": ["-- Look --", "Floor", "Remembered"] }
+      }
+    },
+    {
+      "name": "the message log overlay hides parts the same way: closing it and stepping away in one frame leaves the tile bare",
+      "clock": 64,
+      "keys": "<space>m _ !k ; h*4 j*9",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 1, 0, 1] },
+        "screen": { "contains": ["-- Look --", "Floor", "Remembered"] }
+      }
+    },
+    {
+      "name": "a part shown beside the help box (map column 61) is marked seen while help is open",
+      "clock": 41,
+      "keys": "<space>? _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 0, 0, 0] },
+        "screen": { "contains": ["SCRAPCORE - CONTROLS & GUIDE"], "matches": ["^ {3}║ {3}c \\+ dir / <.*║&·║"] }
+      }
+    },
+    {
+      "name": "help text that matches a part's cell (white '/' over a tier-1 weapon at map 39,11) does not mark the part seen",
+      "clock": 658,
+      "keys": "<space>? _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 0, 0] },
+        "screen": { "contains": ["x 1-4 / w 1-3      Drop carried / Hold weapon fire"] }
+      }
+    },
+    {
+      "name": "a part dropped under the player counts as seen (the Here line shows it)",
+      "clock": 0,
+      "keys": "<space> _ r 1 x 1",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 1, 1] },
+        "screen": { "contains": ["Here: Stub Legs", "Dropped Stub Legs."] }
+      }
+    }
+  ]
+}
