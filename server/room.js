@@ -87,6 +87,7 @@ class Room {
     console.log(`[versus] ${m.name} left (${this.members.length - 1} online)`);
     this.stopGame(m, 'left');
     m.watch = null;
+    m.specPrev.clear();
     this.members = this.members.filter(x => x !== m);
     try { m.conn.write('\x1b[0m\x1b[?25h\x1b[?1049l'); m.conn.close(); } catch (_) { /* gone */ }
     this.maybeEndRace();
@@ -394,12 +395,12 @@ class Room {
   framePresented(racer, addr) {
     // A racer who just finished presents its end screen (a win, before any sleep): record the
     // finish now and move spectators on, so they never see the end screen.
-    if (racer.game.endState !== null || racer.game.stats().state !== GAME.PLAY) {
-      this.recordResult(racer);
-      this.syncSpectators();
-      return;
-    }
     try {
+      if (racer.game.endState !== null || racer.game.stats().state !== GAME.PLAY) {
+        this.recordResult(racer);
+        this.syncSpectators();
+        return;
+      }
       const now = performance.now(), mem = racer.game.mem, b = display.readBlock(mem, addr);
       const n = 4 + b.rows * b.cols;
       let snap;

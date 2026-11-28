@@ -195,3 +195,20 @@ test('spectators never see a winner\'s end screen, even between polls', async ()
     assert.doesNotMatch(cat.conn.raw, /SURFACE REACHED|RUN SUMMARY/);
   } finally { room.close(); }
 });
+
+test('a spectator whose terminal throws cannot stop a racer\'s game', async () => {
+  const room = new Room({ build: game, pollMs: 60000, countdownMs: 0, endScreenMs: 60000 });
+  try {
+    const [ann, bob] = await startRace(room, ['ann', 'bob']);
+    const cat = room.join(term('cat'));
+    key(room, cat, 's');
+    cat.conn.write = () => { throw new Error('channel gone'); };
+    ann.game.pushKeys('.');                                    // a live frame to the broken spectator
+    await until(() => ann.game.stats().turns >= 1);
+    ann.game.poke('st_game_state', GAME.WON);                  // and a switch to bob from inside ann's present
+    await until(() => cat.watch === bob);
+    await wait(200);
+    assert.ok(ann.game && !ann.game.stopped, 'ann is still on her end screen');
+    assert.ok(bob.game && !bob.game.stopped);
+  } finally { room.close(); }
+});

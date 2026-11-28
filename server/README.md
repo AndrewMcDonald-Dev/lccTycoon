@@ -54,7 +54,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--host <addr>` | `0.0.0.0` | Address to bind |
 | `--max-players <n>` | `8` | Maximum concurrent players |
 | `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), and daily boards (`daily/`) |
-| `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time — a spectator who starts watching sees a blank screen until the delay has passed (the spectator bar's depth and the lobby's live standings are not delayed) |
+| `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time. Frames are buffered per racer from race start, so starting to watch or switching racers mid-race immediately shows that racer's screen as it was `n` ms ago; the screen is blank only during the first `n` ms of a race, before any frame is old enough. Buffering uses roughly 6 KB per frame at 20 fps per racer (about 7 MB per racer at the `60000` ms maximum) and is freed when the racer finishes. The spectator bar's depth and the lobby's live standings are not delayed. |
 | `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
 
 ## Lobby & controls
