@@ -51,7 +51,7 @@ async function soloGame(stopWhen = () => true, keys = '') {
     rivals: () => rivals });
   g.start();
   if (keys) g.pushKeys(keys);
-  await until(() => stopped, 15000);
+  try { await until(() => stopped, 15000); } catch (e) { g.stop(); throw e; }
   return { g, vt, set(list) { rivals = list; } };
 }
 
@@ -103,11 +103,14 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   g.repaint();
   assert.ok(!isGhost({ vt }, seen.x, seen.y), 'a repaint does not compose new ghosts');
 
-  // What rivals see of this racer is where it stood at its last frame, not live memory mid-turn.
-  assert.deepStrictEqual(g.livePos, { depth, x: px, y: py });
-  g.poke('st_depth', depth - 1);                            // mid-climb: the depth changes before x/y do
-  assert.deepStrictEqual(g.livePos, { depth, x: px, y: py });
-  g.poke('st_depth', depth);
+  // A terminal smaller than the game clamps cells to its edge (a ghost could land on the player): no ghosts.
+  g.repaint(31, seen.x);
+  assert.strictEqual(g.ghostFrame(addr), null, 'no ghosts while the terminal is smaller than the game');
+  g.ghostCopy = f.mem;                                      // even a frame presented with a ghost before the resize
+  g.repaint(31, seen.x);
+  assert.ok(!isGhost({ vt }, seen.x, seen.y), 'a repaint while too small draws no ghost');
+  g.ghostCopy = null;
+  g.repaint(31, 100);
 
   set([{ depth, x: -1, y: seen.y }, { depth, x: D.MAP_W, y: 0 }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'off-map positions are ignored');
@@ -128,14 +131,17 @@ test('a remembered tile out of sight shows a ghost', async () => {
 
 test('a ghost error only costs the ghosts, never the racer\'s game', async () => {
   let exited = null, frames = 0;
-  const g = new RaceGame({ build: game, seed: SEED, race: true, onOutput() {}, onExit: r => { exited = r; },
-    onPresent() { frames++; }, rivals: () => { throw new Error('boom'); } });
+  const vt = new VTerm(31, 100), logged = [];
+  const g = new RaceGame({ build: game, seed: SEED, race: true, onOutput: s => vt.write(s), onExit: r => { exited = r; },
+    onPresent() { frames++; }, rivals: () => { throw null; } });   // eslint-disable-line no-throw-literal
   const err = console.error;
-  console.error = () => {};
+  console.error = m => logged.push(m);
   try {
     g.start();
     await until(() => g.livePos && frames > 5);
     assert.strictEqual(exited, null);
+    assert.strictEqual(vt.grid[D.VIEW_ROW + g.peek('st_py')][D.VIEW_COL + g.peek('st_px')], '@', 'the plain frame is still sent');
+    assert.strictEqual(logged.filter(m => /rival ghosts/.test(m)).length, 1, 'logged once, not every frame');
   } finally { console.error = err; g.stop(); }
 });
 
@@ -170,6 +176,15 @@ test('in a race each racer sees the other as a ghost, spectators do not, and a r
     const row = c => { const r = [...c.vt.text().split('\n')[D.VIEW_ROW + y]]; r[D.VIEW_COL + x] = ''; return r.join(''); };
     await until(() => row(cat.conn) === row(bob.conn) && cat.conn.vt.grid[D.VIEW_ROW + y][D.VIEW_COL + x] !== ' ');   // cat shows bob's screen
     assert.ok(!isGhost(cat.conn, x, y), 'no ghost on the spectator screen');
+
+    // Rivals are placed where they stood at their own last frame: a VM paused mid-turn (mid-climb,
+    // the depth changed before x/y) is not read.
+    const at = { ...g.livePos };
+    g.mem[g.sym.st_depth] = at.depth - 1;
+    g.mem[g.sym.st_px] = at.x + 1;
+    assert.deepStrictEqual(room.rivalPositions(bob), [at]);
+    g.mem[g.sym.st_depth] = at.depth;
+    g.mem[g.sym.st_px] = at.x;
 
     g.endState = GAME.DEAD;                                   // a rival on its end screen is not on the map
     assert.deepStrictEqual(room.rivalPositions(bob), []);

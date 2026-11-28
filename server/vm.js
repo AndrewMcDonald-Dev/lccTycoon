@@ -18,7 +18,6 @@ const P_NAME = 1, ET_NAME = 0;
 const NUM_SLOTS = 8, SLOT_SIZE = 2;
 const PART_COUNT = 26, ETYPE_COUNT = 9;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
-const GHOST = 0x0800 | 64;            // '@' in FG_GRAY (lib/video_defs.ap): a rival's ghost
 
 class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
@@ -46,10 +45,12 @@ class RaceGame extends InterpreterPlus {
     this.splits = [];                 // [{ depth, ms }] each time a new depth is reached
     this.lastDepth = null;
     this.livePos = null;              // { depth, x, y } as of this racer's last frame in play (what rivals see)
-    this.ghostCopy = null;            // the last frame with ghosts stamped on (reused buffer), or null
+    this.ghostCopy = null;            // the last frame with ghosts stamped on (ghostBuf), or null
+    this.ghostBuf = null;             // reused per racer for the stamped copy
+    this.ghostFailed = false;         // a ghost error is logged once per racer, not every frame
     const d = this.opts.build.defines;
     this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN']
-      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
+      .every(k => Number.isInteger(d[k])) && Number.isInteger(d.FG_GRAY) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
   }
 
   start() {
@@ -124,7 +125,7 @@ class RaceGame extends InterpreterPlus {
     if (this.lastBlockAddr != null) {
       // Between frames the game may be mid-update (even mid-climb, with the old floor's st_fov), so
       // ghosts are never composed here: the last presented frame with ghosts is reused as it was.
-      try { out += this.ghostCopy ? display.presentToAnsi(this.ghostCopy, 0, this.prevCells, { colorMode: this.colorMode })
+      try { out += this.ghostCopy && this.fits(display.readBlock(this.ghostCopy, 0)) ? display.presentToAnsi(this.ghostCopy, 0, this.prevCells, { colorMode: this.colorMode })
         : display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }); } catch (_) { /* mid-update */ }
     }
     this.opts.onOutput(out);
@@ -137,10 +138,15 @@ class RaceGame extends InterpreterPlus {
     const d = this.ghostDefs;
     this.livePos = d && this.peek('st_game_state') === GAME.PLAY ? { depth: this.peek('st_depth'), x: this.peek('st_px'), y: this.peek('st_py') } : null;
     let g = null;
-    try { g = this.ghostFrame(addr); } catch (e) { console.error(`[versus] rival ghosts: ${e.message}`); }
+    try { g = this.ghostFrame(addr); } catch (e) {
+      if (!this.ghostFailed) console.error(`[versus] rival ghosts: ${e && e.message ? e.message : String(e)}`);
+      this.ghostFailed = true;
+    }
     this.ghostCopy = g ? g.mem : null;
     return display.presentToAnsi(g ? g.mem : this.mem, g ? 0 : addr, this.prevCells, { colorMode: this.colorMode });
   }
+
+  fits(b) { return this.termRows >= b.top + b.rows && this.termCols >= b.left + b.cols; }
 
   // Live rival ghosts: a dim '@' for each rival on this racer's depth, on map play only, and only on
   // a tile this racer has seen (FOV_KNOWN) whose cell still shows the bare tile, so a ghost never
@@ -153,6 +159,7 @@ class RaceGame extends InterpreterPlus {
     const rivals = this.opts.rivals().filter(r => r.depth === depth && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
     if (!rivals.length) return null;
     const mem = this.mem, b = display.readBlock(mem, addr);
+    if (!this.fits(b)) return null;   // a smaller terminal clamps cells to its edge, where a ghost could cover the player
     const tbl = this.sym[depth >= d.BAND_SLAG_MIN ? 'ren_tbl_slag' : depth >= d.BAND_CONDUIT_MIN ? 'ren_tbl_conduit' : 'ren_tbl_intake'];
     let copy = null;
     for (const r of rivals) {
@@ -172,7 +179,7 @@ class RaceGame extends InterpreterPlus {
         if (addr + n <= mem.length) copy.set(mem.subarray(addr, addr + n));
         else for (let i = 0; i < n; i++) copy[i] = mem[(addr + i) & 0xFFFF];
       }
-      copy[at] = GHOST | (cell & 0xF000);   // dim gray '@' on the tile's own background
+      copy[at] = d.FG_GRAY | 64 | (cell & 0xF000);   // dim gray '@' on the tile's own background
     }
     return copy ? { mem: copy } : null;
   }
