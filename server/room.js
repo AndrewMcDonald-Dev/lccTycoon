@@ -86,6 +86,7 @@ class Room {
     if (!this.members.includes(m)) return;
     console.log(`[versus] ${m.name} left (${this.members.length - 1} online)`);
     this.stopGame(m, 'left');
+    m.watch = null;
     this.members = this.members.filter(x => x !== m);
     try { m.conn.write('\x1b[0m\x1b[?25h\x1b[?1049l'); m.conn.close(); } catch (_) { /* gone */ }
     this.maybeEndRace();
@@ -119,10 +120,9 @@ class Room {
     s = this.stripEscapes(m, s);
     if (/[qQ]/.test(s)) { this.leave(m); return; }
     if (m.watch) {
-      // An Esc that ends a chunk is the Esc key (escape sequences arrive whole).
-      const esc = m.esc === 1;
-      if (esc) m.esc = 0;
-      if (esc || /[bB]/.test(s)) this.unwatch(m);
+      // An Esc that ends a chunk is taken as the Esc key. The parser keeps its state, so the
+      // rest of a sequence split across packets (F2 = ESC O Q) is still dropped, not read as keys.
+      if (m.esc === 1 || /[bB]/.test(s)) this.unwatch(m);
       else if (/[\t\]]/.test(s)) this.watchNext(m, 1);
       else if (s.includes('[')) this.watchNext(m, -1);
       return;
@@ -315,6 +315,7 @@ class Room {
     this.autoStart();
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) this.recordResult(m);
+    this.syncSpectators();          // a racer who just finished is no longer watched
     this.maybeEndRace();
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) if (m.game) this.drawHud(m);
@@ -342,11 +343,12 @@ class Room {
   }
 
   // ---- spectating ---------------------------------------------------------------
-  // Members not in the race can watch a racer's screen. Each spectator keeps its own
-  // redraw cache (specPrev) and color mode. With spectateDelayMs, every racer frame is
-  // snapshotted and shown that much later; frames come every FRAME_MS (50 ms), so
-  // delivery rides on the racer's own presents.
-  watchable() { return this.phase === 'race' ? this.race.racers.filter(r => r.game && this.members.includes(r)) : []; }
+  // Members not in the race can watch a racer still racing (not one on its end screen).
+  // Each spectator keeps its own redraw cache (specPrev) and color mode. Every racer frame
+  // is snapshotted as presented (so a spectator never sees a half-drawn block); with
+  // spectateDelayMs a frame is shown that much later. Racers present every FRAME_MS
+  // (50 ms) while racing, so delivery rides on the racer's own presents.
+  watchable() { return this.phase === 'race' ? this.race.racers.filter(r => r.game && !r.result && this.members.includes(r)) : []; }
 
   // Watch the next (dir 1) or previous (-1) live racer after the current one.
   watchNext(m, dir) {
@@ -371,6 +373,7 @@ class Room {
   unwatch(m) {
     if (!m.watch) return;
     m.watch = null;
+    m.specPrev.clear();
     m.lobbyText = null;
     this.requestLobbies();
   }
@@ -378,7 +381,7 @@ class Room {
   // A watched racer that is out of the race (or a race that ended) moves its spectators on.
   syncSpectators() {
     for (const m of this.members) {
-      if (!m.watch || (m.watch.game && this.phase === 'race' && this.members.includes(m.watch))) continue;
+      if (!m.watch || this.watchable().includes(m.watch)) continue;
       const live = this.watchable();
       if (!live.length) { this.unwatch(m); continue; }
       const order = this.race.racers, from = order.indexOf(m.watch);
@@ -388,34 +391,33 @@ class Room {
     }
   }
 
-  // The screen spectators of `racer` should see now: { mem, addr } (live, or a delayed snapshot).
-  spectatorFrame(racer) {
-    if (this.spectateDelayMs) return racer.shown ? { mem: racer.shown.snap, addr: 0 } : null;
-    return racer.game && racer.game.lastBlockAddr != null ? { mem: racer.game.mem, addr: racer.game.lastBlockAddr } : null;
-  }
-
+  // Never lets an error reach the racer's own game.
   framePresented(racer, addr) {
     try {
-      if (this.spectateDelayMs) {
-        const now = performance.now();
-        const b = display.readBlock(racer.game.mem, addr);
-        const snap = new Uint16Array(4 + b.rows * b.cols);
-        for (let i = 0; i < snap.length; i++) snap[i] = racer.game.mem[(addr + i) & 0xFFFF];
+      const now = performance.now(), mem = racer.game.mem, b = display.readBlock(mem, addr);
+      const n = 4 + b.rows * b.cols;
+      let snap;
+      if (addr + n <= mem.length) snap = mem.slice(addr, addr + n);
+      else { snap = new Uint16Array(n); for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF]; }
+      if (!this.spectateDelayMs) racer.shown = { at: now, snap };
+      else {
         racer.frames.push({ at: now, snap });
         let due = null;
         while (racer.frames.length && racer.frames[0].at <= now - this.spectateDelayMs) due = racer.frames.shift();
         if (!due) return;
         racer.shown = due;
       }
-      for (const m of this.members) if (m.watch === racer) this.drawSpectatorFrame(m);
     } catch (e) {
-      console.error(`[versus] spectator frame for ${racer.name}: ${e.message}`);   // never break the racer's own game
+      console.error(`[versus] spectator frame for ${racer.name}: ${e.message}`);
+      return;
     }
+    for (const m of this.members) if (m.watch === racer) this.drawSpectatorFrame(m);
   }
 
   drawSpectatorFrame(m) {
-    const f = this.spectatorFrame(m.watch);
-    if (f) m.conn.write(display.presentToAnsi(f.mem, f.addr, m.specPrev, { colorMode: m.conn.colorMode }));
+    if (!m.watch || !m.watch.shown) return;
+    try { m.conn.write(display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, { colorMode: m.conn.colorMode })); }
+    catch (e) { console.error(`[versus] spectator frame for ${m.name}: ${e.message}`); }
   }
 
   paintSpectator(m) {

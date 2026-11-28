@@ -17,9 +17,8 @@ async function until(fn, ms = 5000) {
 }
 
 // A member's terminal: a VTerm fed with everything the room writes to it.
-function term(name, rows = 31, cols = 100) {
-  const vt = new VTerm(rows, cols);
-  return { name, rows, cols, colorMode: 'truecolor', vt, write: s => vt.write(s), close() {} };
+function term(name, rows = 31, cols = 100, colorMode = 'truecolor') {
+  return { name, rows, cols, colorMode, vt: new VTerm(rows, cols), write(s) { this.vt.write(s); }, close() {} };
 }
 const lines = c => c.vt.text().split('\n');
 const gameRows = c => lines(c).slice(0, 30).join('\n');
@@ -45,7 +44,9 @@ test('a late player spectates racers, cycles between them, follows a racer who l
     ann.game.pushKeys('.');                                   // ann acts: her screen changes, cat sees the same
     await until(() => ann.game.stats().turns >= 1 && gameRows(cat.conn) === gameRows(ann.conn));
     assert.match(hud(cat.conn), /SPECTATING ann \(Depth 10\)/);
-    assert.match(gameRows(bob.conn), /RIVALS|Core|Depth/, 'racers keep their own screens');
+    assert.match(hud(bob.conn), /RIVALS/, 'racers keep their own rival line');
+    key(room, cat, '\r');                                      // Enter while spectating does not ready up
+    assert.strictEqual(cat.ready, false);
     assert.match(room.lobbyLines(cat).join('\n'), /cat\s+WATCHING/, 'lobbies list the spectator as watching');
 
     key(room, cat, '\t');
@@ -56,6 +57,13 @@ test('a late player spectates racers, cycles between them, follows a racer who l
     key(room, cat, '[');
     assert.strictEqual(cat.watch, bob);
     key(room, cat, '\x1b[A');                                  // an arrow key is not Esc
+    assert.strictEqual(cat.watch, bob);
+    key(room, cat, '\x1b');                                    // F2 split across packets: Esc, then O Q
+    assert.strictEqual(cat.watch, null, 'a lone Esc goes back to the lobby');
+    key(room, cat, 'OQ');
+    assert.ok(room.members.includes(cat), 'the rest of the split sequence is not read as q');
+    key(room, cat, 's');
+    key(room, cat, '\t');
     assert.strictEqual(cat.watch, bob);
 
     key(room, bob, '\x03');                                    // bob gives up: cat moves on to ann
@@ -72,8 +80,11 @@ test('a late player spectates racers, cycles between them, follows a racer who l
     assert.strictEqual(cat.watch, null);
     key(room, cat, 's');
 
-    room.resize(cat, 31, 120);                                 // resize: repainted in full
-    await until(() => gameRows(cat.conn) === gameRows(ann.conn));
+    cat.conn.vt = new VTerm(31, 120);                          // resize: a fresh terminal is repainted in full
+    room.resize(cat, 31, 120);
+    await until(() => gameRows(cat.conn).split('\n').map(l => l.slice(0, 100).trimEnd()).join('\n') === gameRows(ann.conn).split('\n').map(l => l.trimEnd()).join('\n'));
+    cat.conn.vt = new VTerm(31, 100);
+    room.resize(cat, 31, 100);
     room.resize(cat, 20, 80);                                  // too small: back to the lobby
     assert.strictEqual(cat.watch, null);
     key(room, cat, 's');
@@ -81,6 +92,7 @@ test('a late player spectates racers, cycles between them, follows a racer who l
     room.resize(cat, 31, 100);
     key(room, cat, 's');
     assert.strictEqual(cat.watch, ann);
+    await until(() => gameRows(cat.conn) === gameRows(ann.conn));
 
     key(room, ann, '\x03');                                    // the last racer is out: the race ends with cat watching
     await until(() => room.phase === 'lobby');
@@ -120,12 +132,33 @@ test('with spectateDelayMs, spectators see each racer\'s screen that much later'
     const before = gameRows(cat.conn);
     ann.game.pushKeys('?');                                    // help screen: a big change on ann's screen
     await until(() => gameRows(ann.conn) !== before);
-    const t0 = Date.now();
-    await wait(delay / 2);
-    assert.strictEqual(gameRows(cat.conn), before, 'not shown before the delay');
+    const t0 = Date.now();                                     // at most one 20 ms poll after ann's frame
     await until(() => gameRows(cat.conn) === gameRows(ann.conn));
-    assert.ok(Date.now() - t0 >= delay / 2, `shown after ${Date.now() - t0} ms`);
+    assert.ok(Date.now() - t0 >= delay - 60, `shown ${Date.now() - t0} ms after ann saw it`);
     // the delay line holds about delay / FRAME_MS frames, not the whole race
     assert.ok(ann.frames.length <= delay / 50 + 5, `${ann.frames.length} frames buffered`);
   } finally { room.close(); }
+});
+
+test('a racer who is destroyed stops being watched; back in the lobby they can spectate the racers still going', async () => {
+  for (const delay of [0, 400]) {
+    const room = new Room({ build: game, pollMs: 50, countdownMs: 0, endScreenMs: 60000, spectateDelayMs: delay });
+    try {
+      const [ann, bob] = await startRace(room, ['ann', 'bob']);
+      const cat = room.join(term('cat', 31, 100, '256'));       // its own color mode
+      await wait(delay + 100);
+      key(room, cat, 's');
+      assert.strictEqual(cat.watch, ann);
+      ann.game.poke('st_core_hp', 0); ann.game.poke('st_game_state', GAME.DEAD);
+      await until(() => ann.result && cat.watch === bob);       // ann is on her end screen: cat follows bob
+      await until(() => gameRows(cat.conn) === gameRows(bob.conn) && /SPECTATING bob/.test(hud(cat.conn)));
+      assert.ok(ann.game, 'ann is still on her end screen');
+      await until(() => { if (ann.game) key(room, ann, ' '); return !ann.game; });   // ann leaves her end screen (after its grace frames)
+      key(room, ann, 's');
+      assert.strictEqual(ann.watch, bob, 'only bob is still racing');
+      await until(() => gameRows(ann.conn) === gameRows(bob.conn));
+      key(room, cat, ']');
+      assert.strictEqual(cat.watch, bob, 'nobody else to cycle to');
+    } finally { room.close(); }
+  }
 });

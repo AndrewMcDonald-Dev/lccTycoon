@@ -54,7 +54,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--host <addr>` | `0.0.0.0` | Address to bind |
 | `--max-players <n>` | `8` | Maximum concurrent players |
 | `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), and daily boards (`daily/`) |
-| `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see each racer's screen that many milliseconds late so a spectator on voice chat cannot scout same-seed floors ahead in real time (the spectator bar's depth and the lobby's live standings are not delayed) |
+| `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time — a spectator who starts watching sees a blank screen until the delay has passed (the spectator bar's depth and the lobby's live standings are not delayed) |
 | `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
 
 ## Lobby & controls
@@ -77,7 +77,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`b` or `Esc`** — back to the lobby
 - **`q` or `Ctrl-C`** — disconnect from the server
 
-Spectators never hold up the race or the next countdown. When the watched racer leaves the race, spectators switch automatically to the next live racer, and return to the lobby when the race ends (or if the terminal shrinks below **100x31**).
+Spectating never holds up the current race: a race ends when every racer is done, regardless of spectators, and pressing **`Enter`** or **`Space`** while spectating does not ready you up. Once the race ends, former spectators are ordinary lobby members again and must ready up before the all-ready 3-second countdown can start (the 30-second auto-start when 2 or more players are ready still starts without them). Spectators can only watch racers still racing (finished racers sitting on their end screen are not watchable): when the watched racer is destroyed, reaches the Surface, gives up, or disconnects, spectators switch automatically to the next racer still racing, and return to the lobby when no racer is still racing, when the race ends, or if their terminal shrinks below **100x31**.
 
 ## How races & ranking work
 
