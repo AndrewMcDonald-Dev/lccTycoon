@@ -1,8 +1,10 @@
 'use strict';
 // Persistent versus records under --data-dir: player profiles (keyed by SSH
-// public-key fingerprint) and one daily board per UTC date + game build + seed.
+// public-key fingerprint), one daily board per UTC date + game build + seed, and
+// races.jsonl, a history of every finished race (one JSON object per line).
 // Only fingerprints and display handles are stored, never keys or passwords.
-// Every write is atomic (temp file + rename), so a crash leaves the old file.
+// Every profile and board write is atomic (temp file + rename), so a crash leaves
+// the old file; the history is append-only, one write per race.
 
 const fs = require('fs');
 const path = require('path');
@@ -42,6 +44,20 @@ class Store {
     this.profilesFile = path.join(dir, 'profiles.json');
     this.profiles = this.read(this.profilesFile, {}, v => isObject(v) && Object.values(v).every(isProfile));
     this.boards = new Map();             // board key -> { date, build, seed, entries }
+    this.historyFile = path.join(dir, 'races.jsonl');
+  }
+
+  // Append one finished race to the history as a single line (an O_APPEND write of
+  // one line, so lines from earlier races are never rewritten). An earlier append cut
+  // off mid-line is ended first, so this race still gets a line of its own.
+  logRace(entry) {
+    fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
+    const fd = fs.openSync(this.historyFile, 'a+', 0o600);
+    try {
+      const { size } = fs.fstatSync(fd), last = Buffer.alloc(1);
+      const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0A;
+      fs.writeFileSync(fd, (torn ? '\n' : '') + JSON.stringify(entry) + '\n');
+    } finally { fs.closeSync(fd); }
   }
 
   read(file, fallback, valid) {

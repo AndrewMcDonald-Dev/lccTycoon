@@ -9,7 +9,8 @@
 //
 // The host key is created on first run in --data-dir, default server/data/ (keep it so returning
 // guests are not warned that the host key changed). Profiles and daily boards
-// are saved there too, keyed by each player's SSH public-key fingerprint.
+// are saved there too, keyed by each player's SSH public-key fingerprint, and
+// races.jsonl gets one line per finished race.
 
 const fs = require('fs');
 const path = require('path');
@@ -202,7 +203,7 @@ function startServer(opts) {
 if (require.main === module) {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
-  if (opts.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 12).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
+  if (opts.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 13).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
   startServer(opts).then(({ port }) => {
     console.log(`[versus] SCRAPCORE versus listening on ${opts.host}:${port}${opts.password ? ' (password required)' : ''}`);
     console.log(`[versus] players join with: ssh -p ${port} <name>@<this machine>`);
