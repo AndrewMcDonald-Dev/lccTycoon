@@ -49,8 +49,8 @@ class RaceGame extends InterpreterPlus {
     this.ghostBuf = null;             // reused per racer for the stamped copy
     this.ghostFailed = false;         // a ghost error is logged once per racer, not every frame
     const d = this.opts.build.defines;
-    this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN']
-      .every(k => Number.isInteger(d[k])) && Number.isInteger(d.FG_GRAY) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
+    this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN', 'FG_GRAY']
+      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
   }
 
   start() {
@@ -139,7 +139,7 @@ class RaceGame extends InterpreterPlus {
     this.livePos = d && this.peek('st_game_state') === GAME.PLAY ? { depth: this.peek('st_depth'), x: this.peek('st_px'), y: this.peek('st_py') } : null;
     let g = null;
     try { g = this.ghostFrame(addr); } catch (e) {
-      if (!this.ghostFailed) console.error(`[versus] rival ghosts: ${e && e.message ? e.message : String(e)}`);
+      if (!this.ghostFailed) { try { console.error(`[versus] rival ghosts: ${e && e.message ? e.message : String(e)}`); } catch (_) { console.error('[versus] rival ghosts: (unprintable error)'); } }
       this.ghostFailed = true;
     }
     this.ghostCopy = g ? g.mem : null;

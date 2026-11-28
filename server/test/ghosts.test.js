@@ -65,7 +65,8 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   set([{ depth, x: seen.x, y: seen.y }]);
   const f = g.ghostFrame(addr);
   assert.ok(f, 'a ghost is drawn');
-  assert.strictEqual(f.mem[cellAddr(g, seen.x, seen.y) - addr] & 0x0FFF, 0x0800 | 64, 'gray @');
+  const ghosted = f.mem.slice();                            // f.mem is the racer's reused buffer
+  assert.strictEqual(f.mem[cellAddr(g, seen.x, seen.y) - addr] & 0x0FFF, D.FG_GRAY | 64, 'gray @');
   let diff = 0;
   for (let i = 0; i < n; i++) if (f.mem[i] !== g.mem[addr + i]) diff++;
   assert.strictEqual(diff, 1, 'only the ghost cell differs from the game frame');
@@ -104,10 +105,10 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   assert.ok(!isGhost({ vt }, seen.x, seen.y), 'a repaint does not compose new ghosts');
 
   // A terminal smaller than the game clamps cells to its edge (a ghost could land on the player): no ghosts.
-  g.repaint(31, seen.x);
+  g.repaint(31, 99);
   assert.strictEqual(g.ghostFrame(addr), null, 'no ghosts while the terminal is smaller than the game');
-  g.ghostCopy = f.mem;                                      // even a frame presented with a ghost before the resize
-  g.repaint(31, seen.x);
+  g.ghostCopy = ghosted;                                      // even a frame presented with a ghost before the resize
+  g.repaint(31, 99);
   assert.ok(!isGhost({ vt }, seen.x, seen.y), 'a repaint while too small draws no ghost');
   g.ghostCopy = null;
   g.repaint(31, 100);
