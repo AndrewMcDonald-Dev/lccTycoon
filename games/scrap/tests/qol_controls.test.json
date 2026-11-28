@@ -167,6 +167,24 @@
       }
     },
     {
+      "name": "look-mode travel ends on the arrival frame, so the next key moves",
+      "clock": 8,
+      "keys": "<enter> ; l*4 k t _3 h",
+      "expect": {
+        "memory": { "st_px": 17, "st_py": 12, "st_auto": 0, "st_turn": 5 }
+      }
+    },
+    {
+      "name": "look-mode t walks back to a remembered tile out of sight",
+      "clock": 8,
+      "keys": "<enter> o _9 <esc> ; H H k*7 t _30",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 500000,
+        "memory": { "st_px": 6, "st_py": 12, "st_auto": 0, "st_auto_steps": 18 }
+      }
+    },
+    {
       "name": "look-mode t shows the travel status while walking",
       "clock": 8,
       "keys": "<enter> ; l*4 k t _1",
