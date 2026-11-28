@@ -6,6 +6,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const loc = d => (d === 0 ? 'Surface' : `Depth ${d}`);
 const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
 module.exports = {
@@ -106,6 +107,32 @@ module.exports = {
   bye: 'Thanks for racing SCRAPCORE.\r\n',
   hudLabel: 'RIVALS',
   hudNone: 'solo run -- no other racers',
+  // rival line head (viewer's own place) and short-lived rival event ticker
+  hudHead: (place, total) => `${placeOf(place, total)} | RIVALS`,
+  hudHeadShort: (place, total) => placeOf(place, total),   // crowded line: place only
+  // ev = { name, kind: 'climb' | 'won' | 'dead' | 'quit' | 'left' | 'crashed', depth }
+  hudEvent: ev => {
+    switch (ev.kind) {
+      case 'climb': return `[${ev.name} reached ${shortLoc(ev.depth)}]`;
+      case 'won': return `[${ev.name} surfaced!]`;
+      case 'dead': return `[${ev.name} dead at ${shortLoc(ev.depth)}]`;
+      case 'quit': return `[${ev.name} quit at ${shortLoc(ev.depth)}]`;
+      case 'left': return `[${ev.name} left at ${shortLoc(ev.depth)}]`;
+      case 'crashed': return `[${ev.name} crashed at ${shortLoc(ev.depth)}]`;
+      default: return `[${ev.name} ${ev.kind} ${shortLoc(ev.depth)}]`;
+    }
+  },
+  hudEventShort: ev => {
+    switch (ev.kind) {
+      case 'climb': return `[${ev.name} ->${shortLoc(ev.depth)}]`;
+      case 'won': return `[${ev.name} SURF!]`;
+      case 'dead': return `[${ev.name} DEAD]`;
+      case 'quit': return `[${ev.name} QUIT]`;
+      case 'left': return `[${ev.name} LEFT]`;
+      case 'crashed': return `[${ev.name} CRASH]`;
+      default: return `[${ev.name} ${ev.kind}]`;
+    }
+  },
   // standing rows: r = { name, outcome, best, depth, core, kills, turns, place }
   standing: r => {
     switch (r.outcome) {
