@@ -6,6 +6,7 @@ const { Client, utils } = require('ssh2');
 const { startServer, buildGame } = require('../server');
 const { RaceGame, GAME } = require('../vm');
 const { Room } = require('../room');
+const T = require('../text');
 
 const game = buildGame();
 const hostKey = utils.generateKeyPairSync('ed25519').private;
@@ -93,7 +94,7 @@ test('four players race at once over SSH, see each other, and get ranked', async
     await until(() => srv.room.phase === 'race' && srv.room.members.every(m => m.game && m.game.stats().state === GAME.PLAY));
     assert.strictEqual(srv.room.race.racers.length, 4);
     // ann sees all three rivals on the rival line under the game
-    await until(() => /\x1b\[31;1H\x1b\[[0-9;]*m RIVALS[^\x1b]*bob[^\x1b]*cat[^\x1b]*dan/.test(streams[0].out));
+    await until(() => /\x1b\[31;1H\x1b\[[0-9;]*m [^\x1b]*RIVALS[^\x1b]*bob[^\x1b]*cat[^\x1b]*dan/.test(streams[0].out));
     // a fifth player joining mid-race waits in the lobby with live standings
     const late = await connect(srv.port, 'eve');
     const ls = await shell(late);
@@ -193,7 +194,7 @@ test('the rival line keeps every rival readable with eight racers in 100 columns
     for (let i = 0; i < 7; i++) assert.match(line, new RegExp(`D${10 - i} C40`), `rival ${i} keeps its status: ${line}`);
     // look-alike names stay distinct when shortened
     racers.forEach((r, i) => { r.name = i ? `robot${i + 1}` : 'robot'; });
-    const shortNames = room.hudText(racers[7], 100).replace(/^\s*RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+    const shortNames = room.hudText(racers[7], 100).replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
     assert.strictEqual(new Set(shortNames).size, 7, `distinct: ${shortNames}`);
     // unrelated names that shorten alike, and a long status, still fit in full
     ['robot', 'rust', 'rabbit', 'riot', 'root', 'rat', 'rot', 'me'].forEach((n, i) => { racers[i].name = n; });
@@ -201,14 +202,57 @@ test('the rival line keeps every rival readable with eight racers in 100 columns
     const mixed = room.hudText(racers[7], 100);
     assert.ok(mixed.length <= 100 && /SURFACED/.test(mixed), mixed);
     for (let i = 1; i < 7; i++) assert.match(mixed, new RegExp(`D${10 - i} C40`), mixed);
-    const labels = mixed.replace(/^\s*RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+    const labels = mixed.replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
     assert.strictEqual(new Set(labels).size, 7, `distinct: ${labels}`);
     // numbered labels cannot clash with names that already look like them
     for (const set of [['robot', 'rot', 'robot2', 'rust', 'riot', 'ro1', 'r2', 'me'], ['alice', 'robot', 'robot2', 'rust', 'rat', 'rot', 'rr', 'me']]) {
       set.forEach((n, i) => { racers[i].name = n; });
-      const ls = room.hudText(racers[7], 100).replace(/^\s*RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+      const ls = room.hudText(racers[7], 100).replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
       assert.strictEqual(new Set(ls).size, 7, `distinct: ${ls}`);
     }
+  } finally { room.close(); }
+});
+
+test('the rival line shows your own place and, for a few seconds, a rival\'s newest climb or finish', () => {
+  const room = new Room({ build: game });
+  try {
+    const at = (d, extra = {}) => ({ stats: () => ({ state: GAME.PLAY, depth: d, best: d, core: 40, kills: 0, turns: 5, ...extra }) });
+    const racers = ['ann', 'bob', 'cat'].map(name => ({ name, result: null, game: at(10) }));
+    const [ann, bob, cat] = racers;
+    room.phase = 'race';
+    room.race = { seed: 1, racers, startedAt: 0 };
+    room.noteEvents(0);
+    assert.deepStrictEqual(room.race.events, [], 'the first poll only records where everyone starts');
+    const head = (m, now) => room.hudText(m, 100, now).split('RIVALS')[0];
+    assert.strictEqual(head(cat, 0), ` ${T.hudHead(3, 3).split('RIVALS')[0]}`);
+    assert.ok(!room.hudText(cat, 100, 0).includes(T.hudEventShort({ name: 'bob', kind: 'climb', depth: 9 })), 'no event yet');
+    // bob climbs: ann and cat see it, bob does not; bob now leads
+    bob.game = at(9);
+    room.noteEvents(1000);
+    const climb = T.hudEvent({ name: 'bob', kind: 'climb', depth: 9 });
+    assert.ok(room.hudText(cat, 100, 1500).endsWith(`  ${climb}`), room.hudText(cat, 100, 1500));
+    assert.ok(room.hudText(ann, 100, 1500).endsWith(`  ${climb}`));
+    assert.ok(!room.hudText(bob, 100, 1500).includes(climb), 'your own climb is not news to you');
+    assert.strictEqual(head(bob, 1500), ` ${T.hudHead(1, 3).split('RIVALS')[0]}`);
+    assert.ok(!room.hudText(cat, 100, 5000).includes(climb), 'the event expires after 4 s');
+    // no change, no event; a death is an event, and bob still sees cat's event over his own
+    room.noteEvents(6000);
+    assert.strictEqual(room.race.events.length, 1);
+    cat.result = { outcome: 'dead', depth: 10, best: 10, core: 0, kills: 0, turns: 7, at: 1 };
+    room.noteEvents(7000);
+    const dead = T.hudEvent({ name: 'cat', kind: 'dead', depth: 10 });
+    assert.ok(room.hudText(bob, 100, 7100).endsWith(`  ${dead}`));
+    assert.ok(room.hudText(ann, 100, 7100).endsWith(`  ${dead}`));
+    // newest event about someone else wins: ann sees cat's death, not bob's older climb
+    assert.ok(!room.hudText(ann, 100, 7100).includes(climb));
+    // a crowded or narrow line drops the ticker (short form first) rather than a rival's status
+    for (const width of [100, 60, 45, 30]) {
+      const line = room.hudText(ann, width, 7100);
+      assert.ok(line.length <= width, `${width}: ${line}`);
+    }
+    const narrow = room.hudText(ann, 45, 7100);
+    assert.match(narrow, /D9 C40/, narrow);
+    assert.match(narrow, /X D10/, narrow);
   } finally { room.close(); }
 });
 

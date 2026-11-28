@@ -21,6 +21,8 @@ const bigEnough = c => c.rows >= NEED_ROWS && c.cols >= NEED_COLS;
 const shorten = (name, n) => (name.length <= n ? name : name.slice(0, n - 1) + name.slice(-1));
 const VIEWS = ['lobby', 'board', 'chronicle'];
 const BOARD_ROWS = 10;
+const TICKER_MS = 4000;               // a rival's climb or finish stays on the rival line this long
+const TICKER_KEEP = 8;                // recent events kept, so each racer still has one about a rival
 
 class Room {
   // opts: { build, countdownMs = 3000, autoStartMs = 30000 (0: off), endScreenMs = 20000, pollMs = 250, maxPlayers = 8, seed(),
@@ -334,6 +336,7 @@ class Room {
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) this.recordResult(m);
     this.syncSpectators();          // a racer who just finished is no longer watched
+    this.noteEvents();
     this.maybeEndRace();
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) if (m.game) this.drawHud(m);
@@ -358,6 +361,22 @@ class Room {
     });
     rows.forEach((r, i) => { r.place = i + 1; });
     return rows;
+  }
+
+  // Rival ticker: compare each racer's standing with the last poll and keep its climbs
+  // (racing at a shallower depth) and finishes (outcome changed) as events, newest last.
+  noteEvents(now = performance.now()) {
+    const race = this.race;
+    race.seen = race.seen || new Map();
+    race.events = race.events || [];
+    for (const r of this.standings()) {
+      const was = race.seen.get(r.name);
+      race.seen.set(r.name, { depth: r.depth, outcome: r.outcome });
+      if (!was) continue;
+      const kind = r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth < was.depth ? 'climb' : null;
+      if (kind) race.events.push({ name: r.name, kind, depth: r.depth, at: now });
+    }
+    if (race.events.length > TICKER_KEEP) race.events.splice(0, race.events.length - TICKER_KEEP);
   }
 
   // ---- spectating ---------------------------------------------------------------
@@ -556,14 +575,25 @@ class Room {
   // space left after statuses and separators is shared out as name width, and
   // if any two names shorten to the same label, labels end in racer numbers
   // instead of last letters (ro1, ro2, ...), so seven rivals fit in 100 columns.
-  hudText(m, width = NEED_COLS) {
-    const rivals = this.standings().filter(r => r.name !== m.name);
-    const head = ` ${T.hudLabel}  `;
-    if (!rivals.length) return (head + T.hudNone).slice(0, width);
+  // The head shows m's own place; the newest rival event of the last TICKER_MS ends the
+  // line when it fits with every name kept to at least 4 chars, else in its short form, else not at all.
+  hudText(m, width = NEED_COLS, now = performance.now()) {
+    const rows = this.standings();
+    const me = rows.find(r => r.name === m.name);
+    const rivals = rows.filter(r => r.name !== m.name);
+    if (!rivals.length) return ` ${T.hudLabel}  ${T.hudNone}`.slice(0, width);
+    const head = ` ${me ? T.hudHead(me.place, rows.length) : T.hudLabel}  `;
     const sep = ' | ';
     const tails = rivals.map(r => T.hudCell({ ...r, name: '' }));
     const room = width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0);
-    const w = Math.max(1, Math.floor(room / rivals.length));
+    const events = (this.race && this.race.events) || [];
+    const ev = [...events].reverse().find(e => e.name !== m.name && now - e.at < TICKER_MS);
+    const need = Math.min(4, Math.max(...rivals.map(r => r.name.length)));
+    let ticker = '';
+    for (const t of ev ? [T.hudEvent(ev), T.hudEventShort(ev)] : []) {
+      if (Math.floor((room - t.length - 2) / rivals.length) >= need) { ticker = `  ${t}`; break; }
+    }
+    const w = Math.max(1, Math.floor((room - ticker.length) / rivals.length));
     const labels = rivals.map(r => shorten(r.name, w));
     // Any clash: every label ends in its racer number (1..8, unique), so all differ.
     const order = this.race ? this.race.racers.map(x => x.name) : [];
@@ -573,7 +603,7 @@ class Room {
       if (clash) { const n = String(order.indexOf(r.name) + 1); l = l.slice(0, Math.max(0, w - n.length)) + n; }
       return T.hudCell({ ...r, name: l });
     });
-    return (head + cells.join(sep)).slice(0, width);
+    return (head + cells.join(sep) + ticker).slice(0, width);
   }
 
   drawHud(m) {

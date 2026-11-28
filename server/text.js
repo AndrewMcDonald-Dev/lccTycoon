@@ -106,6 +106,31 @@ module.exports = {
   bye: 'Thanks for racing SCRAPCORE.\r\n',
   hudLabel: 'RIVALS',
   hudNone: 'solo run -- no other racers',
+  // rival line head (viewer's own place) and short-lived rival event ticker
+  hudHead: (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total} | RIVALS`,
+  // ev = { name, kind: 'climb' | 'won' | 'dead' | 'quit' | 'left' | 'crashed', depth }
+  hudEvent: ev => {
+    switch (ev.kind) {
+      case 'climb': return `[${ev.name} reached ${shortLoc(ev.depth)}]`;
+      case 'won': return `[${ev.name} surfaced!]`;
+      case 'dead': return `[${ev.name} dead at ${shortLoc(ev.depth)}]`;
+      case 'quit': return `[${ev.name} quit at ${shortLoc(ev.depth)}]`;
+      case 'left': return `[${ev.name} left at ${shortLoc(ev.depth)}]`;
+      case 'crashed': return `[${ev.name} crashed at ${shortLoc(ev.depth)}]`;
+      default: return `[${ev.name} ${ev.kind} ${shortLoc(ev.depth)}]`;
+    }
+  },
+  hudEventShort: ev => {
+    switch (ev.kind) {
+      case 'climb': return `[${ev.name} ->${shortLoc(ev.depth)}]`;
+      case 'won': return `[${ev.name} SURF!]`;
+      case 'dead': return `[${ev.name} DEAD]`;
+      case 'quit': return `[${ev.name} QUIT]`;
+      case 'left': return `[${ev.name} LEFT]`;
+      case 'crashed': return `[${ev.name} CRASH]`;
+      default: return `[${ev.name} ${ev.kind}]`;
+    }
+  },
   // standing rows: r = { name, outcome, best, depth, core, kills, turns, place }
   standing: r => {
     switch (r.outcome) {
