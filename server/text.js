@@ -6,6 +6,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const loc = d => (d === 0 ? 'Surface' : `Depth ${d}`);
 const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
 module.exports = {
@@ -107,7 +108,8 @@ module.exports = {
   hudLabel: 'RIVALS',
   hudNone: 'solo run -- no other racers',
   // rival line head (viewer's own place) and short-lived rival event ticker
-  hudHead: (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total} | RIVALS`,
+  hudHead: (place, total) => `${placeOf(place, total)} | RIVALS`,
+  hudHeadShort: (place, total) => placeOf(place, total),   // crowded line: place only
   // ev = { name, kind: 'climb' | 'won' | 'dead' | 'quit' | 'left' | 'crashed', depth }
   hudEvent: ev => {
     switch (ev.kind) {

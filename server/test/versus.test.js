@@ -194,7 +194,7 @@ test('the rival line keeps every rival readable with eight racers in 100 columns
     for (let i = 0; i < 7; i++) assert.match(line, new RegExp(`D${10 - i} C40`), `rival ${i} keeps its status: ${line}`);
     // look-alike names stay distinct when shortened
     racers.forEach((r, i) => { r.name = i ? `robot${i + 1}` : 'robot'; });
-    const shortNames = room.hudText(racers[7], 100).replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+    const shortNames = room.hudText(racers[7], 100).replace(/^ \S+(?: \| RIVALS)?  /, '').split(' | ').map(c => c.split(' ')[0]);
     assert.strictEqual(new Set(shortNames).size, 7, `distinct: ${shortNames}`);
     // unrelated names that shorten alike, and a long status, still fit in full
     ['robot', 'rust', 'rabbit', 'riot', 'root', 'rat', 'rot', 'me'].forEach((n, i) => { racers[i].name = n; });
@@ -202,12 +202,12 @@ test('the rival line keeps every rival readable with eight racers in 100 columns
     const mixed = room.hudText(racers[7], 100);
     assert.ok(mixed.length <= 100 && /SURFACED/.test(mixed), mixed);
     for (let i = 1; i < 7; i++) assert.match(mixed, new RegExp(`D${10 - i} C40`), mixed);
-    const labels = mixed.replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+    const labels = mixed.replace(/^ \S+(?: \| RIVALS)?  /, '').split(' | ').map(c => c.split(' ')[0]);
     assert.strictEqual(new Set(labels).size, 7, `distinct: ${labels}`);
     // numbered labels cannot clash with names that already look like them
     for (const set of [['robot', 'rot', 'robot2', 'rust', 'riot', 'ro1', 'r2', 'me'], ['alice', 'robot', 'robot2', 'rust', 'rat', 'rot', 'rr', 'me']]) {
       set.forEach((n, i) => { racers[i].name = n; });
-      const ls = room.hudText(racers[7], 100).replace(/^.*?RIVALS\s+/, '').split(' | ').map(c => c.split(' ')[0]);
+      const ls = room.hudText(racers[7], 100).replace(/^ \S+(?: \| RIVALS)?  /, '').split(' | ').map(c => c.split(' ')[0]);
       assert.strictEqual(new Set(ls).size, 7, `distinct: ${ls}`);
     }
   } finally { room.close(); }
@@ -225,34 +225,81 @@ test('the rival line shows your own place and, for a few seconds, a rival\'s new
     assert.deepStrictEqual(room.race.events, [], 'the first poll only records where everyone starts');
     const head = (m, now) => room.hudText(m, 100, now).split('RIVALS')[0];
     assert.strictEqual(head(cat, 0), ` ${T.hudHead(3, 3).split('RIVALS')[0]}`);
+    const climb = T.hudEvent({ name: 'bob', kind: 'climb', depth: 9 });
     assert.ok(!room.hudText(cat, 100, 0).includes(T.hudEventShort({ name: 'bob', kind: 'climb', depth: 9 })), 'no event yet');
     // bob climbs: ann and cat see it, bob does not; bob now leads
     bob.game = at(9);
     room.noteEvents(1000);
-    const climb = T.hudEvent({ name: 'bob', kind: 'climb', depth: 9 });
     assert.ok(room.hudText(cat, 100, 1500).endsWith(`  ${climb}`), room.hudText(cat, 100, 1500));
     assert.ok(room.hudText(ann, 100, 1500).endsWith(`  ${climb}`));
     assert.ok(!room.hudText(bob, 100, 1500).includes(climb), 'your own climb is not news to you');
     assert.strictEqual(head(bob, 1500), ` ${T.hudHead(1, 3).split('RIVALS')[0]}`);
     assert.ok(!room.hudText(cat, 100, 5000).includes(climb), 'the event expires after 4 s');
-    // no change, no event; a death is an event, and bob still sees cat's event over his own
+    room.noteEvents(5500);
+    assert.strictEqual(room.race.events.length, 1, 'no change, no event');
+    // both fresh: bob climbs again, then cat dies; ann sees the newest (cat), cat skips its own and sees bob's
+    bob.game = at(8);
     room.noteEvents(6000);
-    assert.strictEqual(room.race.events.length, 1);
-    cat.result = { outcome: 'dead', depth: 10, best: 10, core: 0, kills: 0, turns: 7, at: 1 };
+    cat.result = { outcome: 'dead', depth: 10, best: 10, core: 0, kills: 0, turns: 7, at: 6500 };
     room.noteEvents(7000);
-    const dead = T.hudEvent({ name: 'cat', kind: 'dead', depth: 10 });
+    const climb8 = T.hudEvent({ name: 'bob', kind: 'climb', depth: 8 }), dead = T.hudEvent({ name: 'cat', kind: 'dead', depth: 10 });
+    assert.ok(room.hudText(ann, 100, 7100).endsWith(`  ${dead}`), room.hudText(ann, 100, 7100));
     assert.ok(room.hudText(bob, 100, 7100).endsWith(`  ${dead}`));
-    assert.ok(room.hudText(ann, 100, 7100).endsWith(`  ${dead}`));
-    // newest event about someone else wins: ann sees cat's death, not bob's older climb
-    assert.ok(!room.hudText(ann, 100, 7100).includes(climb));
-    // a crowded or narrow line drops the ticker (short form first) rather than a rival's status
-    for (const width of [100, 60, 45, 30]) {
+    assert.ok(room.hudText(cat, 100, 7100).endsWith(`  ${climb8}`), room.hudText(cat, 100, 7100));
+    // a narrow line falls back to the short ticker, then drops it, and never a rival's status
+    const short = T.hudEventShort({ name: 'cat', kind: 'dead', depth: 10 });
+    const forms = new Set();
+    for (let width = 100; width >= 30; width--) {
       const line = room.hudText(ann, width, 7100);
       assert.ok(line.length <= width, `${width}: ${line}`);
+      if (width >= 45) assert.ok(/D8 C40/.test(line) && /X D10/.test(line), `${width}: ${line}`);
+      forms.add(line.endsWith(dead) ? 'wide' : line.endsWith(short) ? 'short' : 'none');
     }
-    const narrow = room.hudText(ann, 45, 7100);
-    assert.match(narrow, /D9 C40/, narrow);
-    assert.match(narrow, /X D10/, narrow);
+    assert.deepStrictEqual([...forms], ['wide', 'short', 'none']);
+    // reaching the Surface is a win, not a climb to depth 0 (seen mid-turn, before the game marks the win)
+    bob.game = at(0);
+    room.noteEvents(8000);
+    assert.notStrictEqual(room.race.events[room.race.events.length - 1].kind, 'climb');
+    // finishes seen in the same poll go in finish order, whatever their places
+    ann.result = { outcome: 'won', depth: 0, best: 0, core: 40, kills: 0, turns: 9, at: 8600 };
+    bob.result = { outcome: 'quit', depth: 0, best: 0, core: 40, kills: 0, turns: 9, at: 8300 };
+    room.noteEvents(9000);
+    assert.deepStrictEqual(room.race.events.slice(-2).map(e => e.name), ['bob', 'ann']);
+  } finally { room.close(); }
+});
+
+test('with eight racers the rival line keeps the old name room: your place shrinks before any rival does', () => {
+  const room = new Room({ build: game });
+  try {
+    const names = ['alice', 'bob', 'carol', 'dave', 'erin', 'frank', 'grace', 'me'];
+    const racers = names.map(name => ({ name, result: null, game: { stats: () => ({ state: GAME.PLAY, depth: 10, best: 10, core: 40, kills: 0, turns: 5 }) } }));
+    room.phase = 'race';
+    room.race = { seed: 1, racers, startedAt: 0 };
+    for (let surfaced = 0; surfaced <= 7; surfaced++) {
+      racers.forEach((r, i) => { r.result = i < surfaced ? { outcome: 'won', depth: 0, best: 0, core: 40, kills: 0, turns: 9, at: i } : null; });
+      const line = room.hudText(racers[7], 100);
+      assert.ok(line.length <= 100, line);
+      assert.ok(line.startsWith(` ${T.hudHeadShort(8, 8)}  `), line);
+      const cells = line.slice(T.hudHeadShort(8, 8).length + 3).split(' | ');
+      assert.strictEqual(cells.length, 7, line);
+      cells.forEach((c, i) => assert.ok(c.endsWith(i < surfaced ? ' SURFACED' : ' D10 C40'), `${surfaced}: ${line}`));
+      if (surfaced === 0) assert.ok(cells.every(c => /^[a-z]{2} /.test(c)), `names stay letters: ${line}`);
+    }
+  } finally { room.close(); }
+});
+
+test('a racer who leaves before the first poll still shows up on the rival ticker', async () => {
+  const outs = {};
+  const room = new Room({ build: game, seed: () => 7, pollMs: 60000, countdownMs: 0 });
+  try {
+    const join = name => { outs[name] = []; return room.join({ name, rows: 31, cols: 100, colorMode: 'truecolor', write: s => outs[name].push(s), close() {} }); };
+    const ann = join('ann'), bob = join('bob');
+    room.input(ann, Buffer.from('\r')); room.input(bob, Buffer.from('\r'));
+    await until(() => room.phase === 'race');
+    room.input(bob, Buffer.from('\x03'));            // gives up before any poll
+    room.noteEvents();
+    assert.deepStrictEqual(room.race.events.map(e => [e.name, e.kind]), [['bob', 'quit']]);
+    assert.ok(room.hudText(ann, 100).endsWith(T.hudEvent({ name: 'bob', kind: 'quit', depth: 10 })), room.hudText(ann, 100));
   } finally { room.close(); }
 });
 

@@ -240,6 +240,7 @@ class Room {
       });
       m.game.start();
     }
+    this.noteEvents();              // everyone's start, so a finish before the first poll is still news
     this.requestLobbies();
   }
 
@@ -364,18 +365,22 @@ class Room {
   }
 
   // Rival ticker: compare each racer's standing with the last poll and keep its climbs
-  // (racing at a shallower depth) and finishes (outcome changed) as events, newest last.
+  // (racing at a shallower depth, not yet the Surface: a win is its own event) and finishes
+  // (outcome changed) as events, newest last; finishes seen in one poll go in finish order.
   noteEvents(now = performance.now()) {
     const race = this.race;
     race.seen = race.seen || new Map();
     race.events = race.events || [];
+    const fresh = [];
     for (const r of this.standings()) {
       const was = race.seen.get(r.name);
       race.seen.set(r.name, { depth: r.depth, outcome: r.outcome });
       if (!was) continue;
-      const kind = r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth < was.depth ? 'climb' : null;
-      if (kind) race.events.push({ name: r.name, kind, depth: r.depth, at: now });
+      const kind = r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth > 0 && r.depth < was.depth ? 'climb' : null;
+      if (kind) fresh.push({ ev: { name: r.name, kind, depth: r.depth, at: now }, when: Number.isFinite(r.at) ? r.at : now });
     }
+    fresh.sort((a, b) => a.when - b.when);
+    for (const f of fresh) race.events.push(f.ev);
     if (race.events.length > TICKER_KEEP) race.events.splice(0, race.events.length - TICKER_KEEP);
   }
 
@@ -575,20 +580,23 @@ class Room {
   // space left after statuses and separators is shared out as name width, and
   // if any two names shorten to the same label, labels end in racer numbers
   // instead of last letters (ro1, ro2, ...), so seven rivals fit in 100 columns.
-  // The head shows m's own place; the newest rival event of the last TICKER_MS ends the
-  // line when it fits with every name kept to at least 4 chars, else in its short form, else not at all.
+  // The head shows m's own place (short form when the long one would cut names below 4
+  // chars); the newest rival event of the last TICKER_MS ends the line when it fits with
+  // every name kept to at least 4 chars, else in its short form, else not at all.
   hudText(m, width = NEED_COLS, now = performance.now()) {
     const rows = this.standings();
     const me = rows.find(r => r.name === m.name);
     const rivals = rows.filter(r => r.name !== m.name);
     if (!rivals.length) return ` ${T.hudLabel}  ${T.hudNone}`.slice(0, width);
-    const head = ` ${me ? T.hudHead(me.place, rows.length) : T.hudLabel}  `;
     const sep = ' | ';
     const tails = rivals.map(r => T.hudCell({ ...r, name: '' }));
+    const need = Math.min(4, Math.max(...rivals.map(r => r.name.length)));
+    const fits = (head, extra) => Math.floor((width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0) - extra) / rivals.length) >= need;
+    let head = ` ${me ? T.hudHead(me.place, rows.length) : T.hudLabel}  `;
+    if (me && !fits(head, 0)) head = ` ${T.hudHeadShort(me.place, rows.length)}  `;
     const room = width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0);
     const events = (this.race && this.race.events) || [];
     const ev = [...events].reverse().find(e => e.name !== m.name && now - e.at < TICKER_MS);
-    const need = Math.min(4, Math.max(...rivals.map(r => r.name.length)));
     let ticker = '';
     for (const t of ev ? [T.hudEvent(ev), T.hudEventShort(ev)] : []) {
       if (Math.floor((room - t.length - 2) / rivals.length) >= need) { ticker = `  ${t}`; break; }
