@@ -233,6 +233,7 @@ class Room {
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
+        rivals: () => this.rivalPositions(m),
       });
       m.game.start();
     }
@@ -261,6 +262,16 @@ class Room {
       m.result = { outcome: fallback, depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns, at: performance.now(), chronicle: g.chronicle() };
     }
     if (m.result) { m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt)); m.frames = []; m.shown = null; }
+  }
+
+  // Where every other racer still racing stood at its own last frame (their ghosts on m's screen).
+  // A rival's VM can pause mid-turn (mid-climb: new depth, old x/y), so live memory is not read.
+  rivalPositions(m) {
+    const out = [];
+    for (const r of this.race ? this.race.racers : []) {
+      if (r !== m && r.game && !r.result && r.game.endState === null && r.game.livePos) out.push(r.game.livePos);
+    }
+    return out;
   }
 
   forfeit(m) {
