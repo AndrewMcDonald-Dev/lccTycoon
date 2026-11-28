@@ -18,7 +18,8 @@ async function until(fn, ms = 5000) {
 
 // A member's terminal: a VTerm fed with everything the room writes to it.
 function term(name, rows = 31, cols = 100, colorMode = 'truecolor') {
-  return { name, rows, cols, colorMode, vt: new VTerm(rows, cols), write(s) { this.vt.write(s); }, close() {} };
+  return { name, rows, cols, colorMode, vt: new VTerm(rows, cols), raw: '', onWrite: null,
+    write(s) { this.vt.write(s); this.raw += s; if (this.onWrite) this.onWrite(); }, close() {} };
 }
 const lines = c => c.vt.text().split('\n');
 const gameRows = c => lines(c).slice(0, 30).join('\n');
@@ -130,11 +131,12 @@ test('with spectateDelayMs, spectators see each racer\'s screen that much later'
     await until(() => gameRows(cat.conn) === gameRows(ann.conn));   // an idle racer: the delayed screen is the same
     assert.match(hud(cat.conn), /SPECTATING ann .*behind/);
     const before = gameRows(cat.conn);
+    let annAt = 0, catAt = 0;                                  // when each terminal was written the new screen
+    ann.conn.onWrite = () => { if (!annAt && gameRows(ann.conn) !== before) annAt = performance.now(); };
+    cat.conn.onWrite = () => { if (annAt && !catAt && gameRows(cat.conn) === gameRows(ann.conn)) catAt = performance.now(); };
     ann.game.pushKeys('?');                                    // help screen: a big change on ann's screen
-    await until(() => gameRows(ann.conn) !== before);
-    const t0 = Date.now();                                     // at most one 20 ms poll after ann's frame
-    await until(() => gameRows(cat.conn) === gameRows(ann.conn));
-    assert.ok(Date.now() - t0 >= delay - 60, `shown ${Date.now() - t0} ms after ann saw it`);
+    await until(() => catAt);
+    assert.ok(catAt - annAt >= delay - 5, `shown ${Math.round(catAt - annAt)} ms after ann saw it`);
     // the delay line holds about delay / FRAME_MS frames, not the whole race
     assert.ok(ann.frames.length <= delay / 50 + 5, `${ann.frames.length} frames buffered`);
   } finally { room.close(); }
@@ -153,6 +155,8 @@ test('a racer who is destroyed stops being watched; back in the lobby they can s
       await until(() => ann.result && cat.watch === bob);       // ann is on her end screen: cat follows bob
       await until(() => gameRows(cat.conn) === gameRows(bob.conn) && /SPECTATING bob/.test(hud(cat.conn)));
       assert.ok(ann.game, 'ann is still on her end screen');
+      assert.match(cat.conn.raw, /\x1b\[[0-9;]*38;5;/, 'cat draws in its own 256-color mode');
+      assert.doesNotMatch(cat.conn.raw, /38;2;/);
       await until(() => { if (ann.game) key(room, ann, ' '); return !ann.game; });   // ann leaves her end screen (after its grace frames)
       key(room, ann, 's');
       assert.strictEqual(ann.watch, bob, 'only bob is still racing');
@@ -161,4 +165,33 @@ test('a racer who is destroyed stops being watched; back in the lobby they can s
       assert.strictEqual(cat.watch, bob, 'nobody else to cycle to');
     } finally { room.close(); }
   }
+});
+
+test('a racer switch in the middle of a split escape sequence still drops the rest of it', async () => {
+  const room = new Room({ build: game, pollMs: 50, countdownMs: 0, endScreenMs: 0 });
+  try {
+    const [ann, bob] = await startRace(room, ['ann', 'bob']);
+    const cat = room.join(term('cat'));
+    key(room, cat, 's');
+    key(room, cat, '\x1bO');                                   // the first half of F2
+    key(room, ann, '\x03');                                    // ann gives up: cat moves to bob mid-sequence
+    assert.strictEqual(cat.watch, bob);
+    key(room, cat, 'Q');                                       // the end of F2, not q
+    assert.ok(room.members.includes(cat));
+    assert.strictEqual(cat.watch, bob);
+  } finally { room.close(); }
+});
+
+test('spectators never see a winner\'s end screen, even between polls', async () => {
+  const room = new Room({ build: game, pollMs: 60000, countdownMs: 0, endScreenMs: 60000 });
+  try {
+    const [ann, bob] = await startRace(room, ['ann', 'bob']);
+    const cat = room.join(term('cat'));
+    key(room, cat, 's');
+    ann.game.poke('st_game_state', GAME.WON);                  // no poll runs: only ann's own frames can tell
+    await until(() => cat.watch === bob);
+    assert.ok(ann.result && ann.result.outcome === 'won');
+    await until(() => gameRows(cat.conn) === gameRows(bob.conn));
+    assert.doesNotMatch(cat.conn.raw, /SURFACE REACHED|RUN SUMMARY/);
+  } finally { room.close(); }
 });

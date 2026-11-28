@@ -259,7 +259,7 @@ class Room {
     } else if (fallback) {
       m.result = { outcome: fallback, depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns, at: performance.now(), chronicle: g.chronicle() };
     }
-    if (m.result) m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt));
+    if (m.result) { m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt)); m.frames = []; m.shown = null; }
   }
 
   forfeit(m) {
@@ -348,7 +348,7 @@ class Room {
   // is snapshotted as presented (so a spectator never sees a half-drawn block); with
   // spectateDelayMs a frame is shown that much later. Racers present every FRAME_MS
   // (50 ms) while racing, so delivery rides on the racer's own presents.
-  watchable() { return this.phase === 'race' ? this.race.racers.filter(r => r.game && !r.result && this.members.includes(r)) : []; }
+  watchable() { return this.phase === 'race' ? this.race.racers.filter(r => r.game && !r.result && r.game.endState === null && this.members.includes(r)) : []; }
 
   // Watch the next (dir 1) or previous (-1) live racer after the current one.
   watchNext(m, dir) {
@@ -364,8 +364,7 @@ class Room {
 
   watch(m, racer) {
     if (m.watch === racer) return;
-    m.watch = racer;
-    m.esc = 0;
+    m.watch = racer;                // m.esc is kept: the rest of a split escape sequence is still dropped
     this.paintSpectator(m);
     this.requestLobbies();          // other lobbies list this member as watching
   }
@@ -393,6 +392,13 @@ class Room {
 
   // Never lets an error reach the racer's own game.
   framePresented(racer, addr) {
+    // A racer who just finished presents its end screen (a win, before any sleep): record the
+    // finish now and move spectators on, so they never see the end screen.
+    if (racer.game.endState !== null || racer.game.stats().state !== GAME.PLAY) {
+      this.recordResult(racer);
+      this.syncSpectators();
+      return;
+    }
     try {
       const now = performance.now(), mem = racer.game.mem, b = display.readBlock(mem, addr);
       const n = 4 + b.rows * b.cols;
