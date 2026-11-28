@@ -196,19 +196,25 @@ test('spectators never see a winner\'s end screen, even between polls', async ()
   } finally { room.close(); }
 });
 
-test('a spectator whose terminal throws cannot stop a racer\'s game', async () => {
-  const room = new Room({ build: game, pollMs: 60000, countdownMs: 0, endScreenMs: 60000 });
+test('a spectator whose terminal throws cannot stop a racer\'s game or the room', async () => {
+  const room = new Room({ build: game, pollMs: 50, countdownMs: 0, endScreenMs: 60000 });
   try {
-    const [ann, bob] = await startRace(room, ['ann', 'bob']);
-    const cat = room.join(term('cat'));
+    const [ann, bob, eve] = await startRace(room, ['ann', 'bob', 'eve']);
+    const cat = room.join(term('cat')), dan = room.join(term('dan'));
     key(room, cat, 's');
+    key(room, dan, 's');
     cat.conn.write = () => { throw new Error('channel gone'); };
-    ann.game.pushKeys('.');                                    // a live frame to the broken spectator
+    ann.game.pushKeys('.');                                    // live frames and HUD polls to the broken spectator
     await until(() => ann.game.stats().turns >= 1);
-    ann.game.poke('st_game_state', GAME.WON);                  // and a switch to bob from inside ann's present
-    await until(() => cat.watch === bob);
-    await wait(200);
+    await wait(150);
+    ann.game.poke('st_game_state', GAME.WON);                  // a switch from inside ann's present
+    await until(() => cat.watch === bob && dan.watch === bob);
+    await wait(150);
     assert.ok(ann.game && !ann.game.stopped, 'ann is still on her end screen');
-    assert.ok(bob.game && !bob.game.stopped);
+    key(room, bob, '\x03');                                    // a forfeit switches both spectators on
+    assert.deepStrictEqual([cat.watch, dan.watch], [eve, eve]);
+    room.leave(eve);                                           // the last racer leaves: race over
+    assert.ok(!room.members.includes(eve));
+    assert.deepStrictEqual([cat.watch, dan.watch], [null, null]);
   } finally { room.close(); }
 });

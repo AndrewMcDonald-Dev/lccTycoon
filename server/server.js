@@ -35,7 +35,7 @@ function intArg(name, v, min, max) {
 }
 
 function parseArgs(argv) {
-  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data') };
+  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data'), spectateDelayMs: 0 };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
     if (a === '--port') { o.port = intArg(a, v, 0, 65535); i++; }

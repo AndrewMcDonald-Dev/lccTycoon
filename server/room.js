@@ -380,15 +380,8 @@ class Room {
 
   // A watched racer that is out of the race (or a race that ended) moves its spectators on.
   syncSpectators() {
-    for (const m of this.members) {
-      if (!m.watch || this.watchable().includes(m.watch)) continue;
-      const live = this.watchable();
-      if (!live.length) { this.unwatch(m); continue; }
-      const order = this.race.racers, from = order.indexOf(m.watch);
-      let next = live[0];
-      for (let i = 1; i <= order.length; i++) { const r = order[(from + i) % order.length]; if (live.includes(r)) { next = r; break; } }
-      this.watch(m, next);
-    }
+    const live = this.watchable();
+    for (const m of this.members) if (m.watch && !live.includes(m.watch)) this.watchNext(m, 1);
   }
 
   // Never lets an error reach the racer's own game.
@@ -421,15 +414,21 @@ class Room {
     for (const m of this.members) if (m.watch === racer) this.drawSpectatorFrame(m);
   }
 
+  // Every spectator draw goes through here: a failing spectator terminal cannot break
+  // a racer's game or the room's bookkeeping for anyone else.
+  spectatorWrite(m, draw) {
+    try { const out = draw(); if (out) m.conn.write(out); }
+    catch (e) { console.error(`[versus] spectator view for ${m.name}: ${e.message}`); }
+  }
+
   drawSpectatorFrame(m) {
     if (!m.watch || !m.watch.shown) return;
-    try { m.conn.write(display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, { colorMode: m.conn.colorMode })); }
-    catch (e) { console.error(`[versus] spectator frame for ${m.name}: ${e.message}`); }
+    this.spectatorWrite(m, () => display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, { colorMode: m.conn.colorMode }));
   }
 
   paintSpectator(m) {
     m.specPrev.clear();
-    m.conn.write('\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, m.conn.colorMode));
+    this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, m.conn.colorMode));
     this.drawSpectatorFrame(m);
     this.drawSpectatorHud(m);
   }
@@ -443,7 +442,7 @@ class Room {
     const { rows, cols, colorMode } = m.conn;
     if (rows < HUD_ROW || !m.watch) return;
     const width = Math.min(cols, NEED_COLS);
-    m.conn.write(`\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, colorMode)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(colorMode)}`);
+    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, colorMode)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(colorMode)}`);
   }
 
   // ---- drawing ----------------------------------------------------------------
