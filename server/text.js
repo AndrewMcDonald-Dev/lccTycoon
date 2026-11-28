@@ -18,10 +18,17 @@ module.exports = {
   ready: 'READY',
   notReady: 'not ready',
   racing: 'RACING',
+  watching: 'WATCHING',
   you: '(you)',
   lobbyKeys: '[Enter / Space] ready   [d] daily / random   [Tab] board / chronicle   [q] leave',
   lobbyKeysRematch: '[Enter / Space] ready   [d] daily   [r] rematch   [Tab] board / chronicle   [q] leave',
-  waitingKeys: 'Race in progress -- you will join the next one.   [Tab] board / chronicle   [q] leave',
+  waitingKeys: 'Race in progress -- you join the next one.   [s] spectate   [Tab] board / chronicle   [q] leave',
+  // spectator bar on row 31: r is the watched racer's standing row
+  spectating: (name, r, delayMs) => {
+    const where = r.outcome === 'won' ? 'Surface' : loc(r.depth);
+    const delay = delayMs > 0 ? `, ${Math.max(1, Math.round(delayMs / 1000))}s behind` : '';
+    return ` SPECTATING ${name} (${where}${delay}) | Tab / ] next | [ prev | b / Esc lobby | q leave`;
+  },
   seedDaily: date => `Next race: daily seed for ${date} UTC (ranked on daily board; [d] for random).`,
   seedRandom: 'Next race: random seed (press [d] to switch the room to the daily seed).',
   seedRematch: seed => `Next race: rematch on seed ${hex(seed)} (not ranked on daily board; [r] for random).`,

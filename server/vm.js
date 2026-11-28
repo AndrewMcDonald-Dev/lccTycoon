@@ -20,7 +20,7 @@ const PART_COUNT = 26, ETYPE_COUNT = 9;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {
-  // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail) }
+  // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr) }
   constructor(opts) {
     super();
     this.opts = opts;
@@ -159,6 +159,7 @@ class RaceGame extends InterpreterPlus {
         this.lastBlockAddr = this.r[this.sr];
         this.opts.onOutput(display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }));
         this.translator.reset();
+        if (this.opts.onPresent) this.opts.onPresent(this.lastBlockAddr);
         return;
       case TRAP_HALT:
         this.finish('halt');
