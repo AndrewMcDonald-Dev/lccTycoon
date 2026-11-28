@@ -93,6 +93,10 @@ Standings rank racers in order:
 
 After a race finishes, press **`Tab`** twice from the lobby to view the **last-race chronicle**: each racer's floor splits, final loadout, cause of destruction, and salvaged/lost/recycled part counts (kept in memory until the next race or server restart).
 
+### Live rival ghosts
+
+During a race, each racer's screen shows every other racer still racing on the same depth as a dim gray `@` at their current position, updated live on every frame with no delay. Ghosts appear only during normal map play on bare tiles you have already seen on that floor: they never reveal unexplored areas, never cover your own `@`, robots, items, cursors, or the depth banner (multiple rivals on one tile show as one `@`), and are hidden while any menu, overlay, prompt, look/target mode, or the end screen is open. Rivals stop appearing once they are destroyed, reach the Surface, give up, or disconnect. Ghosts are always on in races (no host flag or player toggle), drawn by the server over the game's frame without changing the game itself; spectators see the racer's plain screen without ghosts.
+
 ## Daily seed, profiles & guest play
 
 - **Daily seed**: Derived from a hash of the UTC date (`YYYY-MM-DD`), so every server shares the same daily seed all day. Press **`d`** in the lobby to switch the room to the daily seed before starting.

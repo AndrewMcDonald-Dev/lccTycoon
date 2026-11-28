@@ -233,6 +233,7 @@ class Room {
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
+        rivals: () => this.rivalPositions(m),
       });
       m.game.start();
     }
@@ -261,6 +262,17 @@ class Room {
       m.result = { outcome: fallback, depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns, at: performance.now(), chronicle: g.chronicle() };
     }
     if (m.result) { m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt)); m.frames = []; m.shown = null; }
+  }
+
+  // Where every other racer still racing is right now (their ghosts on m's screen).
+  rivalPositions(m) {
+    const out = [];
+    for (const r of this.race ? this.race.racers : []) {
+      if (r === m || !r.game || r.result || r.game.endState !== null) continue;
+      const g = r.game;
+      if (g.peek('st_game_state') === GAME.PLAY) out.push({ depth: g.peek('st_depth'), x: g.peek('st_px'), y: g.peek('st_py') });
+    }
+    return out;
   }
 
   forfeit(m) {

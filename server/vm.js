@@ -18,9 +18,11 @@ const P_NAME = 1, ET_NAME = 0;
 const NUM_SLOTS = 8, SLOT_SIZE = 2;
 const PART_COUNT = 26, ETYPE_COUNT = 9;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
+const GHOST = 0x0800 | 64;            // '@' in FG_GRAY (lib/video_defs.ap): a rival's ghost
 
 class RaceGame extends InterpreterPlus {
-  // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr) }
+  // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  //         rivals() -> [{ depth, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
     super();
     this.opts = opts;
@@ -43,6 +45,9 @@ class RaceGame extends InterpreterPlus {
     this.startedAt = 0;
     this.splits = [];                 // [{ depth, ms }] each time a new depth is reached
     this.lastDepth = null;
+    const d = this.opts.build.defines;
+    this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN']
+      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap'].every(k => this.sym[k] != null) ? d : null;
   }
 
   start() {
@@ -115,9 +120,48 @@ class RaceGame extends InterpreterPlus {
     this.prevCells.clear();
     let out = display.fillCanvasAnsi(this.termRows, this.termCols, this.colorMode);
     if (this.lastBlockAddr != null) {
-      try { out += display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }); } catch (_) { /* mid-update */ }
+      try { out += this.frameAnsi(this.lastBlockAddr); } catch (_) { /* mid-update */ }
     }
     this.opts.onOutput(out);
+  }
+
+  // The racer's frame as ANSI, with rival ghosts stamped on a copy (game memory is never changed).
+  frameAnsi(addr) {
+    const g = this.ghostFrame(addr);
+    return display.presentToAnsi(g ? g.mem : this.mem, g ? 0 : addr, this.prevCells, { colorMode: this.colorMode });
+  }
+
+  // Live rival ghosts: a dim '@' for each rival on this racer's depth, on map play only, and only on
+  // a tile this racer has seen (FOV_KNOWN) whose cell still shows the bare tile, so a ghost never
+  // reveals an unexplored tile or covers the player, a robot, an item, a cursor or an overlay.
+  // Returns { mem } (a copy of the block with ghosts) or null when there is nothing to draw.
+  ghostFrame(addr) {
+    const d = this.ghostDefs;
+    if (!d || !this.opts.rivals || this.peek('st_game_state') !== GAME.PLAY || this.peek('st_mode') !== d.MODE_MAP) return null;
+    const depth = this.peek('st_depth');
+    const rivals = this.opts.rivals().filter(r => r.depth === depth && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
+    if (!rivals.length) return null;
+    const mem = this.mem, b = display.readBlock(mem, addr);
+    const tbl = this.sym[depth >= d.BAND_SLAG_MIN ? 'ren_tbl_slag' : depth >= d.BAND_CONDUIT_MIN ? 'ren_tbl_conduit' : 'ren_tbl_intake'];
+    let copy = null;
+    for (const r of rivals) {
+      const row = d.VIEW_ROW + r.y, col = d.VIEW_COL + r.x;
+      if (row >= b.rows || col >= b.cols) continue;
+      const idx = (r.y << d.MAP_SHIFT) | r.x;
+      const fov = mem[this.sym.st_fov + idx];
+      if (!(fov & d.FOV_KNOWN)) continue;
+      const at = 4 + row * b.cols + col;
+      const cell = mem[(addr + at) & 0xFFFF];
+      const bare = mem[(tbl + (fov << d.RK_SHIFT) + mem[this.sym.st_rmap + idx]) & 0xFFFF];
+      if (cell !== bare) continue;
+      if (!copy) {
+        const n = 4 + b.rows * b.cols;
+        copy = new Uint16Array(n);
+        for (let i = 0; i < n; i++) copy[i] = mem[(addr + i) & 0xFFFF];
+      }
+      copy[at] = GHOST | (cell & 0xF000);   // dim gray '@' on the tile's own background
+    }
+    return copy ? { mem: copy } : null;
   }
 
   // ---- run loop -------------------------------------------------------------
@@ -157,7 +201,7 @@ class RaceGame extends InterpreterPlus {
       case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT:
         this.lastBlockAddr = this.r[this.sr];
-        this.opts.onOutput(display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }));
+        this.opts.onOutput(this.frameAnsi(this.lastBlockAddr));
         this.translator.reset();
         if (this.opts.onPresent) this.opts.onPresent(this.lastBlockAddr);
         return;
