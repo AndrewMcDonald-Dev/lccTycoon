@@ -8,7 +8,8 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
-;   items  on visible tiles with no robot on them: the part's P_CELL (and st_item_seen[i] = 1);
+;   items  on visible tiles: the part's P_CELL; st_item_seen[i] = 1 unless a robot stands
+;          on it or st_mode is MODE_HELP / MODE_LOG (overlays cover the map);
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
@@ -16,7 +17,7 @@
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
-;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions)
+;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions); writes st_item_seen (items drawn uncovered)
 ;; ren_tile_cell  r0=kind r1=visible -> r0=cell for a tile kind in the st_depth band's tile set (r1=1 visible colors, 0 remembered A_MEMORY); T_ROCK → blank; T_WALL → unjoined '#'
 ; ---------------------------------------------------------------------
 
@@ -28,7 +29,7 @@
 ; ---- ren_draw () -> - -----------------------------------------------
 ; Stack locals:
 ;   fp-1  band table ptr (Layer 1), then st_fov ptr (Layers 2..5)
-;   fp-2  st_rmap - st_fov (MAP_SIZE)
+;   fp-2  st_rmap - st_fov (MAP_SIZE) in Layer 1, then 1 = mark items seen in Layer 2
 ;   fp-3  view_base = video_addr(VIEW_ROW, VIEW_COL)
 ;   fp-4  remaining rows in Layer 1, then &st_item_seen[i] in Layer 2
 ren_draw:
@@ -123,6 +124,17 @@ ren_items:
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
         lea r0, st_item_seen
         str r0, fp, -4          ; &st_item_seen[i], parallel to r4 (fp-4 is free after Layer 1)
+        ld r0, st_mode          ; fp-2 (free after Layer 1) = 1 if items may be marked seen:
+        cmp r0, MODE_HELP       ; not under the help / log overlays ui_draw puts on the map
+        brz ren_itm_nomark
+        cmp r0, MODE_LOG
+        brz ren_itm_nomark
+        mov r0, 1
+        br ren_itm_mark
+ren_itm_nomark:
+        mov r0, 0
+ren_itm_mark:
+        str r0, fp, -2
         lea r4, st_items
         mov r3, MAX_ITEMS
 ren_itm_lp:
@@ -154,9 +166,13 @@ ren_itm_lp:
         brn ren_itm_open
         br ren_itm_next         ; a robot covers it: not seen; Layer 3 draws the robot
 ren_itm_open:
+        ldr r0, fp, -2
+        cmp r0, 0
+        brz ren_itm_draw        ; an overlay may cover it: drawn, not marked seen
         ldr r2, fp, -4
         mov r0, 1
         str r0, r2, 0           ; seen
+ren_itm_draw:
         ldr r0, r4, I_PART
         bl prt_info
         cmp r0, 0

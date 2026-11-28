@@ -16,6 +16,30 @@
         "screen": { "matches": ["^ {12}╣·/°∙,∙····║"] },
         "colors": { "matches": ["^ {12}bbbbbbbbbbbb"] }
       }
+    },
+    {
+      "name": "a part only ever seen under a robot stays hidden once its tile is remembered (Flit on the part, then the player steps away)",
+      "clock": 2,
+      "keys": "<space> _ o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k h z*3 o*13 .*4 F*2 j l k",
+      "expect": {
+        "frames": [
+          { "frame": 204, "screen": { "matches": ["^ {24}║·∙··║ {13}║∙·····,║ {6}f "] } },
+          { "frame": 205, "screen": { "matches": ["^ {24}║·∙··║ {13}║∙·····,║ {6}· "] } }
+        ]
+      }
+    },
+    {
+      "name": "parts under the help overlay are not marked seen: closing help and stepping away in one frame leaves the tile bare, and look shows no part",
+      "clock": 64,
+      "keys": "<space>? _ !k ; h*4 j*9",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 1, 0, 1] },
+        "frames": [
+          { "frame": 2, "screen": { "matches": ["^ {29}·· {33}│"] } }
+        ],
+        "screen": { "contains": ["-- Look --", "Floor", "Remembered"] }
+      }
     }
   ]
 }
