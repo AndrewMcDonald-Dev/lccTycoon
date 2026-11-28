@@ -19,6 +19,8 @@
           "drv_bad_part": -1,
           "drv_bad_oob": -1,
           "drv_p1_idx": 1,
+          "drv_p1_seen": 0,
+          "drv_p2_seen": 1,
           "drv_p1_x": 10,
           "drv_p1_y": 5,
           "drv_p1_at": 1,

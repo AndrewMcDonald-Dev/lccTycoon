@@ -1789,6 +1789,15 @@ ui_dt_litem:
         bl itm_at
         cmp r0, 0
         brn ui_dt_ltile
+        ldr r1, fp, -8          ; fov: a remembered tile shows only an item the map shows (seen)
+        and r1, r1, FOV_VISIBLE
+        brnz ui_dt_lseen
+        lea r1, st_item_seen
+        add r1, r1, r0
+        ldr r1, r1, 0
+        cmp r1, 0
+        brz ui_dt_ltile
+ui_dt_lseen:
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r1, r1, r0

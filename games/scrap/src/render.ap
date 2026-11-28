@@ -8,7 +8,7 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
-;   items  on visible tiles: the part's P_CELL (and st_item_seen[i] = 1);
+;   items  on visible tiles with no robot on them: the part's P_CELL (and st_item_seen[i] = 1);
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
@@ -145,6 +145,15 @@ ren_itm_lp:
         ldr r2, r2, 0           ; FOV_* bits of the item's tile
         and r0, r2, FOV_VISIBLE
         brz ren_itm_mem
+        mov r2, r1              ; keep cell ptr
+        ldr r0, r4, I_X
+        ldr r1, r4, I_Y
+        bl ren_enemy_at
+        mov r1, r2
+        cmp r0, 0
+        brn ren_itm_open
+        br ren_itm_next         ; a robot covers it: not seen; Layer 3 draws the robot
+ren_itm_open:
         ldr r2, fp, -4
         mov r0, 1
         str r0, r2, 0           ; seen
@@ -360,6 +369,40 @@ ren_tc_ok:
 ren_tc_ld:
         ldr r0, r2, 0
         pop lr
+        pop r2
+        ret
+
+; ---- internal: ren_enemy_at (r0=x, r1=y -> r0=enemy index on (x,y), -1 none)
+; Same scan as act_at (render reads st_enemies directly, so drivers need no actors.ap).
+ren_enemy_at:
+        push r2
+        push r3
+        push r4
+        lea r2, st_enemies
+        mov r3, MAX_ENEMIES
+ren_ea_lp:
+        ldr r4, r2, E_TYPE
+        cmp r4, EN_NONE
+        brz ren_ea_next
+        ldr r4, r2, E_X
+        cmp r4, r0
+        brnz ren_ea_next
+        ldr r4, r2, E_Y
+        cmp r4, r1
+        brz ren_ea_found
+ren_ea_next:
+        mov r4, ENEMY_SIZE
+        add r2, r2, r4
+        sub r3, r3, 1
+        brp ren_ea_lp
+        mov r0, -1
+        br ren_ea_out
+ren_ea_found:
+        mov r0, MAX_ENEMIES
+        sub r0, r0, r3
+ren_ea_out:
+        pop r4
+        pop r3
         pop r2
         ret
 

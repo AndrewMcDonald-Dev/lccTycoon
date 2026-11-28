@@ -274,8 +274,8 @@
       }
     },
     {
-      "name": "MODE_LOOK panel inspects visible robot, floor item on known tile, known tiles, and unknown tile",
-      "keys": "L _5",
+      "name": "MODE_LOOK panel inspects visible robot, seen floor item on known tile, known tiles, unknown tile; a never-seen item on a remembered tile stays hidden until seen",
+      "keys": "L _7",
       "expect": {
         "status": "halted",
         "maxStepsPerFrame": 120000,
@@ -303,6 +303,14 @@
           {
             "frame": 5,
             "screen": { "contains": ["-- Look --", "Floor", "You (core)", "Dist 0"] }
+          },
+          {
+            "frame": 6,
+            "screen": { "contains": ["-- Look --", "Floor", "Remembered", "Dist 3"], "notContains": ["Hex Armor"] }
+          },
+          {
+            "frame": 7,
+            "screen": { "contains": ["-- Look --", "Hex Armor", "[U a2]  50/50", "Floor  Dist 3"] }
           }
         ]
       }

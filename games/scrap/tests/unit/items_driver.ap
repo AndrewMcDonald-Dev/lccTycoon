@@ -97,12 +97,21 @@ drv_rm_x:
 
         ; ---- 3. Second place on same tile goes to nearby free tile ----------
         ; Place item B at (10, 6) -> should go to dist-1 cardinal (10, 5)
+        mov r0, 1               ; slot 1 left marked seen; slot 2 marked too (must stay)
+        lea r1, st_item_seen
+        str r0, r1, 1
+        str r0, r1, 2
         mov r0, 10
         mov r1, 6
         mov r2, PT_CELL_PACK
         mov r3, 11
         bl itm_place
         st r0, drv_p1_idx       ; expect 1
+        lea r1, st_item_seen
+        ldr r2, r1, 1
+        st r2, drv_p1_seen      ; expect 0: only the placed slot is cleared
+        ldr r2, r1, 2
+        st r2, drv_p2_seen      ; expect 1
         sll r0, ITEM_SHIFT
         lea r4, st_items
         add r4, r4, r0
@@ -415,6 +424,8 @@ drv_p0_hp:      .word 0
 drv_empty_at:   .word 0
 drv_oob_at:     .word 0
 drv_p0_seen:    .word 0
+drv_p1_seen:    .word 0
+drv_p2_seen:    .word 0
 drv_bad_part:   .word 0
 drv_bad_oob:    .word 0
 drv_p1_idx:     .word 0

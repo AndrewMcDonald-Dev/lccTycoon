@@ -1,0 +1,21 @@
+{
+  "scenarios": [
+    {
+      "name": "a part seen on the first floor stays on the map in A_MEMORY after auto-explore leaves its room",
+      "keys": "<space> _ o*30",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 1] },
+        "frames": [
+          {
+            "frame": 1,
+            "screen": { "matches": ["^ {12}╣·/°∙,∙····"] },
+            "colors": { "matches": ["^ {12}yywKrKr"] }
+          }
+        ],
+        "screen": { "matches": ["^ {12}╣·/°∙,∙····║"] },
+        "colors": { "matches": ["^ {12}bbbbbbbbbbbb"] }
+      }
+    }
+  ]
+}
