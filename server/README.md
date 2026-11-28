@@ -81,7 +81,7 @@ Spectating never holds up the current race: a race ends when every racer is done
 
 ## How races & ranking work
 
-Every racer runs their own copy of SCRAPCORE with the same seed: identical starting parts, floor layouts, robots, and loot on every depth (Depth 10 up to Depth 1 and the Surface). Row 31 beneath the game shows a live `RIVALS` bar with each other racer's depth and core HP (or `SURFACED`, `X`, or `OUT`).
+Every racer runs their own copy of SCRAPCORE with the same seed: identical starting parts, floor layouts, robots, and loot on every depth (Depth 10 up to Depth 1 and the Surface). Row 31 beneath the game shows a live `RIVALS` bar starting with your current place out of all racers (e.g. `2nd/3 | RIVALS  bob D9 C40 | cat D10 C40`, using the same standings order as the lobby below — before anyone climbs, ties still follow that order so someone shows `1st`), followed by each other racer's depth and core HP (or `SURFACED`, `X`, or `OUT`). The server polls racers every 250 ms and appends a 4-second ticker at the end of the bar whenever a rival reaches a shallower depth or finishes (surfaced, destroyed, gave up, disconnected, or crashed), such as `[bob reached D9]` or `[cat quit at D10]`; you see only rivals' events (never your own), with the newest one showing if several occur. The bar is capped at 100 columns and rival statuses always win (names shrink to fit): when space is tight, the ticker switches to its short form (`[bob ->D9]`, `[cat QUIT]`), and if even that would shrink rival names below 4 characters it is left out — in practice the full ticker fits up to ~4 racers and usually drops out with 7 rivals. The spectator bar is unchanged.
 
 Standings rank racers in order:
 
