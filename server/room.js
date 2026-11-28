@@ -264,13 +264,12 @@ class Room {
     if (m.result) { m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt)); m.frames = []; m.shown = null; }
   }
 
-  // Where every other racer still racing is right now (their ghosts on m's screen).
+  // Where every other racer still racing stood at its own last frame (their ghosts on m's screen).
+  // A rival's VM can pause mid-turn (mid-climb: new depth, old x/y), so live memory is not read.
   rivalPositions(m) {
     const out = [];
     for (const r of this.race ? this.race.racers : []) {
-      if (r === m || !r.game || r.result || r.game.endState !== null) continue;
-      const g = r.game;
-      if (g.peek('st_game_state') === GAME.PLAY) out.push({ depth: g.peek('st_depth'), x: g.peek('st_px'), y: g.peek('st_py') });
+      if (r !== m && r.game && !r.result && r.game.endState === null && r.game.livePos) out.push(r.game.livePos);
     }
     return out;
   }

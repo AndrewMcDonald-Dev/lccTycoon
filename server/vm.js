@@ -45,9 +45,11 @@ class RaceGame extends InterpreterPlus {
     this.startedAt = 0;
     this.splits = [];                 // [{ depth, ms }] each time a new depth is reached
     this.lastDepth = null;
+    this.livePos = null;              // { depth, x, y } as of this racer's last frame in play (what rivals see)
+    this.ghostCopy = null;            // the last frame with ghosts stamped on (reused buffer), or null
     const d = this.opts.build.defines;
     this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN']
-      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap'].every(k => this.sym[k] != null) ? d : null;
+      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
   }
 
   start() {
@@ -120,14 +122,23 @@ class RaceGame extends InterpreterPlus {
     this.prevCells.clear();
     let out = display.fillCanvasAnsi(this.termRows, this.termCols, this.colorMode);
     if (this.lastBlockAddr != null) {
-      try { out += this.frameAnsi(this.lastBlockAddr); } catch (_) { /* mid-update */ }
+      // Between frames the game may be mid-update (even mid-climb, with the old floor's st_fov), so
+      // ghosts are never composed here: the last presented frame with ghosts is reused as it was.
+      try { out += this.ghostCopy ? display.presentToAnsi(this.ghostCopy, 0, this.prevCells, { colorMode: this.colorMode })
+        : display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }); } catch (_) { /* mid-update */ }
     }
     this.opts.onOutput(out);
   }
 
-  // The racer's frame as ANSI, with rival ghosts stamped on a copy (game memory is never changed).
-  frameAnsi(addr) {
-    const g = this.ghostFrame(addr);
+  // At a present (a complete frame): note where this racer is for its rivals, and return the frame
+  // as ANSI with rival ghosts stamped on a copy (game memory is never changed). A ghost error only
+  // costs the ghosts, never the racer's game.
+  presentFrame(addr) {
+    const d = this.ghostDefs;
+    this.livePos = d && this.peek('st_game_state') === GAME.PLAY ? { depth: this.peek('st_depth'), x: this.peek('st_px'), y: this.peek('st_py') } : null;
+    let g = null;
+    try { g = this.ghostFrame(addr); } catch (e) { console.error(`[versus] rival ghosts: ${e.message}`); }
+    this.ghostCopy = g ? g.mem : null;
     return display.presentToAnsi(g ? g.mem : this.mem, g ? 0 : addr, this.prevCells, { colorMode: this.colorMode });
   }
 
@@ -156,8 +167,10 @@ class RaceGame extends InterpreterPlus {
       if (cell !== bare) continue;
       if (!copy) {
         const n = 4 + b.rows * b.cols;
-        copy = new Uint16Array(n);
-        for (let i = 0; i < n; i++) copy[i] = mem[(addr + i) & 0xFFFF];
+        if (!this.ghostBuf || this.ghostBuf.length !== n) this.ghostBuf = new Uint16Array(n);
+        copy = this.ghostBuf;
+        if (addr + n <= mem.length) copy.set(mem.subarray(addr, addr + n));
+        else for (let i = 0; i < n; i++) copy[i] = mem[(addr + i) & 0xFFFF];
       }
       copy[at] = GHOST | (cell & 0xF000);   // dim gray '@' on the tile's own background
     }
@@ -201,7 +214,7 @@ class RaceGame extends InterpreterPlus {
       case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT:
         this.lastBlockAddr = this.r[this.sr];
-        this.opts.onOutput(this.frameAnsi(this.lastBlockAddr));
+        this.opts.onOutput(this.presentFrame(this.lastBlockAddr));
         this.translator.reset();
         if (this.opts.onPresent) this.opts.onPresent(this.lastBlockAddr);
         return;
