@@ -143,6 +143,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `hjkl/yubn/arrows` (`Shift+vi-key` ×8) | look | move look cursor (Shift jumps 8 tiles) |
 | `<tab>` or `]` / `[` | look | jump look cursor between visible robots |
 | `f` or `<enter>` | look | target the visible robot under the cursor (enters target mode) |
+| `t` | look | auto-travel (`AUTO_GOTO`) to the cursor tile (exits look mode) |
 | `<esc>` or `;` | look | exit look mode back to map mode |
 | `m` | map → log | message history overlay (all 16 ring messages); any key closes |
 | `<esc>` | any menu | cancel back to map mode |
@@ -198,7 +199,7 @@ the robot types are `act_types` in actors.ap.
   incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART), `st_depth` (10..1), `st_depth_best`, `st_turn`
   (player actions), `st_time` (scheduler clock, TU), `st_kills`, `st_target` (enemy index
   or -1), `st_climb`, `st_death_cause` (EN_*), `st_seed`, `st_frame`.
-- **QoL controls** `st_auto` (AUTO_NONE/RUN/REST/TRAVEL/EXPLORE), `st_auto_dx/dy`,
+- **QoL controls** `st_auto` (AUTO_NONE/RUN/REST/TRAVEL/EXPLORE/GOTO), `st_auto_dx/dy`,
   `st_auto_steps`, `st_look_x/y` (MODE_LOOK cursor), `st_wpn_off` (bit i set = loadout
   slot i holds fire, weapon slots 3-5). Written by player (`st_wpn_off` bit cleared when
   a slot gets a new part or is emptied by remove) and, for `st_wpn_off`, by parts

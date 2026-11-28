@@ -158,6 +158,70 @@
       }
     },
     {
+      "name": "look-mode t travels to the cursor tile and stops there",
+      "clock": 8,
+      "keys": "<enter> ; l*4 k t _6",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_px": 18, "st_py": 12, "st_mode": 0, "st_auto": 0, "st_auto_steps": 4, "st_turn": 4 }
+      }
+    },
+    {
+      "name": "look-mode t shows the travel status while walking",
+      "clock": 8,
+      "keys": "<enter> ; l*4 k t _1",
+      "expect": {
+        "memory": { "st_auto": 5, "st_auto_steps": 3 },
+        "screen": { "contains": ["Traveling... (any key stops)"] }
+      }
+    },
+    {
+      "name": "look-mode t refuses an unexplored cursor tile",
+      "clock": 8,
+      "keys": "<enter> ; l*4 j*2 t",
+      "expect": {
+        "memory": { "st_px": 14, "st_py": 13, "st_mode": 0, "st_auto": 0, "st_turn": 0 },
+        "screen": { "contains": ["That tile is unexplored."] }
+      }
+    },
+    {
+      "name": "look-mode t on a known wall reports no path and costs no time",
+      "clock": 8,
+      "keys": "<enter> ; l*5 t",
+      "expect": {
+        "memory": { "st_px": 14, "st_py": 13, "st_mode": 0, "st_auto": 0, "st_turn": 0 },
+        "screen": { "contains": ["No known path there."] }
+      }
+    },
+    {
+      "name": "look-mode t on the player's own tile ends silently",
+      "clock": 8,
+      "keys": "<enter> ; t",
+      "expect": {
+        "memory": { "st_px": 14, "st_py": 13, "st_mode": 0, "st_auto": 0, "st_turn": 0 },
+        "screen": { "notContains": ["No known path", "unexplored"] }
+      }
+    },
+    {
+      "name": "look-mode t refuses to start with a hostile in view",
+      "clock": 1,
+      "keys": "<enter> o _30 ; h t",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 500000,
+        "memory": { "st_px": 50, "st_py": 19, "st_mode": 0, "st_auto": 0, "st_turn": 27 },
+        "screen": { "contains": ["Hostile in view."] }
+      }
+    },
+    {
+      "name": "a key stops look-mode travel after one step",
+      "clock": 8,
+      "keys": "<enter> ; l*4 k t h",
+      "expect": {
+        "memory": { "st_px": 15, "st_py": 12, "st_auto": 0, "st_auto_steps": 1, "st_turn": 1 }
+      }
+    },
+    {
       "name": "explore makes progress and stops as soon as a hostile appears",
       "clock": 1,
       "keys": "<enter> o _30",

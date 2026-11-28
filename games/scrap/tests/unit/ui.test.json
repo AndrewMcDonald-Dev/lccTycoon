@@ -203,7 +203,7 @@
       "keys": "7",
       "expect": {
         "status": "halted",
-        "screen": { "contains": ["LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f/Enter target  Esc/; exit"] }
+        "screen": { "contains": ["LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f/Enter target  t travel  Esc/; exit"] }
       }
     },
     {
