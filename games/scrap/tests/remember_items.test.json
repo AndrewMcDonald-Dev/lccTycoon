@@ -60,6 +60,26 @@
         "memory": { "st_item_seen": [1, 0, 0, 0] },
         "screen": { "contains": ["SCRAPCORE - CONTROLS & GUIDE"], "matches": ["^ {3}║ {3}c \\+ dir / <.*║&·║"] }
       }
+    },
+    {
+      "name": "help text that matches a part's cell (white '/' over a tier-1 weapon at map 39,11) does not mark the part seen",
+      "clock": 658,
+      "keys": "<space>? _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 0, 0] },
+        "screen": { "contains": ["x 1-4 / w 1-3      Drop carried / Hold weapon fire"] }
+      }
+    },
+    {
+      "name": "a part dropped under the player counts as seen (the Here line shows it)",
+      "clock": 0,
+      "keys": "<space> _ r 1 x 1",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [0, 0, 0, 1, 1] },
+        "screen": { "contains": ["Here: Stub Legs", "Dropped Stub Legs."] }
+      }
     }
   ]
 }

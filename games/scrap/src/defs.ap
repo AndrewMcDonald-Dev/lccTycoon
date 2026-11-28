@@ -30,6 +30,14 @@
         .define VIEW_COL        0
         .define VIEW_ROWS       24      ; = MAP_H
         .define VIEW_COLS       64      ; = MAP_W
+        .define OVL_HELP_ROW    0       ; help overlay box (MODE_HELP) over the viewport
+        .define OVL_HELP_COL    3
+        .define OVL_HELP_ROWS   24
+        .define OVL_HELP_COLS   58
+        .define OVL_LOG_ROW     1       ; message log overlay box (MODE_LOG)
+        .define OVL_LOG_COL     0
+        .define OVL_LOG_ROWS    22
+        .define OVL_LOG_COLS    64
         .define PANEL_ROW       0       ; right panel
         .define PANEL_COL       64
         .define PANEL_ROWS      24

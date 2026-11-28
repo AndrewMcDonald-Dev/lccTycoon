@@ -80,7 +80,7 @@ st_slots:       .zero NUM_SLOTS*SLOT_SIZE ; loadout: slot i at st_slots + (i << 
 st_inv:         .zero NUM_INV*SLOT_SIZE   ; carried parts, same layout — W: parts
 st_enemies:     .zero MAX_ENEMIES*ENEMY_SIZE ; E_* records — W: actors (all), combat (E_HP, act_kill via actors)
 st_items:       .zero MAX_ITEMS*ITEM_SIZE ; I_* records — W: items
-st_item_seen:   .zero MAX_ITEMS     ; 1 = st_items[i] was on screen, uncovered, on a visible tile (render remembers it) — W: items (0 on itm_place), render (ren_note_seen: 1)
+st_item_seen:   .zero MAX_ITEMS     ; 1 = st_items[i] was shown on a visible tile: under the player, or uncovered outside the help/log box (render remembers it) — W: items (0 on itm_place), render (ren_note_seen: 1)
 st_map:         .zero MAP_SIZE      ; tile words T_* — W: dungeon
 st_fov:         .zero MAP_SIZE      ; FOV_* bits — W: fov
 st_rmap:        .zero MAP_SIZE      ; RK_* render kind per tile, must follow st_fov (defs invariant 4) — W: dungeon (dun_rk_*)

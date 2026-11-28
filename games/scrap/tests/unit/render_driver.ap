@@ -12,7 +12,7 @@
 ;   'p'  worst-case perf: all 1536 tiles visible + 32 items + 24 enemies + target
 ;   'r'  worst-case remembered perf: all 1536 tiles remembered (slowest tile branch)
 ;   's'  remembered items: frame 0 ren_note_seen marks items shown on screen seen
-;        (not item 5 under a robot, not item 6 under the player); frame 1 hides (1,4)
+;        (not item 5 under a robot; item 6 under the player is); frame 1 hides (1,4)
 ;        (seen -> glyph in A_MEMORY), keeps never-seen item 3 hidden on its
 ;        remembered tile and item 4 hidden on its unknown tile even if seen
         .lccplus

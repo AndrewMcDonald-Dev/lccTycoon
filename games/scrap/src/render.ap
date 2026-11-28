@@ -17,7 +17,7 @@
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions)
-;; ren_note_seen  ()                 -> -        call after ui_draw, before present: st_item_seen[i] = 1 for each item on a visible tile whose screen cell shows its part (glyph + fg), i.e. not covered by a robot, the player, or an overlay
+;; ren_note_seen  ()                 -> -        call after ui_draw, before present: st_item_seen[i] = 1 for each item on a visible tile that is on the player's tile, or outside the open help/log box (OVL_HELP_*/OVL_LOG_*) with its screen cell showing its part (glyph + fg; not under a robot)
 ;; ren_tile_cell  r0=kind r1=visible -> r0=cell for a tile kind in the st_depth band's tile set (r1=1 visible colors, 0 remembered A_MEMORY); T_ROCK → blank; T_WALL → unjoined '#'
 ; ---------------------------------------------------------------------
 
@@ -335,8 +335,9 @@ ren_slow4:
         ret
 
 ; ---- ren_note_seen () -> - ------------------------------------------
-; Seen = actually on screen this frame: compares the finished cell (after
-; robots, player and ui overlays) with the part's P_CELL, ignoring bg (look cursor).
+; Seen = actually on screen this frame: the item is on the player's tile (Here
+; line), or it is outside any open overlay box (MODE_HELP / MODE_LOG) and its
+; finished cell (after robots, player, ui) equals its P_CELL, ignoring bg (look cursor).
 ; Stack locals: fp-1 items left
 ren_note_seen:
         push r0
@@ -365,12 +366,53 @@ ren_ns_lp:
         ldr r1, r1, 0
         and r1, r1, FOV_VISIBLE
         brz ren_ns_next
+        ld r0, st_px            ; on the player's tile: the panel's Here line shows it
+        ldr r1, r4, I_X
+        cmp r0, r1
+        brnz ren_ns_screen
+        ld r0, st_py
+        ldr r1, r4, I_Y
+        cmp r0, r1
+        brz ren_ns_mark
+ren_ns_screen:
         ldr r0, r4, I_Y
         mov r1, VIEW_ROW
-        add r0, r0, r1
+        add r0, r0, r1          ; r0 = screen row
         ldr r1, r4, I_X
         mov r2, VIEW_COL
-        add r1, r1, r2
+        add r1, r1, r2          ; r1 = screen col
+        ld r2, st_mode          ; inside an open overlay box: its text may match a part's cell
+        cmp r2, MODE_HELP
+        brz ren_ns_help
+        cmp r2, MODE_LOG
+        brnz ren_ns_open
+        lea r2, ren_ovl_log
+        br ren_ns_ovl
+ren_ns_help:
+        lea r2, ren_ovl_help
+ren_ns_ovl:
+        push r3
+        ldr r3, r2, 0           ; first row
+        cmp r0, r3
+        brlt ren_ns_outside
+        ldr r3, r2, 1           ; row past the box
+        cmp r0, r3
+        brlt ren_ns_rowin
+        br ren_ns_outside
+ren_ns_rowin:
+        ldr r3, r2, 2           ; first col
+        cmp r1, r3
+        brlt ren_ns_outside
+        ldr r3, r2, 3           ; col past the box
+        cmp r1, r3
+        brlt ren_ns_inside
+ren_ns_outside:
+        pop r3
+        br ren_ns_open
+ren_ns_inside:
+        pop r3
+        br ren_ns_next
+ren_ns_open:
         bl video_addr           ; r0 = the item's screen cell ptr, 0 if off screen
         cmp r0, 0
         brz ren_ns_next
@@ -385,6 +427,7 @@ ren_ns_lp:
         and r2, r2, r0
         cmp r1, r2
         brnz ren_ns_next
+ren_ns_mark:
         mov r0, 1
         str r0, r3, 0           ; seen
 ren_ns_next:
@@ -403,6 +446,16 @@ ren_ns_next:
         pop r1
         pop r0
         ret
+
+; overlay boxes as (first row, row past, first col, col past), from defs OVL_HELP_* / OVL_LOG_*
+ren_ovl_help:   .word OVL_HELP_ROW
+                .word OVL_HELP_ROW+OVL_HELP_ROWS
+                .word OVL_HELP_COL
+                .word OVL_HELP_COL+OVL_HELP_COLS
+ren_ovl_log:    .word OVL_LOG_ROW
+                .word OVL_LOG_ROW+OVL_LOG_ROWS
+                .word OVL_LOG_COL
+                .word OVL_LOG_COL+OVL_LOG_COLS
 
 ; ---- ren_tile_cell (r0=kind, r1=visible -> r0=cell) -----------------
 ren_tile_cell:
