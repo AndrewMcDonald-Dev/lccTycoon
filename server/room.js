@@ -24,6 +24,7 @@ const BOARD_ROWS = 10;
 
 class Room {
   // opts: { build, countdownMs = 3000, autoStartMs = 30000 (0: off), endScreenMs = 20000, pollMs = 250, maxPlayers = 8, seed(),
+  //         spectateDelayMs = 0 (spectators see each racer's screen this long after the racer does),
   //         store (a Store, or none: nothing is saved), now() = Date.now (picks the UTC day) }
   constructor(opts) {
     this.build = opts.build;
@@ -38,6 +39,7 @@ class Room {
     this.pollMs = opts.pollMs || 250;
     this.endScreenMs = opts.endScreenMs === undefined ? 20000 : opts.endScreenMs;
     this.maxPlayers = opts.maxPlayers || 8;
+    this.spectateDelayMs = opts.spectateDelayMs || 0;
     this.nextSeed = opts.seed || (() => crypto.randomInt(0, 0x10000));
     this.members = [];                // { conn, name, ready, game, result }
     this.phase = 'lobby';             // lobby | countdown | race
@@ -71,7 +73,8 @@ class Room {
   join(conn) {
     conn.rows = clamp(conn.rows, 1, MAX_ROWS, 24);
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
-    const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby' };
+    const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
+      watch: null, specPrev: new Map(), frames: [], shown: null };   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
     if (this.phase === 'countdown') { this.cancelCountdown(); this.syncAutoStart(); }
@@ -83,6 +86,8 @@ class Room {
     if (!this.members.includes(m)) return;
     console.log(`[versus] ${m.name} left (${this.members.length - 1} online)`);
     this.stopGame(m, 'left');
+    m.watch = null;
+    m.specPrev.clear();
     this.members = this.members.filter(x => x !== m);
     try { m.conn.write('\x1b[0m\x1b[?25h\x1b[?1049l'); m.conn.close(); } catch (_) { /* gone */ }
     this.maybeEndRace();
@@ -98,6 +103,7 @@ class Room {
     m.conn.rows = rows;
     m.conn.cols = cols;
     if (m.game) { m.game.repaint(rows, cols); this.drawHud(m); return; }
+    if (m.watch) { if (bigEnough(m.conn)) this.paintSpectator(m); else this.unwatch(m); return; }
     if (m.ready && !bigEnough(m.conn)) { m.ready = false; this.cancelCountdown(); this.syncAutoStart(); }
     this.requestLobbies();          // lobbyText includes the size, so this member redraws
   }
@@ -114,8 +120,17 @@ class Room {
     if (/[\x03\x04]/.test(s)) { this.leave(m); return; }
     s = this.stripEscapes(m, s);
     if (/[qQ]/.test(s)) { this.leave(m); return; }
+    if (m.watch) {
+      // An Esc that ends a chunk is taken as the Esc key. The parser keeps its state, so the
+      // rest of a sequence split across packets (F2 = ESC O Q) is still dropped, not read as keys.
+      if (m.esc === 1 || /[bB]/.test(s)) this.unwatch(m);
+      else if (/[\t\]]/.test(s)) this.watchNext(m, 1);
+      else if (s.includes('[')) this.watchNext(m, -1);
+      return;
+    }
     if (s.includes('\t')) { m.view = VIEWS[(VIEWS.indexOf(m.view) + 1) % VIEWS.length]; this.requestLobbies(); return; }
     if (m.view !== 'lobby') return;             // board / chronicle: only Tab and q do anything
+    if (/[sS]/.test(s) && this.phase === 'race' && bigEnough(m.conn)) { this.watchNext(m, 1); return; }
     const seedKey = this.phase === 'race' ? null : /[dD]/.test(s) ? 'd' : /[rR]/.test(s) && this.lastRace ? 'r' : null;
     if (seedKey) {
       if (seedKey === 'd') { this.daily = !this.daily; this.rematch = false; }
@@ -210,11 +225,14 @@ class Room {
     for (const m of racers) {
       m.ready = false;
       m.result = null;
+      m.frames = [];
+      m.shown = null;
       m.game = new RaceGame({
         build: this.build, seed: this.race.seed, race: true,
         colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
+        onPresent: addr => this.framePresented(m, addr),
       });
       m.game.start();
     }
@@ -228,6 +246,9 @@ class Room {
     if (!m.game) return;
     m.game.stop();
     m.game = null;
+    m.frames = [];
+    m.shown = null;
+    this.syncSpectators();
   }
 
   recordResult(m, fallback) {
@@ -239,7 +260,7 @@ class Room {
     } else if (fallback) {
       m.result = { outcome: fallback, depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns, at: performance.now(), chronicle: g.chronicle() };
     }
-    if (m.result) m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt));
+    if (m.result) { m.result.ms = Math.max(0, Math.round(m.result.at - g.startedAt)); m.frames = []; m.shown = null; }
   }
 
   forfeit(m) {
@@ -277,6 +298,7 @@ class Room {
     this.race = null;
     this.phase = 'lobby';
     for (const m of this.members) m.result = null;
+    this.syncSpectators();
     this.maybeCountdown();
     this.requestLobbies();
   }
@@ -294,9 +316,11 @@ class Room {
     this.autoStart();
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) this.recordResult(m);
+    this.syncSpectators();          // a racer who just finished is no longer watched
     this.maybeEndRace();
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) if (m.game) this.drawHud(m);
+    for (const m of this.members) if (m.watch) this.drawSpectatorHud(m);
     this.drawLobbies();
   }
 
@@ -319,6 +343,109 @@ class Room {
     return rows;
   }
 
+  // ---- spectating ---------------------------------------------------------------
+  // Members not in the race can watch a racer still racing (not one on its end screen).
+  // Each spectator keeps its own redraw cache (specPrev) and color mode. Every racer frame
+  // is snapshotted as presented (so a spectator never sees a half-drawn block); with
+  // spectateDelayMs a frame is shown that much later. Racers present every FRAME_MS
+  // (50 ms) while racing, so delivery rides on the racer's own presents.
+  watchable() { return this.phase === 'race' ? this.race.racers.filter(r => r.game && !r.result && r.game.endState === null && this.members.includes(r)) : []; }
+
+  // Watch the next (dir 1) or previous (-1) live racer after the current one.
+  watchNext(m, dir) {
+    const live = this.watchable();
+    if (!live.length) { this.unwatch(m); return; }
+    const order = this.race.racers;
+    const from = m.watch ? order.indexOf(m.watch) : dir > 0 ? -1 : order.length;
+    for (let i = 1; i <= order.length; i++) {
+      const r = order[(from + dir * i + order.length * 2) % order.length];
+      if (live.includes(r)) { this.watch(m, r); return; }
+    }
+  }
+
+  watch(m, racer) {
+    if (m.watch === racer) return;
+    m.watch = racer;                // m.esc is kept: the rest of a split escape sequence is still dropped
+    this.paintSpectator(m);
+    this.requestLobbies();          // other lobbies list this member as watching
+  }
+
+  unwatch(m) {
+    if (!m.watch) return;
+    m.watch = null;
+    m.specPrev.clear();
+    m.lobbyText = null;
+    this.requestLobbies();
+  }
+
+  // A watched racer that is out of the race (or a race that ended) moves its spectators on.
+  syncSpectators() {
+    const live = this.watchable();
+    for (const m of this.members) if (m.watch && !live.includes(m.watch)) this.watchNext(m, 1);
+  }
+
+  // Never lets an error reach the racer's own game.
+  framePresented(racer, addr) {
+    if (racer.result) return;       // already out: its spectators were moved on when the result was recorded
+    // A racer who just finished presents its end screen (a win, before any sleep): record the
+    // finish now and move spectators on, so they never see the end screen.
+    try {
+      if (racer.game.endState !== null || racer.game.stats().state !== GAME.PLAY) {
+        this.recordResult(racer);
+        this.syncSpectators();
+        return;
+      }
+      const now = performance.now(), mem = racer.game.mem, b = display.readBlock(mem, addr);
+      const n = 4 + b.rows * b.cols;
+      let snap;
+      if (addr + n <= mem.length) snap = mem.slice(addr, addr + n);
+      else { snap = new Uint16Array(n); for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF]; }
+      if (!this.spectateDelayMs) racer.shown = { at: now, snap };
+      else {
+        racer.frames.push({ at: now, snap });
+        let due = null;
+        while (racer.frames.length && racer.frames[0].at <= now - this.spectateDelayMs) due = racer.frames.shift();
+        if (!due) return;
+        racer.shown = due;
+      }
+    } catch (e) {
+      console.error(`[versus] spectator frame for ${racer.name}: ${e.message}`);
+      return;
+    }
+    for (const m of this.members) if (m.watch === racer) this.drawSpectatorFrame(m);
+  }
+
+  // Every spectator draw goes through here: a failing spectator terminal cannot break
+  // a racer's game or the room's bookkeeping for anyone else.
+  spectatorWrite(m, draw) {
+    try { const out = draw(); if (out) m.conn.write(out); }
+    catch (e) { console.error(`[versus] spectator view for ${m.name}: ${e.message}`); }
+  }
+
+  drawSpectatorFrame(m) {
+    if (!m.watch || !m.watch.shown) return;
+    this.spectatorWrite(m, () => display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, { colorMode: m.conn.colorMode }));
+  }
+
+  paintSpectator(m) {
+    m.specPrev.clear();
+    this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, m.conn.colorMode));
+    this.drawSpectatorFrame(m);
+    this.drawSpectatorHud(m);
+  }
+
+  spectatorHudText(m, width = NEED_COLS) {
+    const r = this.standings().find(x => x.name === m.watch.name) || { depth: 0, outcome: 'racing' };
+    return T.spectating(m.watch.name, r, this.spectateDelayMs).slice(0, width);
+  }
+
+  drawSpectatorHud(m) {
+    const { rows, cols, colorMode } = m.conn;
+    if (rows < HUD_ROW || !m.watch) return;
+    const width = Math.min(cols, NEED_COLS);
+    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, colorMode)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(colorMode)}`);
+  }
+
   // ---- drawing ----------------------------------------------------------------
   // Lobby redraws are coalesced (bursts of joins / ready toggles draw once) and
   // skipped when a member's lobby text has not changed.
@@ -327,7 +454,7 @@ class Room {
     this.redrawTimer = setTimeout(() => { this.redrawTimer = null; this.drawLobbies(); }, 30);
   }
 
-  drawLobbies() { for (const m of this.members) if (!m.game) this.drawLobby(m); }
+  drawLobbies() { for (const m of this.members) if (!m.game && !m.watch) this.drawLobby(m); }
 
   drawLobby(m) {
     const { rows, cols, colorMode } = m.conn;
@@ -358,7 +485,7 @@ class Room {
     }
     lines.push(T.playersHeader(this.members.length));
     for (const p of this.members) {
-      const tag = p.game ? T.racing : (p.ready ? T.ready : T.notReady);
+      const tag = p.game ? T.racing : p.watch ? T.watching : (p.ready ? T.ready : T.notReady);
       lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ' ' + T.you : ''}`);
     }
     lines.push('');

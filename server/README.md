@@ -15,7 +15,7 @@ npm start
 Or run directly from the repo root with options:
 
 ```bash
-node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR]
+node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0]
 ```
 
 On first run, an ed25519 SSH host key is generated at `server/data/host_ed25519` (gitignored). Keep this file between restarts so returning guests do not get SSH host-key-changed warnings.
@@ -54,6 +54,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--host <addr>` | `0.0.0.0` | Address to bind |
 | `--max-players <n>` | `8` | Maximum concurrent players |
 | `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), and daily boards (`daily/`) |
+| `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time. Frames are buffered per racer from race start, so starting to watch or switching racers mid-race immediately shows that racer's screen as it was `n` ms ago; the screen is blank only during the first `n` ms of a race, before any frame is old enough. Buffering uses roughly 6 KB per frame at 20 fps per racer (about 7 MB per racer at the `60000` ms maximum) and is freed when the racer finishes. The spectator bar's depth and the lobby's live standings are not delayed. |
 | `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
 
 ## Lobby & controls
@@ -61,12 +62,22 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`Enter` or `Space`** — toggle ready / not ready
 - **`d`** — toggle the next race (room-wide) between today's shared daily seed and a random seed; clears rematch and restarts an active countdown so everyone sees the change
 - **`r`** — once a race has finished since server start, toggle a room-wide rematch on the last race's seed (press **`r`** again for a random seed); clears daily, restarts an active countdown, and is never ranked on the daily board even if the last race was a daily
+- **`s`** — during a race, players not in the current race (late joiners, plus racers who finished, died, or gave up) can spectate any racer still in the race (requires at least a **100x31** window)
 - **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → lobby
 - **`q` or `Ctrl-C`** — disconnect from the lobby
 - When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together.
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
 - Players who connect mid-race wait in the lobby with live standings and join the next race.
 - In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; pressing any key from it returns to the lobby.
+
+### Spectator controls
+
+- **`Tab` or `]`** — next live racer
+- **`[`** — previous live racer
+- **`b` or `Esc`** — back to the lobby
+- **`q` or `Ctrl-C`** — disconnect from the server
+
+Spectating never holds up the current race: a race ends when every racer is done, regardless of spectators, and pressing **`Enter`** or **`Space`** while spectating does not ready you up. Once the race ends, former spectators are ordinary lobby members again and must ready up before the all-ready 3-second countdown can start (the 30-second auto-start when 2 or more players are ready still starts without them). Spectators can only watch racers still racing (finished racers sitting on their end screen are not watchable): when the watched racer is destroyed, reaches the Surface, gives up, or disconnects, spectators switch automatically to the next racer still racing, and return to the lobby when no racer is still racing, when the race ends, or if their terminal shrinks below **100x31**.
 
 ## How races & ranking work
 
