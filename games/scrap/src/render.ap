@@ -8,8 +8,7 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
-;   items  on visible tiles: the part's P_CELL; st_item_seen[i] = 1 unless a robot stands
-;          on it or st_mode is MODE_HELP / MODE_LOG (overlays cover the map);
+;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
@@ -17,7 +16,8 @@
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
-;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions); writes st_item_seen (items drawn uncovered)
+;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions)
+;; ren_note_seen  ()                 -> -        call after ui_draw, before present: st_item_seen[i] = 1 for each item on a visible tile whose screen cell shows its part (glyph + fg), i.e. not covered by a robot, the player, or an overlay
 ;; ren_tile_cell  r0=kind r1=visible -> r0=cell for a tile kind in the st_depth band's tile set (r1=1 visible colors, 0 remembered A_MEMORY); T_ROCK → blank; T_WALL → unjoined '#'
 ; ---------------------------------------------------------------------
 
@@ -29,7 +29,7 @@
 ; ---- ren_draw () -> - -----------------------------------------------
 ; Stack locals:
 ;   fp-1  band table ptr (Layer 1), then st_fov ptr (Layers 2..5)
-;   fp-2  st_rmap - st_fov (MAP_SIZE) in Layer 1, then 1 = mark items seen in Layer 2
+;   fp-2  st_rmap - st_fov (MAP_SIZE)
 ;   fp-3  view_base = video_addr(VIEW_ROW, VIEW_COL)
 ;   fp-4  remaining rows in Layer 1, then &st_item_seen[i] in Layer 2
 ren_draw:
@@ -124,17 +124,6 @@ ren_items:
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
         lea r0, st_item_seen
         str r0, fp, -4          ; &st_item_seen[i], parallel to r4 (fp-4 is free after Layer 1)
-        ld r0, st_mode          ; fp-2 (free after Layer 1) = 1 if items may be marked seen:
-        cmp r0, MODE_HELP       ; not under the help / log overlays ui_draw puts on the map
-        brz ren_itm_nomark
-        cmp r0, MODE_LOG
-        brz ren_itm_nomark
-        mov r0, 1
-        br ren_itm_mark
-ren_itm_nomark:
-        mov r0, 0
-ren_itm_mark:
-        str r0, fp, -2
         lea r4, st_items
         mov r3, MAX_ITEMS
 ren_itm_lp:
@@ -157,22 +146,6 @@ ren_itm_lp:
         ldr r2, r2, 0           ; FOV_* bits of the item's tile
         and r0, r2, FOV_VISIBLE
         brz ren_itm_mem
-        mov r2, r1              ; keep cell ptr
-        ldr r0, r4, I_X
-        ldr r1, r4, I_Y
-        bl ren_enemy_at
-        mov r1, r2
-        cmp r0, 0
-        brn ren_itm_open
-        br ren_itm_next         ; a robot covers it: not seen; Layer 3 draws the robot
-ren_itm_open:
-        ldr r0, fp, -2
-        cmp r0, 0
-        brz ren_itm_draw        ; an overlay may cover it: drawn, not marked seen
-        ldr r2, fp, -4
-        mov r0, 1
-        str r0, r2, 0           ; seen
-ren_itm_draw:
         ldr r0, r4, I_PART
         bl prt_info
         cmp r0, 0
@@ -361,6 +334,76 @@ ren_slow4:
         pop r2
         ret
 
+; ---- ren_note_seen () -> - ------------------------------------------
+; Seen = actually on screen this frame: compares the finished cell (after
+; robots, player and ui overlays) with the part's P_CELL, ignoring bg (look cursor).
+; Stack locals: fp-1 items left
+ren_note_seen:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 1
+        mov r0, MAX_ITEMS
+        str r0, fp, -1
+        lea r4, st_items
+        lea r3, st_item_seen
+ren_ns_lp:
+        ldr r0, r4, I_PART
+        cmp r0, PART_NONE
+        brz ren_ns_next
+        ldr r0, r4, I_Y
+        sll r0, MAP_SHIFT
+        ldr r1, r4, I_X
+        add r0, r0, r1
+        lea r1, st_fov
+        add r1, r1, r0
+        ldr r1, r1, 0
+        and r1, r1, FOV_VISIBLE
+        brz ren_ns_next
+        ldr r0, r4, I_Y
+        mov r1, VIEW_ROW
+        add r0, r0, r1
+        ldr r1, r4, I_X
+        mov r2, VIEW_COL
+        add r1, r1, r2
+        bl video_addr           ; r0 = the item's screen cell ptr, 0 if off screen
+        cmp r0, 0
+        brz ren_ns_next
+        ldr r1, r0, 0           ; r1 = cell as drawn
+        ldr r0, r4, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz ren_ns_next
+        ldr r2, r0, P_CELL
+        ld r0, ren_m_nobg
+        and r1, r1, r0
+        and r2, r2, r0
+        cmp r1, r2
+        brnz ren_ns_next
+        mov r0, 1
+        str r0, r3, 0           ; seen
+ren_ns_next:
+        add r3, r3, 1
+        add r4, r4, ITEM_SIZE
+        ldr r0, fp, -1
+        sub r0, r0, 1
+        str r0, fp, -1
+        brp ren_ns_lp
+        mov sp, fp
+        pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
 ; ---- ren_tile_cell (r0=kind, r1=visible -> r0=cell) -----------------
 ren_tile_cell:
         push r2
@@ -385,40 +428,6 @@ ren_tc_ok:
 ren_tc_ld:
         ldr r0, r2, 0
         pop lr
-        pop r2
-        ret
-
-; ---- internal: ren_enemy_at (r0=x, r1=y -> r0=enemy index on (x,y), -1 none)
-; Same scan as act_at (render reads st_enemies directly, so drivers need no actors.ap).
-ren_enemy_at:
-        push r2
-        push r3
-        push r4
-        lea r2, st_enemies
-        mov r3, MAX_ENEMIES
-ren_ea_lp:
-        ldr r4, r2, E_TYPE
-        cmp r4, EN_NONE
-        brz ren_ea_next
-        ldr r4, r2, E_X
-        cmp r4, r0
-        brnz ren_ea_next
-        ldr r4, r2, E_Y
-        cmp r4, r1
-        brz ren_ea_found
-ren_ea_next:
-        mov r4, ENEMY_SIZE
-        add r2, r2, r4
-        sub r3, r3, 1
-        brp ren_ea_lp
-        mov r0, -1
-        br ren_ea_out
-ren_ea_found:
-        mov r0, MAX_ENEMIES
-        sub r0, r0, r3
-ren_ea_out:
-        pop r4
-        pop r3
         pop r2
         ret
 

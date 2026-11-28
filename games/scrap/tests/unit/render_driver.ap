@@ -11,7 +11,8 @@
 ;   'l'  MODE_LOOK cursor A_LOOK_BG on visible enemy, remembered tile, unknown tile, player
 ;   'p'  worst-case perf: all 1536 tiles visible + 32 items + 24 enemies + target
 ;   'r'  worst-case remembered perf: all 1536 tiles remembered (slowest tile branch)
-;   's'  remembered items: frame 0 marks visible items seen; frame 1 hides (1,4)
+;   's'  remembered items: frame 0 ren_note_seen marks items shown on screen seen
+;        (not item 5 under a robot, not item 6 under the player); frame 1 hides (1,4)
 ;        (seen -> glyph in A_MEMORY), keeps never-seen item 3 hidden on its
 ;        remembered tile and item 4 hidden on its unknown tile even if seen
         .lccplus
@@ -55,6 +56,7 @@ drv_case_seen:
         mov r0, MODE_MAP
         st r0, st_mode
         bl ren_draw
+        bl ren_note_seen
         bl video_present
         mov r0, FRAME_MS
         sleep r0
@@ -67,6 +69,7 @@ drv_case_seen:
         lea r1, st_item_seen
         str r0, r1, 4
         bl ren_draw
+        bl ren_note_seen
         bl video_present
         mov r0, FRAME_MS
         sleep r0

@@ -4,7 +4,7 @@
   "size": "30x100",
   "budget": { "words": 52000 },
   "modules": {
-    "main.ap":         { "prefix": "main_", "owner": "architect", "description": "entry, title→game→end flow, frame loop (ply_handle → main_turn → ren_draw → ui_draw → present → sleep), new game/floor, climbing", "skills": ["lcc-architect"] },
+    "main.ap":         { "prefix": "main_", "owner": "architect", "description": "entry, title→game→end flow, frame loop (ply_handle → main_turn → ren_draw → ui_draw → ren_note_seen → present → sleep), new game/floor, climbing", "skills": ["lcc-architect"] },
     "src/defs.ap":     { "prefix": [],      "owner": "architect", "description": "shared .define constants only: sizes, record layouts, regions, palette, keys, tuning", "skills": ["lcc-architect"] },
     "src/state.ap":    { "prefix": "st_",   "owner": "architect", "description": "all shared game state (data only) incl. the 100x30 display block", "skills": ["lcc-architect"] },
     "src/rng.ap":      { "prefix": "rng_",  "owner": "architect", "description": "uniform random range helper over the 16-bit LCC+ RNG (high-bit extraction)", "skills": ["lcc-simulation"] },

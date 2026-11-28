@@ -40,6 +40,26 @@
         ],
         "screen": { "contains": ["-- Look --", "Floor", "Remembered"] }
       }
+    },
+    {
+      "name": "the message log overlay hides parts the same way: closing it and stepping away in one frame leaves the tile bare",
+      "clock": 64,
+      "keys": "<space>m _ !k ; h*4 j*9",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 1, 0, 1] },
+        "screen": { "contains": ["-- Look --", "Floor", "Remembered"] }
+      }
+    },
+    {
+      "name": "a part shown beside the help box (map column 61) is marked seen while help is open",
+      "clock": 41,
+      "keys": "<space>? _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_item_seen": [1, 0, 0, 0] },
+        "screen": { "contains": ["SCRAPCORE - CONTROLS & GUIDE"], "matches": ["^ {3}║ {3}c \\+ dir / <.*║&·║"] }
+      }
     }
   ]
 }
