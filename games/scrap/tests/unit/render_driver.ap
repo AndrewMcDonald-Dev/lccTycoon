@@ -73,6 +73,20 @@ drv_case_seen:
         bl video_present
         mov r0, FRAME_MS
         sleep r0
+        ; register preservation with the help box open (items on both sides of its edge)
+        mov r0, MODE_HELP
+        st r0, st_mode
+        mov r0, 11
+        mov r1, 22
+        mov r2, 33
+        mov r3, 44
+        mov r4, 55
+        bl ren_note_seen
+        add r0, r0, r1
+        add r0, r0, r2
+        add r0, r0, r3
+        add r0, r0, r4          ; 11+22+33+44+55 = 165
+        st r0, drv_reg_seen
         halt
 
 ; ---- 'c': ren_tile_cell direct checks + register preservation -------
@@ -720,6 +734,7 @@ drv_tc_neg:     .word 0
 drv_tc_oob:     .word 0
 drv_reg_tc:     .word 0
 drv_reg_draw:   .word 0
+drv_reg_seen:   .word 0
 drv_guard_col:  .word 0
 drv_guard_row:  .word 0
 
