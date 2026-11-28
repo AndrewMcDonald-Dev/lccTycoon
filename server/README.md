@@ -117,15 +117,15 @@ Everything persisted lives under `--data-dir` (default `server/data`). Profiles 
 - `host_ed25519` — SSH server host key
 - `profiles.json` — player records keyed by SSH public-key fingerprint
 - `daily/<date>_<buildId>_<seed>.json` — daily leaderboards
-- `races.jsonl` — race history in JSON Lines format (mode `0600`), one line appended per finished race; includes every racer (guests too) by display handle only
+- `races.jsonl` — race history in JSON Lines format (created with mode `0600`; an existing file keeps its permissions), one line appended per finished race; includes every racer (guests too) by display handle only
 
-Each `races.jsonl` line has `at` (ISO-8601 UTC finish time), `build` (12-char game build ID), `seed` (16-bit race seed), `mode` (`"random"`, `"daily"`, or `"rematch"`), and `racers` in finishing order — each with `place`, `handle`, `outcome` (`won`, `dead`, `quit`, `left`, or `crashed`), `best` (shallowest depth reached; `0` = Surface), `ms` (race time in ms), `turns`, `kills`, and `ranked` (`true` if joined with a verified SSH key):
+Each `races.jsonl` line has `at` (ISO-8601 UTC time the race ended and the room returned to the lobby after every racer is done and their end screens closed — up to ~20 s after the last finish, so a race finished just before UTC midnight can carry the next day's date), `build` (12-char game build ID), `seed` (16-bit race seed), `mode` (`"random"`, `"daily"`, or `"rematch"`), and `racers` in place order (the race standings: Surface finishers by time first, then shallowest depth, etc.) — each with `place`, `handle`, `outcome` (`won`, `dead`, `quit`, `left`, or `crashed`), `best` (shallowest depth reached; `0` = Surface), `ms` (race time in ms), `turns`, `kills`, and `ranked` (`true` if joined with a verified SSH key):
 
 ```json
 {"at":"2026-11-25T12:00:00.000Z","build":"3f9a1c0b2e47","seed":7,"mode":"random","racers":[{"place":1,"handle":"ann","outcome":"won","best":0,"ms":81234,"turns":412,"kills":9,"ranked":true},{"place":2,"handle":"bob","outcome":"quit","best":10,"ms":3021,"turns":12,"kills":0,"ranked":false}]}
 ```
 
-If appending fails, the server logs `[versus] could not log the race: <reason>` to stderr and ends the race normally; profiles and daily boards are saved independently.
+If appending fails, the server logs `[versus] could not log the race: <reason>` to stderr and ends the race normally; profiles and daily boards are saved independently. If a previous append was cut off mid-line (e.g., disk full or a crash), the next append first ends that broken line with a newline so the new race still gets its own valid line (the broken fragment stays and is not valid JSON).
 
 **Privacy:** Only SSH public-key fingerprints (`SHA256:...`) and display handles are stored — never SSH keys themselves, passwords, or IP addresses. `races.jsonl` stores display handles only (no fingerprints).
 

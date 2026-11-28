@@ -48,10 +48,16 @@ class Store {
   }
 
   // Append one finished race to the history as a single line (an O_APPEND write of
-  // one line, so lines from earlier races are never rewritten).
+  // one line, so lines from earlier races are never rewritten). An earlier append cut
+  // off mid-line is ended first, so this race still gets a line of its own.
   logRace(entry) {
     fs.mkdirSync(this.dir, { recursive: true, mode: 0o700 });
-    fs.appendFileSync(this.historyFile, JSON.stringify(entry) + '\n', { mode: 0o600 });
+    const fd = fs.openSync(this.historyFile, 'a+', 0o600);
+    try {
+      const { size } = fs.fstatSync(fd), last = Buffer.alloc(1);
+      const torn = size > 0 && fs.readSync(fd, last, 0, 1, size - 1) === 1 && last[0] !== 0x0A;
+      fs.writeFileSync(fd, (torn ? '\n' : '') + JSON.stringify(entry) + '\n');
+    } finally { fs.closeSync(fd); }
   }
 
   read(file, fallback, valid) {

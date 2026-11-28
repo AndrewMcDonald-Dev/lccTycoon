@@ -322,7 +322,7 @@ class Room {
     // History: every racer, guests too, by handle only (no fingerprints).
     const { seed, daily, rematch } = this.race;
     const entry = { at: new Date(this.now()).toISOString(), build: this.buildId, seed, mode: daily ? 'daily' : rematch ? 'rematch' : 'random',
-      racers: runs.map(({ fp, ...r }) => ({ ...r, ranked: !!fp })) };
+      racers: runs.map(({ fp, handle, place, ...r }) => ({ place, handle, ...r, ranked: !!fp })) };
     try { this.store.logRace(entry); } catch (e) { console.error(`[versus] could not log the race: ${e.message}`); }
   }
 

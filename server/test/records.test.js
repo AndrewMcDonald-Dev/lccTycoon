@@ -360,8 +360,13 @@ test('every finished race is appended to races.jsonl: mode, seed, build, every r
     }
     assert.ok(!fs.readFileSync(file, 'utf8').includes('SHA256'), 'no fingerprints in the history');
     if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+    assert.ok(lines.every(l => l.includes('"racers":[{"place":')), 'racers start with their place');
     new Store(dir).logRace({ test: 1 });           // a restarted server appends, never rewrites
     assert.strictEqual(fs.readFileSync(file, 'utf8').split('\n').length, 5);
+    fs.appendFileSync(file, '{"cut":');           // an append cut off mid-line (disk full, crash)
+    new Store(dir).logRace({ test: 2 });
+    const after = fs.readFileSync(file, 'utf8').split('\n');
+    assert.deepStrictEqual(after.slice(-3), ['{"cut":', '{"test":2}', ''], 'the next race still gets its own line');
   } finally { room.close(); }
 });
 
