@@ -375,12 +375,12 @@ class Room {
     const fresh = [];
     for (const r of this.standings()) {
       const was = race.seen.get(r.name);
-      race.seen.set(r.name, { depth: r.depth, outcome: r.outcome });
-      if (!was) continue;
-      const kind = r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth > 0 && r.depth < was.depth ? 'climb' : null;
-      if (!kind) continue;
+      const kind = !was ? null : r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth > 0 && r.depth < was.depth ? 'climb' : null;
       const g = kind === 'climb' && (race.racers.find(x => x.name === r.name) || {}).game;
       const split = g && g.splits ? g.splits.find(x => x.depth === r.depth) : null;
+      if (g && g.splits && !split) continue;    // VM paused mid-climb: its split comes at the turn's end, take it next poll
+      race.seen.set(r.name, { depth: r.depth, outcome: r.outcome });
+      if (!kind) continue;
       const when = kind !== 'climb' ? r.at : split ? g.startedAt + split.ms : now;
       fresh.push({ ev: { name: r.name, kind, depth: r.depth, at: now }, when: Number.isFinite(when) ? when : now });
     }

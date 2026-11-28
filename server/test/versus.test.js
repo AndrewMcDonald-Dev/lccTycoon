@@ -308,6 +308,14 @@ test('rival events seen in one poll go in the order they happened, climbs by the
     bob.game = at(7, 400);
     room.noteEvents(1500);
     assert.deepStrictEqual(room.race.events.slice(-2).map(e => e.name), ['dan', 'bob']);
+    // a poll that sees the new depth before the VM wrote its split waits for the split
+    dan.game = { ...at(5), splits: [{ depth: 8, ms: 300 }] };
+    room.noteEvents(1750);
+    assert.strictEqual(room.race.events.length, 5, 'no event until the split exists');
+    dan.game = at(5, 700);
+    bob.game = at(6, 650);
+    room.noteEvents(2000);
+    assert.deepStrictEqual(room.race.events.slice(-2).map(e => [e.name, e.depth]), [['bob', 6], ['dan', 5]]);
   } finally { room.close(); }
 });
 
@@ -328,6 +336,23 @@ test('with no event showing, the place on the rival line never costs a rival nam
         rivals.forEach((r, i) => assert.ok(labels[i].length >= Math.min(r.name.length, before), `${n} racers at D${depth}: ${line}`));
       }
     }
+  } finally { room.close(); }
+});
+
+test('with six racers a fresh event still fits: the head drops RIVALS before the ticker is dropped', () => {
+  const room = new Room({ build: game });
+  try {
+    const at = d => ({ stats: () => ({ state: GAME.PLAY, depth: d, best: d, core: 40, kills: 0, turns: 5 }) });
+    const racers = ['alpha', 'bravo', 'charl', 'delta', 'echoo', 'me'].map(name => ({ name, result: null, game: at(10) }));
+    room.phase = 'race';
+    room.race = { seed: 1, racers, startedAt: 0 };
+    room.noteEvents(0);
+    racers[1].game = at(9);
+    room.noteEvents(10);
+    const line = room.hudText(racers[5], 100, 20);
+    assert.ok(line.length <= 100 && line.endsWith(`  ${T.hudEvent({ name: 'bravo', kind: 'climb', depth: 9 })}`), line);
+    assert.ok(line.startsWith(` ${T.hudHeadShort(6, 6)}  `), line);
+    assert.ok(room.hudText(racers[5], 100, 5000).startsWith(` ${T.hudHead(6, 6)}  `), 'RIVALS comes back once the event expires');
   } finally { room.close(); }
 });
 
