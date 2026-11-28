@@ -149,6 +149,8 @@ test('a daily race uses the day\'s seed, ranks keyed racers on the board, and sh
     assert.deepStrictEqual(b.entries.map(e => `${e.handle}:${e.outcome}`), ['keyed:won']);
     assert.strictEqual(b.entries[0].fp, userFp);
     assert.deepStrictEqual(saved.profile(userFp), { handle: 'keyed', races: 1, wins: 1, bestDepth: 0, fastestWinMs: b.entries[0].ms });
+    const history = fs.readFileSync(path.join(dir, 'races.jsonl'), 'utf8').trim().split('\n').map(l => JSON.parse(l));
+    assert.deepStrictEqual(history.map(r => [r.mode, r.seed, r.racers.map(x => `${x.handle}:${x.outcome}:${x.ranked}`).join(' ')]), [['daily', dailySeed(date), 'keyed:won:true guest:dead:false']]);
 
     ks.out = '';
     ks.write('\t');                 // daily board view
@@ -321,4 +323,61 @@ test('a rematch of a daily race replays the daily seed but stays off the daily b
     assert.strictEqual(JSON.stringify(store.board(date, room.buildId, seed).entries), board, 'the daily board is unchanged');
     assert.deepStrictEqual([store.profile('SHA256:ann').races, store.profile('SHA256:ann').wins], [2, 1], 'the profile counts both races');
   } finally { room.close(); }
+});
+
+test('every finished race is appended to races.jsonl: mode, seed, build, every racer by handle (guests too), no fingerprints', async () => {
+  const now = () => Date.UTC(2026, 10, 25, 12, 0);
+  const dir = tmpDir();
+  const store = new Store(dir);
+  const room = new Room({ build: game, store, now, seed: () => 7, pollMs: 20, countdownMs: 0, endScreenMs: 0 });
+  const file = path.join(dir, 'races.jsonl');
+  try {
+    const conn = (name, fp) => ({ name, fp, rows: 31, cols: 100, colorMode: 'truecolor', write() {}, close() {} });
+    const ann = room.join(conn('ann', 'SHA256:ann'));
+    const bob = room.join(conn('bob', null));
+    const race = async () => {
+      const before = room.lastRace;
+      room.input(ann, Buffer.from('\r')); room.input(bob, Buffer.from('\r'));
+      await until(() => room.phase === 'race' && room.race.racers.every(m => m.game && m.game.stats().state === GAME.PLAY));
+      ann.game.poke('st_game_state', GAME.WON);
+      room.input(bob, Buffer.from('\x03'));
+      await until(() => room.phase === 'lobby' && room.lastRace !== before);
+    };
+    await race();                                  // random seed
+    room.input(ann, Buffer.from('d')); await race(); // daily
+    room.input(ann, Buffer.from('r')); await race(); // rematch of the daily seed
+    const lines = fs.readFileSync(file, 'utf8').split('\n');
+    assert.strictEqual(lines.pop(), '', 'the file ends in a newline');
+    assert.strictEqual(lines.length, 3);
+    const races = lines.map(l => JSON.parse(l));
+    const seed = dailySeed('2026-11-25');
+    assert.deepStrictEqual(races.map(r => [r.mode, r.seed]), [['random', 7], ['daily', seed], ['rematch', seed]]);
+    for (const r of races) {
+      assert.strictEqual(r.at, '2026-11-25T12:00:00.000Z');
+      assert.strictEqual(r.build, room.buildId);
+      assert.deepStrictEqual(r.racers.map(x => [x.place, x.handle, x.outcome, x.ranked]), [[1, 'ann', 'won', true], [2, 'bob', 'quit', false]]);
+      for (const x of r.racers) assert.deepStrictEqual(Object.keys(x).sort(), ['best', 'handle', 'kills', 'ms', 'outcome', 'place', 'ranked', 'turns']);
+    }
+    assert.ok(!fs.readFileSync(file, 'utf8').includes('SHA256'), 'no fingerprints in the history');
+    if (process.platform !== 'win32') assert.strictEqual(fs.statSync(file).mode & 0o777, 0o600);
+    new Store(dir).logRace({ test: 1 });           // a restarted server appends, never rewrites
+    assert.strictEqual(fs.readFileSync(file, 'utf8').split('\n').length, 5);
+  } finally { room.close(); }
+});
+
+test('a race history that cannot be written is logged and the race still ends', async () => {
+  const store = new Store(tmpDir());
+  store.logRace = () => { throw new Error('disk full'); };
+  const errors = [], orig = console.error;
+  console.error = (...a) => errors.push(a.join(' '));
+  const room = new Room({ build: game, store, seed: () => 7, pollMs: 20, countdownMs: 0, endScreenMs: 0 });
+  try {
+    const m = room.join({ name: 'ann', fp: 'SHA256:ann', rows: 31, cols: 100, colorMode: 'truecolor', write() {}, close() {} });
+    room.input(m, Buffer.from('\r'));
+    await until(() => room.phase === 'race' && m.game && m.game.stats().state === GAME.PLAY);
+    m.game.poke('st_game_state', GAME.WON);
+    await until(() => room.phase === 'lobby' && room.lastRace);
+    assert.ok(errors.some(e => e.includes('could not log the race: disk full')), errors.join('\n'));
+    assert.strictEqual(store.profile('SHA256:ann').races, 1, 'the profile was still saved');
+  } finally { console.error = orig; room.close(); }
 });

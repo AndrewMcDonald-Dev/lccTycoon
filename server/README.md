@@ -53,7 +53,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--port <n>` | `2222` | TCP port to listen on |
 | `--host <addr>` | `0.0.0.0` | Address to bind |
 | `--max-players <n>` | `8` | Maximum concurrent players |
-| `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), and daily boards (`daily/`) |
+| `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), daily boards (`daily/`), and race history (`races.jsonl`) |
 | `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time. Frames are buffered per racer from race start, so starting to watch or switching racers mid-race immediately shows that racer's screen as it was `n` ms ago; the screen is blank only during the first `n` ms of a race, before any frame is old enough. Buffering uses roughly 6 KB per frame at 20 fps per racer (about 7 MB per racer at the `60000` ms maximum) and is freed when the racer finishes. The spectator bar's depth and the lobby's live standings are not delayed. |
 | `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
 
@@ -112,13 +112,22 @@ During a race, each racer's screen shows every other racer still racing on the s
 
 ## Saved data & privacy
 
-Everything persisted lives under `--data-dir` (default `server/data`), written atomically via temp file + rename:
+Everything persisted lives under `--data-dir` (default `server/data`). Profiles and daily boards are written atomically via temp file + rename; the race history is append-only (one write per race, never rewritten across restarts):
 
 - `host_ed25519` — SSH server host key
 - `profiles.json` — player records keyed by SSH public-key fingerprint
 - `daily/<date>_<buildId>_<seed>.json` — daily leaderboards
+- `races.jsonl` — race history in JSON Lines format (mode `0600`), one line appended per finished race; includes every racer (guests too) by display handle only
 
-**Privacy:** Only SSH public-key fingerprints (`SHA256:...`) and display handles are stored — never SSH keys themselves, passwords, or IP addresses.
+Each `races.jsonl` line has `at` (ISO-8601 UTC finish time), `build` (12-char game build ID), `seed` (16-bit race seed), `mode` (`"random"`, `"daily"`, or `"rematch"`), and `racers` in finishing order — each with `place`, `handle`, `outcome` (`won`, `dead`, `quit`, `left`, or `crashed`), `best` (shallowest depth reached; `0` = Surface), `ms` (race time in ms), `turns`, `kills`, and `ranked` (`true` if joined with a verified SSH key):
+
+```json
+{"at":"2026-11-25T12:00:00.000Z","build":"3f9a1c0b2e47","seed":7,"mode":"random","racers":[{"place":1,"handle":"ann","outcome":"won","best":0,"ms":81234,"turns":412,"kills":9,"ranked":true},{"place":2,"handle":"bob","outcome":"quit","best":10,"ms":3021,"turns":12,"kills":0,"ranked":false}]}
+```
+
+If appending fails, the server logs `[versus] could not log the race: <reason>` to stderr and ends the race normally; profiles and daily boards are saved independently.
+
+**Privacy:** Only SSH public-key fingerprints (`SHA256:...`) and display handles are stored — never SSH keys themselves, passwords, or IP addresses. `races.jsonl` stores display handles only (no fingerprints).
 
 ## Isolation (what guests can and cannot do)
 

@@ -220,8 +220,9 @@ class Room {
     this.autoStartAt = 0;
     const date = utcDate(this.now());
     const daily = this.daily ? { date, build: this.buildId, seed: dailySeed(date) } : null;
-    const seed = daily ? daily.seed : this.rematch && this.lastRace ? this.lastRace.seed : this.nextSeed();
-    this.race = { seed, daily, racers, startedAt: Date.now() };
+    const rematch = !daily && this.rematch && !!this.lastRace;
+    const seed = daily ? daily.seed : rematch ? this.lastRace.seed : this.nextSeed();
+    this.race = { seed, daily, rematch, racers, startedAt: Date.now() };
     for (const m of racers) {
       m.ready = false;
       m.result = null;
@@ -318,6 +319,11 @@ class Room {
     if (!this.store) return;
     const runs = this.lastResults.map(r => ({ fp: r.fp, handle: r.name, place: r.place, outcome: r.outcome, best: r.best, ms: r.ms, turns: r.turns, kills: r.kills }));
     try { this.store.recordRace(runs, this.race.daily); } catch (e) { console.error(`[versus] could not save race results: ${e.message}`); }
+    // History: every racer, guests too, by handle only (no fingerprints).
+    const { seed, daily, rematch } = this.race;
+    const entry = { at: new Date(this.now()).toISOString(), build: this.buildId, seed, mode: daily ? 'daily' : rematch ? 'rematch' : 'random',
+      racers: runs.map(({ fp, ...r }) => ({ ...r, ranked: !!fp })) };
+    try { this.store.logRace(entry); } catch (e) { console.error(`[versus] could not log the race: ${e.message}`); }
   }
 
   // Poll: record finishes the VMs saw, and refresh rival lines and lobbies.
