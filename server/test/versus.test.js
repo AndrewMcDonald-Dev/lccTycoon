@@ -288,6 +288,49 @@ test('with eight racers the rival line keeps the old name room: your place shrin
   } finally { room.close(); }
 });
 
+test('rival events seen in one poll go in the order they happened, climbs by their floor split', () => {
+  const room = new Room({ build: game });
+  try {
+    const at = (d, splitMs) => ({ startedAt: 1000, splits: splitMs === undefined ? [] : [{ depth: d, ms: splitMs }], stats: () => ({ state: GAME.PLAY, depth: d, best: d, core: 40, kills: 0, turns: 5 }) });
+    const racers = ['ann', 'bob', 'cat', 'dan'].map(name => ({ name, result: null, game: at(10) }));
+    const [, bob, cat, dan] = racers;
+    room.phase = 'race';
+    room.race = { seed: 1, racers, startedAt: 0 };
+    room.noteEvents(1000);
+    // bob climbs (split at 1100), then cat dies (1200), then dan climbs (1150 < 1200): one poll at 1250
+    bob.game = at(9, 100);
+    cat.result = { outcome: 'dead', depth: 10, best: 10, core: 0, kills: 0, turns: 7, at: 1200 };
+    dan.game = at(9, 150);
+    room.noteEvents(1250);
+    assert.deepStrictEqual(room.race.events.map(e => e.name), ['bob', 'dan', 'cat']);
+    // a later climber placed below an earlier one still comes last
+    dan.game = at(8, 300);
+    bob.game = at(7, 400);
+    room.noteEvents(1500);
+    assert.deepStrictEqual(room.race.events.slice(-2).map(e => e.name), ['dan', 'bob']);
+  } finally { room.close(); }
+});
+
+test('with no event showing, the place on the rival line never costs a rival name characters it had before', () => {
+  const room = new Room({ build: game });
+  try {
+    const all = ['alexandra', 'bobby', 'carolyn', 'dave', 'erin_x', 'frankie', 'grace', 'me'];
+    for (let n = 2; n <= 8; n++) {
+      for (const depth of [10, 5]) {
+        const racers = all.slice(8 - n).map(name => ({ name, result: null, game: { stats: () => ({ state: GAME.PLAY, depth, best: depth, core: 40, kills: 0, turns: 5 }) } }));
+        room.phase = 'race';
+        room.race = { seed: 1, racers, startedAt: 0 };
+        const me = racers[n - 1], rivals = room.standings().filter(r => r.name !== 'me');
+        const tails = rivals.reduce((k, r) => k + T.hudCell({ ...r, name: '' }).length, 0);
+        const before = Math.floor((100 - ' RIVALS  '.length - 3 * (n - 2) - tails) / (n - 1));   // name room with the old ' RIVALS  ' head
+        const line = room.hudText(me, 100);
+        const labels = line.replace(/^ \S+(?: \| RIVALS)?  /, '').split(' | ').map(c => c.split(' ')[0]);
+        rivals.forEach((r, i) => assert.ok(labels[i].length >= Math.min(r.name.length, before), `${n} racers at D${depth}: ${line}`));
+      }
+    }
+  } finally { room.close(); }
+});
+
 test('a racer who leaves before the first poll still shows up on the rival ticker', async () => {
   const outs = {};
   const room = new Room({ build: game, seed: () => 7, pollMs: 60000, countdownMs: 0 });

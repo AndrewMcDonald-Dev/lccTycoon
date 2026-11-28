@@ -366,7 +366,8 @@ class Room {
 
   // Rival ticker: compare each racer's standing with the last poll and keep its climbs
   // (racing at a shallower depth, not yet the Surface: a win is its own event) and finishes
-  // (outcome changed) as events, newest last; finishes seen in one poll go in finish order.
+  // (outcome changed) as events, newest last; events seen in one poll go in the order they
+  // happened (a climb at the VM's floor split for that depth, a finish at its result time).
   noteEvents(now = performance.now()) {
     const race = this.race;
     race.seen = race.seen || new Map();
@@ -377,7 +378,11 @@ class Room {
       race.seen.set(r.name, { depth: r.depth, outcome: r.outcome });
       if (!was) continue;
       const kind = r.outcome !== was.outcome ? r.outcome : r.outcome === 'racing' && r.depth > 0 && r.depth < was.depth ? 'climb' : null;
-      if (kind) fresh.push({ ev: { name: r.name, kind, depth: r.depth, at: now }, when: Number.isFinite(r.at) ? r.at : now });
+      if (!kind) continue;
+      const g = kind === 'climb' && (race.racers.find(x => x.name === r.name) || {}).game;
+      const split = g && g.splits ? g.splits.find(x => x.depth === r.depth) : null;
+      const when = kind !== 'climb' ? r.at : split ? g.startedAt + split.ms : now;
+      fresh.push({ ev: { name: r.name, kind, depth: r.depth, at: now }, when: Number.isFinite(when) ? when : now });
     }
     fresh.sort((a, b) => a.when - b.when);
     for (const f of fresh) race.events.push(f.ev);
@@ -580,9 +585,9 @@ class Room {
   // space left after statuses and separators is shared out as name width, and
   // if any two names shorten to the same label, labels end in racer numbers
   // instead of last letters (ro1, ro2, ...), so seven rivals fit in 100 columns.
-  // The head shows m's own place (short form when the long one would cut names below 4
-  // chars); the newest rival event of the last TICKER_MS ends the line when it fits with
-  // every name kept to at least 4 chars, else in its short form, else not at all.
+  // The head shows m's own place. The newest rival event of the last TICKER_MS ends the line
+  // when it fits with every name kept to at least 4 chars (with the place-only head), else in
+  // its short form, else not at all; the head says RIVALS too only when that costs no name chars.
   hudText(m, width = NEED_COLS, now = performance.now()) {
     const rows = this.standings();
     const me = rows.find(r => r.name === m.name);
@@ -590,18 +595,18 @@ class Room {
     if (!rivals.length) return ` ${T.hudLabel}  ${T.hudNone}`.slice(0, width);
     const sep = ' | ';
     const tails = rivals.map(r => T.hudCell({ ...r, name: '' }));
-    const need = Math.min(4, Math.max(...rivals.map(r => r.name.length)));
-    const fits = (head, extra) => Math.floor((width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0) - extra) / rivals.length) >= need;
-    let head = ` ${me ? T.hudHead(me.place, rows.length) : T.hudLabel}  `;
-    if (me && !fits(head, 0)) head = ` ${T.hudHeadShort(me.place, rows.length)}  `;
-    const room = width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0);
+    const longest = Math.max(...rivals.map(r => r.name.length));
+    const nameW = (head, extra) => Math.floor((width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0) - extra) / rivals.length);
+    const short = ` ${me ? T.hudHeadShort(me.place, rows.length) : T.hudLabel}  `;
+    const long = me ? ` ${T.hudHead(me.place, rows.length)}  ` : short;
     const events = (this.race && this.race.events) || [];
     const ev = [...events].reverse().find(e => e.name !== m.name && now - e.at < TICKER_MS);
     let ticker = '';
     for (const t of ev ? [T.hudEvent(ev), T.hudEventShort(ev)] : []) {
-      if (Math.floor((room - t.length - 2) / rivals.length) >= need) { ticker = `  ${t}`; break; }
+      if (nameW(short, t.length + 2) >= Math.min(4, longest)) { ticker = `  ${t}`; break; }
     }
-    const w = Math.max(1, Math.floor((room - ticker.length) / rivals.length));
+    const head = nameW(long, ticker.length) >= Math.min(nameW(short, ticker.length), longest) ? long : short;
+    const w = Math.max(1, nameW(head, ticker.length));
     const labels = rivals.map(r => shorten(r.name, w));
     // Any clash: every label ends in its racer number (1..8, unique), so all differ.
     const order = this.race ? this.race.racers.map(x => x.name) : [];
