@@ -41,7 +41,9 @@
           "drv_f_pr3": 1,
           "drv_f_climb3": 1,
           "drv_g_ok": 20,
-          "drv_g_badn": 0
+          "drv_g_badn": 0,
+          "drv_h_next": 250,
+          "drv_c_earlyn": 0
         }
       }
     },

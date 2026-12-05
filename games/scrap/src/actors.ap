@@ -32,7 +32,8 @@
 ;;                   hp < FLEE_PCT% → ES_FLEE (not turrets/sappers). Idle: random walk. Steps open T_DOOR.
 ;;                   AI_GUARDIAN (EN_KILN, EN_HATCH; DESIGN.md "Guardians"): never flees or wanders. First action at <= half ET_HP: E_PHASE = 1, phase message (A_WARN);
 ;;                   EN_HATCH also calls in up to GUARD_ADDS hunting EF_REINF EN_FLITs on free neighbours. E_STRIKE set → cbt_strike, clear it, spend ET_ATK_TIME.
-;;                   Else hunting, seeing the player within ET_RANGE → mark the zone (E_SX/E_SY = player, E_STRIKE = 1, message A_WARN), spend GUARD_WINDUP (GUARD_WINDUP2 in phase 2);
+;;                   Else hunting, seeing the player within ET_RANGE → mark the zone (E_SX/E_SY = player, E_STRIKE = 1, message A_WARN), spend GUARD_WINDUP (GUARD_WINDUP2 in phase 2),
+;;                   at least up to st_ply_next (the player always sees the zone before it lands); Flits act from the guardian's E_NEXT + rand(0..ET_SPEED);
 ;;                   hunting otherwise → chase; idle → hold position
 ;; act_hatch_open   r0=1 all / 0 one    -> -        depth-1 hatch: st_hatch = 0 (r0=1: the Hatch Warden fell) or st_hatch - 1 (r0=0: a gate switch was thrown); no-op at 0.
 ;;                   On reaching 0: dun_set(stairs, T_STAIRS) refreshes its look, posts the unsealed message (A_GOOD)
@@ -2173,6 +2174,15 @@ act_tg_mark:
         brz act_tg_cost
         mov r0, GUARD_WINDUP2
 act_tg_cost:
+        ldr r1, r4, E_NEXT      ; the strike never comes due before the player's next
+        add r1, r1, r0          ; action, so the marked zone is always drawn first
+        ld r2, st_ply_next
+        cmp r1, r2
+        brp act_tg_cost_st
+        bre act_tg_cost_st
+        ldr r1, r4, E_NEXT
+        sub r0, r2, r1
+act_tg_cost_st:
         st r0, act_th_cost
         br act_th_apply_cost
 
@@ -2298,6 +2308,13 @@ act_ga_lp:
         sll r0, ENEMY_SHIFT
         lea r2, st_enemies
         add r2, r2, r0
+        ldr r0, r2, E_NEXT      ; first action counts from the guardian's action time
+        ld r4, act_th_eptr
+        ldr r1, r4, E_NEXT
+        add r0, r0, r1
+        ld r1, st_time
+        sub r0, r0, r1
+        str r0, r2, E_NEXT
         mov r0, ES_HUNT
         str r0, r2, E_STATE
         mov r0, REINF_ALERT

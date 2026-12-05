@@ -5,7 +5,10 @@
 ;   A  Kiln Warden marks a zone on the player (E_SX/E_SY, E_STRIKE, GUARD_WINDUP), the strike
 ;      misses a player who stepped out of it, then a later strike lands on a player inside it.
 ;   B  at <= half hp it enters phase 2 (E_PHASE) and winds up in GUARD_WINDUP2.
-;   C  the Hatch Warden's phase 2 calls in GUARD_ADDS hunting EF_REINF Flits.
+;      With st_ply_next = 250 (a slow crawl) the strike comes due at 250, not 200: the player
+;      always gets a frame showing the zone (H).
+;   C  the Hatch Warden's phase 2 calls in GUARD_ADDS hunting EF_REINF Flits, which act no
+;      earlier than the Warden's own action time (E_NEXT 90 here, st_time 0).
 ;   D  destroying the Kiln Warden drops exactly one tier-3 part.
 ;   E  sealed hatch: RK_HATCH stairs, '<' refused; destroying the Hatch Warden unseals it.
 ;   F  sealed hatch: throwing both gate switches unseals it; a thrown switch cannot be rethrown.
@@ -106,6 +109,23 @@ drv_a_hit_st:
         ldr r1, r4, E_NEXT
         st r1, drv_b_next
 
+; ---- H: a slow player action never hides the zone -------------------------------
+        bl drv_reset
+        mov r0, 13
+        mov r1, 10
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        mov r1, 250
+        st r1, st_ply_next
+        bl act_think
+        ldr r1, r4, E_NEXT
+        st r1, drv_h_next
+        mov r1, 0
+        st r1, st_ply_next
+
 ; ---- C: Hatch Warden adds -------------------------------------------------------
         bl drv_reset
         mov r0, 23
@@ -117,6 +137,8 @@ drv_a_hit_st:
         bl drv_spawn0
         mov r1, 40              ; ET_HP 80 / 2
         str r1, r4, E_HP
+        mov r1, 90              ; the Warden acts at TU 90 of a turn that began at 0
+        str r1, r4, E_NEXT
         bl act_think
         ldr r1, r4, E_PHASE
         st r1, drv_c_phase
@@ -135,6 +157,15 @@ drv_c_lp:
         cmp r0, ES_HUNT
         brnz drv_c_next
         add r2, r2, 1
+        ldr r0, r4, E_NEXT
+        mov r1, 90
+        cmp r0, r1
+        brlt drv_c_early
+        br drv_c_next
+drv_c_early:
+        ld r0, drv_c_earlyn
+        add r0, r0, 1
+        st r0, drv_c_earlyn
 drv_c_next:
         add r4, r4, ENEMY_SIZE/2
         add r4, r4, ENEMY_SIZE/2
@@ -570,6 +601,8 @@ drv_b_phase:    .word -1
 drv_b_next:     .word -1
 drv_c_phase:    .word -1
 drv_c_adds:     .word -1
+drv_c_earlyn:   .word 0         ; Flits due before the Warden's action time
+drv_h_next:     .word -1
 drv_d_killed:   .word -1
 drv_d_items:    .word -1
 drv_d_tier:     .word -1

@@ -479,3 +479,14 @@ test('a join that cancels an all-ready countdown starts a full auto-start wait',
     assert.ok(room.autoStartAt - t0 >= 29900, `wait is ${room.autoStartAt - t0} ms`);
   } finally { room.close(); }
 });
+
+test('the chronicle can name every robot type, including both guardians', async () => {
+  const g = runGame(77);
+  try {
+    await until(() => g.stats().state === GAME.PLAY);
+    assert.strictEqual(g.robotName(9), 'Sapper');
+    assert.strictEqual(g.robotName(10), 'Kiln Warden');
+    assert.strictEqual(g.robotName(11), 'Hatch Warden');
+    assert.strictEqual(g.robotName(12), null);
+  } finally { g.stop(); }
+});
