@@ -569,9 +569,10 @@ Five kinds (interior offsets from `RM_X`/`RM_Y`; center = `(RM_W/2, RM_H/2)`):
 - **Pillared hall (`SK_PILLARS`):** `T_WALL` pillars mirrored about the room center: a pillar
   sits at interior offset `(x, y)` in `1..RM_W-2` × `1..RM_H-2` iff `min(x, RM_W-1-x)` and
   `min(y, RM_H-1-y)` are both odd. The interior edge ring stays clear and every non-pillar tile
-  lies on a pillar-free row or column, so every doorway and floor tile stays connected. Even-sized
-  dimensions place adjacent pillar pairs or 2×2 blocks in the middle (joining into compact wall
-  shapes, while isolated pillars draw as `#`). No robots or loot.
+  lies on a pillar-free row or column, so every doorway and floor tile stays connected. When an
+  interior dimension is a multiple of 4, its two middle coordinates are both pillars, forming
+  adjacent pillar pairs — or a 2×2 block when both dimensions are — that join into compact wall
+  shapes, while isolated pillars draw as `#`. No robots or loot.
 - **Scrapyard (`SK_SCRAPYARD`):** each interior floor tile turns to `T_RUBBLE` with
   `SCRAP_RUBBLE_PCT` (40%) chance, plus `SCRAP_PARTS_MIN..MAX` (2–3) depth-appropriate parts on
   random interior tiles at `SCRAP_HP_MIN..MAX` (25–50%) integrity, and a non-hostile Tinker
