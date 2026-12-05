@@ -362,6 +362,37 @@ function hintFor(message, sourceLine) {
 
 const MAX_ERRORS = 25;
 
+// Safe literal-pool anchor: a `ret` or `halt` line, or an unconditional `br`/`bral`
+// whose next non-empty non-comment line starts with a label and is not a branch
+// (avoids branch tables and unlabeled inline data).
+const POOL_RET_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:ret|halt)\b/i;
+const POOL_BR_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:br|bral)\s+\S+/i;
+const NEXT_LABEL_RE = /^\s*[A-Za-z_$@][\w$@]*:/;
+const NEXT_DATA_RE = /^\s*\.(?:word|zero|string|stringz|asciz|fill|blkw)\b/i;
+const NEXT_BR_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:br|bral)\b/i;
+
+function findPoolAnchors(lines, lineAddr) {
+  const anchors = [];
+  for (let i = 0; i < lines.length; i++) {
+    const addr = lineAddr[i];
+    if (addr === undefined) continue;
+    const [code] = splitComment(lines[i]);
+    const isRet = POOL_RET_RE.test(code);
+    const isBr = !isRet && POOL_BR_RE.test(code);
+    if (!isRet && !isBr) continue;
+    // Find next non-empty, non-comment line
+    let nextCode = '';
+    for (let j = i + 1; j < lines.length; j++) {
+      const [nc] = splitComment(lines[j]);
+      if (nc.trim()) { nextCode = nc; break; }
+    }
+    if (nextCode && NEXT_DATA_RE.test(nextCode)) continue;
+    if (isBr && (!nextCode || !NEXT_LABEL_RE.test(nextCode) || NEXT_BR_RE.test(nextCode))) continue;
+    anchors.push({ idx: i, addr: addr + 1 });
+  }
+  return anchors;
+}
+
 // Build an .ap entry file. Options: { relax: true }
 function build(entryFile, options = {}) {
   const relaxOn = options.relax !== false;
@@ -371,6 +402,8 @@ function build(entryFile, options = {}) {
   const map = pre.map.slice();
   const diagnostics = [];
   const relaxed = [];
+  const poolLabelTarget = new Map(); // __farlp_N -> target expression
+  let nextPoolId = 0;
   let res;
 
   // A chain of near-limit branches can need one relaxation pass per branch, so
@@ -385,20 +418,121 @@ function build(entryFile, options = {}) {
       // A line with another error too (undefined or bad label) also reports a bogus
       // pcoffset error: report it rather than rewrite it.
       const otherErr = new Set(res.errors.filter(e => !/pcoffset/i.test(e.message)).map(e => e.lineNum));
-      const fixable = res.errors
-        .filter(e => !e.thrown && /pcoffset/i.test(e.message) && !otherErr.has(e.lineNum))
-        .map(e => ({ e, idx: e.lineNum - 1, rewrite: far.relaxLine(lines[e.lineNum - 1], `${iter}_${e.lineNum}`) }))
-        .filter(x => x.rewrite);
-      if (fixable.length) {
-        // rewrite bottom-up so earlier indexes stay valid
-        fixable.sort((a, b) => b.idx - a.idx);
-        for (const x of fixable) {
-          relaxed.push({ ...map[x.idx], text: lines[x.idx].trim(), extraWords: x.rewrite.extraWords });
-          const orig = { ...map[x.idx], srcText: map[x.idx].srcText || lines[x.idx] }; // author's line, for diagnostics
-          lines.splice(x.idx, 1, ...x.rewrite.lines);
-          map.splice(x.idx, 1, ...x.rewrite.lines.map(() => orig));
+      const pcoffErrs = res.errors.filter(e => !e.thrown && /pcoffset/i.test(e.message) && !otherErr.has(e.lineNum));
+      if (pcoffErrs.length) {
+        // Map source line index -> assembled word address from this pass
+        const lineAddr = new Array(lines.length);
+        for (const entry of res.asm.listing) {
+          const li = entry.lineNum - 1;
+          if (li >= 0 && li < lines.length && lineAddr[li] === undefined) lineAddr[li] = entry.locCtr;
         }
-        continue;
+        const anchors = findPoolAnchors(lines, lineAddr);
+        // Existing pool entries already in lines: target -> [{ label, addr }]
+        const poolsByTarget = new Map();
+        for (const [plabel, target] of poolLabelTarget) {
+          const paddr = res.asm.symbolTable[plabel];
+          if (paddr === undefined) continue;
+          let arr = poolsByTarget.get(target);
+          if (!arr) { arr = []; poolsByTarget.set(target, arr); }
+          arr.push({ label: plabel, addr: paddr });
+        }
+        // Pending pool insertions this pass: anchorIdx -> [{ label, target, loc }]
+        const pendingPools = new Map();
+
+        const fixable = [];
+        for (const e of pcoffErrs) {
+          const idx = e.lineNum - 1;
+          const rawLine = lines[idx];
+          const parsed = far.parseFarLine(rawLine);
+          let rewrite = null;
+          let addedPoolWord = 0;
+
+          if (parsed && (parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
+            const addr = lineAddr[idx];
+            const rawTarget = parsed.ops[1];
+            const isReRelaxPool = parsed.mn === 'ld' && poolLabelTarget.has(rawTarget);
+            const realTarget = isReRelaxPool ? poolLabelTarget.get(rawTarget) : rawTarget;
+
+            // 1. Try to reuse an existing (or pending) pool entry for realTarget within +-190 words
+            let chosenLabel = null;
+            if (addr !== undefined) {
+              const existing = poolsByTarget.get(realTarget);
+              if (existing) {
+                let bestDist = 191;
+                for (const pe of existing) {
+                  const d = Math.abs(pe.addr - addr);
+                  if (d < bestDist) { bestDist = d; chosenLabel = pe.label; }
+                }
+              }
+              // 2. Otherwise allocate in the nearest safe pool anchor within +-180 words
+              if (!chosenLabel && anchors.length) {
+                let bestAnchor = null;
+                let bestScore = Infinity;
+                for (const a of anchors) {
+                  const d = Math.abs(a.addr - addr);
+                  if (d > 180) continue;
+                  // Slightly prefer anchors already holding a pool so pools cluster cleanly
+                  const score = d - (pendingPools.has(a.idx) ? 20 : 0);
+                  if (score < bestScore) { bestScore = score; bestAnchor = a; }
+                }
+                if (bestAnchor) {
+                  chosenLabel = `__farlp_${nextPoolId++}`;
+                  poolLabelTarget.set(chosenLabel, realTarget);
+                  const pending = pendingPools.get(bestAnchor.idx) || [];
+                  pending.push({ label: chosenLabel, target: realTarget, loc: map[idx] });
+                  pendingPools.set(bestAnchor.idx, pending);
+                  let arr = poolsByTarget.get(realTarget);
+                  if (!arr) { arr = []; poolsByTarget.set(realTarget, arr); }
+                  arr.push({ label: chosenLabel, addr: bestAnchor.addr });
+                  addedPoolWord = 1;
+                }
+              }
+            }
+            if (chosenLabel) {
+              rewrite = far.relaxLine(rawLine, `${iter}_${e.lineNum}`, chosenLabel, isReRelaxPool);
+            } else {
+              // Fallback to inline br-over-.word
+              const fallbackLine = isReRelaxPool ? rawLine.replace(rawTarget, realTarget) : rawLine;
+              rewrite = far.relaxLine(fallbackLine, `${iter}_${e.lineNum}`, null, isReRelaxPool);
+            }
+          } else {
+            rewrite = far.relaxLine(rawLine, `${iter}_${e.lineNum}`);
+          }
+
+          if (rewrite) {
+            fixable.push({ e, idx, rewrite, addedPoolWord });
+          }
+        }
+
+        if (fixable.length) {
+          // Merge line rewrites and pool insertions, applying strictly bottom-up by line index.
+          // Pool insertions go AFTER anchorIdx, whereas rewrites replace idx; sort descending
+          // by (idx, isInsert=1 before rewrite=0 so inserting after idx happens before rewriting idx).
+          const ops = [];
+          for (const x of fixable) {
+            ops.push({ kind: 'rewrite', idx: x.idx, x });
+          }
+          for (const [anchorIdx, entries] of pendingPools) {
+            ops.push({ kind: 'pool', idx: anchorIdx, entries });
+          }
+          ops.sort((a, b) => (b.idx !== a.idx ? b.idx - a.idx : (b.kind === 'pool' ? 1 : 0) - (a.kind === 'pool' ? 1 : 0)));
+
+          for (const op of ops) {
+            if (op.kind === 'pool') {
+              const insLines = op.entries.map(pe => `${pe.label}:        .word ${pe.target}`);
+              const insMap = op.entries.map(pe => ({ ...pe.loc }));
+              lines.splice(op.idx + 1, 0, ...insLines);
+              map.splice(op.idx + 1, 0, ...insMap);
+            } else {
+              const x = op.x;
+              relaxed.push({ ...map[x.idx], text: lines[x.idx].trim(), extraWords: x.rewrite.extraWords + x.addedPoolWord });
+              const orig = { ...map[x.idx], srcText: map[x.idx].srcText || lines[x.idx] }; // author's line, for diagnostics
+              lines.splice(x.idx, 1, ...x.rewrite.lines);
+              map.splice(x.idx, 1, ...x.rewrite.lines.map(() => orig));
+            }
+          }
+          continue;
+        }
       }
     }
 
