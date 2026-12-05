@@ -32,6 +32,19 @@
         .define RM_Y            1
         .define RM_W            2
         .define RM_H            3
+        .define ROOM_SHIFT      2
+        .define TIER2_DEPTH     7
+        .define MAX_SPECIALS    2
+        .define SPEC_SIZE       2
+        .define SP_KIND         0
+        .define SP_ROOM         1
+        .define SK_SCRAPYARD    2
+        .define SK_TURRETS      3
+        .define SK_VAULT        4
+        .define SCRAP_PARTS_MIN 2
+        .define SCRAP_PARTS_MAX 3
+        .define SCRAP_HP_MIN    25
+        .define SCRAP_HP_MAX    50
 
 drv_main:
         ; Dirty all MAX_ITEMS*ITEM_SIZE (20) words of st_items
@@ -77,8 +90,10 @@ st_stairs_x:    .word 0
                 .word 0
 st_room_count:  .word 0
 st_rooms:       .word 0
+st_specials:    .zero MAX_SPECIALS*SPEC_SIZE
 rng_range:
 prt_random_part:
+prt_random_tier:
 prt_info:
 dun_random_floor:
         mov r0, 0

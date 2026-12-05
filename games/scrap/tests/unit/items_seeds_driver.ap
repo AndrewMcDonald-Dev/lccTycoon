@@ -8,6 +8,9 @@
 ;   - every item has a valid part id with P_TIER allowed at that depth
 ;   - every item has integrity in 50..100% of P_MAXHP (hp*2 >= maxhp && hp <= maxhp)
 ;   - itm_spawn_floor preserves r0..r4
+; Special-room loot (itm_spawn_specials, placed first, so it holds the lowest slots) is
+; checked in specials.test.json: each floor is generated twice from the same seed, the
+; first time to count that loot (drv_nspec), and only slots >= drv_nspec are checked here.
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -49,6 +52,7 @@ drv_run_one:
         ld r1, drv_base_seed
         add r0, r0, r1
         add r0, r0, 7
+        st r0, drv_seed_cur
         srand r0
 
         ; depth = (seed_i % 10) + 1
@@ -58,6 +62,31 @@ drv_run_one:
         add r0, r0, 1
         st r0, drv_depth
 
+        bl dun_generate         ; pass 1: count the special-room loot
+        bl itm_clear
+        ld r0, drv_depth
+        bl itm_spawn_specials
+        mov r0, 0
+        st r0, drv_nspec
+        lea r4, st_items
+        mov r3, MAX_ITEMS
+drv_ns_lp:
+        ldr r2, r4, I_PART
+        cmp r2, PART_NONE
+        brz drv_ns_next
+        ld r0, drv_nspec
+        add r0, r0, 1
+        st r0, drv_nspec
+        ld r0, drv_nspec_all
+        add r0, r0, 1
+        st r0, drv_nspec_all
+drv_ns_next:
+        add r4, r4, ITEM_SIZE
+        sub r3, r3, 1
+        brp drv_ns_lp
+        ld r0, drv_seed_cur     ; pass 2: the same floor, full itm_spawn_floor
+        srand r0
+        ld r0, drv_depth
         bl dun_generate
         bl itm_clear
 
@@ -110,10 +139,10 @@ drv_t2:
 drv_tset:
         st r0, drv_max_tier
 
-        ; Scan all MAX_ITEMS slots
+        ; Scan slots drv_nspec..MAX_ITEMS-1
         mov r0, 0
         st r0, drv_cnt
-        mov r0, 0
+        ld r0, drv_nspec
         st r0, drv_slot_i
 drv_slot_lp:
         ld r0, drv_slot_i
@@ -285,6 +314,9 @@ drv_next_seed:
 
 ; Scratch / results
 drv_base_seed:   .word 0
+drv_seed_cur:    .word 0
+drv_nspec:       .word 0         ; special-room items on this floor (slots 0..drv_nspec-1)
+drv_nspec_all:   .word 0
 drv_seed_i:      .word 0
 drv_depth:       .word 0
 drv_max_tier:    .word 0

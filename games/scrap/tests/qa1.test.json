@@ -3,7 +3,7 @@
     {
       "name": "regression: an enemy's hit message comes before the '<part> destroyed!' it caused",
       "clock": 10,
-      "keys": "<enter> j*4 F*4 j*3 n l*3 u k*2 u l*25 u F*4 k*7 <lt> u*2 k*2 F*8 k*3 y h*9 F*6 h F*2 h*4 y*3 k*2 F*9",
+      "keys": "<enter> b j*2 n F*13 j*3 n l F l*2 u k*2 u l*13 n*2 u*3 n l*6 u k*5 F*2 k F k <lt> y .*20",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
@@ -12,7 +12,7 @@
         },
         "screen": {
           "matches": [
-            "Rifler hits Rivet Gun for 4\\.\\s*\\n\\s*Rivet Gun destroyed!"
+            "Flit hits Stub Legs for 3\\.\\s*\\n\\s*Stub Legs destroyed!"
           ]
         }
       }
@@ -37,27 +37,27 @@
       }
     },
     {
-      "name": "scripted run (clock 12): climbs 10 -> 3 salvaging parts, dies to a Watcher; death screen shows cause and score",
+      "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, dies to a Watcher; death screen shows cause and score",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 y h*3 y h*2 F*5 h y*4 k*4 y h*7 b j b F*2 h*6 y*4 h b <lt> h g e1 y*2 h*5 y*4 k*4 y h*4 F*6 h*7 b*2 h*4 y <lt> h*5 b h*2 j*2 b h*4 F*13 h g h*3 b*2 j*2 F*3 b h*2 b*2 h*12 y*2 <lt> j*9 b F*6 h g h*6 b*2 h y k y*4 F*4 y*2 h*14 b*3 j*2 F*3 j F*3 b h*3 b*2 y k*7 F*3 k*4 y*3 F h*3 F b j*6 n*2 <lt> b h*4 y k y*5 k*2 y h*2 y h*4 b F*3 j*5 b h*4 b h*9 y*2 k*4 F k*4 <lt> k*5 F u F*6 u l*2 u l*10 u l*6 n F n j*3 n*3 l*8 u*2 k*4 y g y <lt> l*2 n l*3 n j*5 n l n*4 j*2 F*3 n F*4 l*2 n l F*9 u k g e4 k*6 u l*3 n*2 <lt> l*2 u l*5 n l*2 n l*11 u*3 l*5 n*2 j n l n j*5 .*28 _2",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b y F*2 y*2 b y h*2 y h*4 g e1 j <lt> b*4 j n l*7 F*3 n u n*2 u*2 n*2 u n*2 l*5 F*3 l*2 u*2 F l n <lt> F*12 l F*20 l*2 n*2 u n l*12 F*11 u*4 g e1 u*2 l g e1 n*2 j b j*4 n l F*4 h*2 k F*6 n l*3 F l u l u l u <lt> n u n l*3 u k*6 F*14 u F u F b y g e1 j g e1 u*2 n u n l*8 n*3 u n*2 F*2 l g e1 F*3 l F u F u*2 n*2 g R1 y k*3 u l*4 u*2 <lt> n*2 j*4 n l F u k*4 r7 r8 .*42 _2",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 500000,
         "memory": {
           "st_game_state": 2,
           "st_core_hp": 0,
-          "st_depth": 3,
-          "st_depth_best": 3,
-          "st_kills": 18,
+          "st_depth": 6,
+          "st_depth_best": 6,
+          "st_kills": 16,
           "st_death_cause": 4,
-          "st_turn": 512,
-          "st_stat_salvaged": 5
+          "st_turn": 359,
+          "st_stat_salvaged": 8
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
-            "Destroyed by: Watcher at Depth 3",
-            "FINAL SCORE:            880"
+            "Destroyed by: Watcher at Depth 6",
+            "FINAL SCORE:            560"
           ]
         }
       }
@@ -129,13 +129,13 @@
     {
       "name": "scripted run (clock 4): a Watcher kill drops a Pulse Rifle on the floor",
       "clock": 4,
-      "keys": "<enter> b*2 h*6 b j*9 F*3 b h*4 b*2 h y k*9 y F*8 y h*12 b F*2 b j b*2 <lt> n l*2 n*2 j*9 n l*2 F*5 l F*9 l*5 u*3 l*3 F*3 u <lt> l n*2 F*6 l*2 F l*3 n*4 j*5 n l*2 n*4 l*2 F*12 l g l*3 u*3 <lt> u*2 l*8 u*4 k*4 F*6 k g k*2 u l u l*15 n l*10 n <lt> h*6 b h y k*9 y h y h*4 b j*5 F*10 k*5 y h*10 b j*14 n*4 <lt> h*2 y*3 h*4 F*3 h*2 b j*7 F*3 e2 F*5 b h b*3 h*8 F*3 h*5 y*2 h*6 y h*2 F*5 h*2 g y k F*11",
+      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> u*2 k*12 u l u n*2 l*2 F*6 l*3 n*4 l F*12 j g e1 u k*2 u g e2 l*2 n j*3 g l u l*5 n u l u g e3 n b n*2 b j*3 n l n*2 l*10 u k*7 y*2 <lt> u k*4 u l*5 u*2 k*2 F*4 e2 F*8 u*2 l*2",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
         "memory": {
-          "st_depth": 5,
-          "st_kills": 17
+          "st_depth": 8,
+          "st_kills": 8
         },
         "screen": {
           "contains": [

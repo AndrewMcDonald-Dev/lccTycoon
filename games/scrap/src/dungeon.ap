@@ -12,7 +12,10 @@
 ;;                   every room, T_DOOR at DOOR_PCT of room exits, T_RUBBLE sprinkled); writes st_rooms/st_room_count; puts T_STAIRS in a room far from st_start_room; sets st_px/st_py inside
 ;;                   st_start_room, st_stairs_x/y. Every floor tile reachable from the start. Deterministic for a given rand seed. Depth may tune size/density.
 ;;                   Then clears st_fixtures and places one FX_BAY (BAY_CHARGES) as T_FIXTURE at the center of the first room that is neither st_start_room
-;;                   nor the stairs room (no RNG; a floor with fewer than 3 rooms gets none). Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
+;;                   nor the stairs room (no RNG; a floor with fewer than 3 rooms gets none). Then stamps st_specials (defs.ap SK_*) into rooms that are not the start, stairs or bay room:
+;;                   record 0 = a random dead-end room (exactly one walkable tile on its wall ring) as SK_VAULT (that tile becomes T_DOOR) or SK_SNARE; record 1 = a random
+;;                   other room as SK_PILLARS (T_WALL pillars mirrored about the center, edge ring left clear), SK_SCRAPYARD (rubble) or SK_TURRETS (RM_W >= 5); SK_NONE when no room
+;;                   fits. Uses the RNG after the rubble; at START_DEPTH both records stay SK_NONE and no RNG is used. Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
 ;; dun_get          r0=x r1=y                  -> r0=tile kind T_*, T_OUT (-1) outside the map
 ;; dun_set          r0=x r1=y r2=kind          -> -        store a tile kind (ignored outside); refreshes st_rmap: the tile only (~100 instr) unless the tile enters or leaves the joinable set {T_WALL, T_DOOR, T_DOOR_OPEN}, then also every wall in its 3x3 (~1K instr)
 ;; dun_rk_all       ()                         -> -        recompute all of st_rmap from st_map; floor accents hash the depth of the last dun_generate (dun_depth), not st_depth (dun_generate calls it; for test drivers that poke st_map)
@@ -427,6 +430,7 @@ dun_gen_d_ok:
         bl dun_place_endpoints
         bl dun_place_rubble
         bl dun_place_fixtures
+        bl dun_place_specials
         bl dun_rk_all
         pop lr
         pop r4
@@ -1323,6 +1327,8 @@ dun_prub_next:
 ; Clear st_fixtures; put one service bay at the center of the first room that is
 ; neither the start room nor the stairs room (dun_best_r). No RNG.
 dun_place_fixtures:
+        mov r0, -1
+        st r0, dun_sp_bay
         lea r0, st_fixtures
         mov r1, MAX_FIXTURES*FIX_SIZE
         mov r2, FX_NONE
@@ -1358,6 +1364,7 @@ dun_pf_put:
         ldr r2, r4, RM_H
         srl r2, 1
         add r1, r1, r2
+        st r3, dun_sp_bay
         lea r2, st_fixtures
         str r0, r2, F_X
         str r1, r2, F_Y
@@ -1371,6 +1378,284 @@ dun_pf_put:
         add r2, r2, r1
         mov r3, T_FIXTURE
         str r3, r2, 0
+        ret
+
+; ---- special rooms (st_specials) ------------------------------------
+dun_sp_bay:     .word -1        ; room holding the service bay (dun_place_fixtures), -1 none
+dun_sp_want:    .word 0         ; dun_sp_pick: 1 = dead ends only, 0 = other rooms only
+dun_sp_left:    .word 0
+dun_sp_cnt:     .word 0         ; dun_sp_ring: walkable tiles on the wall ring
+dun_sp_ox:      .word 0         ; dun_sp_ring: last walkable ring tile
+dun_sp_oy:      .word 0
+dun_sp_x:       .word 0
+dun_sp_rows:    .word 0
+
+; Clear st_specials, then stamp record 0 (dead end: vault / snare) and record 1
+; (other room: pillars / scrapyard / turrets). See the dun_generate contract.
+dun_place_specials:
+        push lr
+        lea r3, st_specials
+        mov r0, SK_NONE
+        str r0, r3, 0
+        str r0, r3, 1
+        str r0, r3, 2
+        str r0, r3, 3
+        ld r0, dun_depth        ; the first floor (START_DEPTH) stays plain
+        cmp r0, START_DEPTH
+        bre dun_ps_done
+        mov r0, 1
+        bl dun_sp_pick
+        lea r3, st_specials     ; dun_sp_pick clobbers r1..r3
+        cmp r0, 0
+        brn dun_ps_open
+        str r0, r3, SP_ROOM
+        mov r0, 0
+        mov r1, 1
+        bl rng_range
+        add r0, r0, SK_VAULT    ; SK_VAULT or SK_SNARE
+        str r0, r3, SP_KIND
+        cmp r0, SK_VAULT
+        brnz dun_ps_open
+        ld r1, dun_sp_oy        ; seal the vault's one opening (floor, rubble or door) with a door
+        sll r1, MAP_SHIFT
+        ld r0, dun_sp_ox
+        or r1, r0
+        lea r0, st_map
+        add r1, r1, r0
+        mov r0, T_DOOR
+        str r0, r1, 0
+dun_ps_open:
+        mov r0, 0
+        bl dun_sp_pick          ; r4 = &st_rooms[r0]
+        lea r3, st_specials
+        cmp r0, 0
+        brn dun_ps_done
+        str r0, r3, SPEC_SIZE+SP_ROOM
+        mov r0, SK_PILLARS
+        mov r1, SK_TURRETS
+        bl rng_range
+        cmp r0, SK_TURRETS
+        brnz dun_ps_kind
+        ldr r1, r4, RM_W        ; turrets need RM_W >= 5 (Watchers clear of the part)
+        cmp r1, 5
+        brgt dun_ps_kind
+        bre dun_ps_kind
+        mov r0, SK_PILLARS
+dun_ps_kind:
+        str r0, r3, SPEC_SIZE+SP_KIND
+        cmp r0, SK_PILLARS
+        brnz dun_ps_nopil
+        bl dun_sp_pillars
+        br dun_ps_done
+dun_ps_nopil:
+        cmp r0, SK_SCRAPYARD
+        brnz dun_ps_done
+        bl dun_sp_scrap
+dun_ps_done:
+        pop lr
+        ret
+
+; internal: dun_sp_pick (r0=1 dead ends / 0 others) -> r0=room index or -1, r4=&st_rooms[r0].
+; Starts at a random room and walks the rooms in order (wrapping), skipping the start,
+; stairs and bay rooms. Clobbers r1..r3.
+dun_sp_pick:
+        push lr
+        st r0, dun_sp_want
+        mov r0, 0
+        ld r1, st_room_count
+        sub r1, r1, 1
+        bl rng_range
+        ld r1, st_room_count
+        st r1, dun_sp_left
+dun_spp_lp:
+        ld r1, st_start_room
+        cmp r0, r1
+        bre dun_spp_next
+        ld r1, dun_best_r
+        cmp r0, r1
+        bre dun_spp_next
+        ld r1, dun_sp_bay
+        cmp r0, r1
+        bre dun_spp_next
+        bl dun_sp_ring
+        ld r2, dun_sp_want
+        cmp r1, r2
+        bre dun_spp_out
+dun_spp_next:
+        add r0, r0, 1
+        ld r1, st_room_count
+        cmp r0, r1
+        brlt dun_spp_nw
+        mov r0, 0
+dun_spp_nw:
+        ld r1, dun_sp_left
+        sub r1, r1, 1
+        st r1, dun_sp_left
+        brp dun_spp_lp
+        mov r0, -1
+dun_spp_out:
+        pop lr
+        ret
+
+; internal: dun_sp_ring (r0=room index) -> r1=1 if exactly one tile of its wall ring
+; (corners included) is walkable, else 0; r4=&st_rooms[r0]; dun_sp_ox/oy = the last
+; walkable ring tile. Preserves r0; clobbers r2, r3.
+dun_sp_ring:
+        push r0
+        push lr
+        mov r4, r0
+        sll r4, ROOM_SHIFT
+        lea r1, st_rooms
+        add r4, r4, r1
+        mov r0, 0
+        st r0, dun_sp_cnt
+        ldr r1, r4, RM_Y
+        sub r1, r1, 1
+dun_spr_y:
+        ldr r0, r4, RM_X
+        sub r0, r0, 1
+dun_spr_x:
+        ldr r2, r4, RM_X        ; interior (0 <= x-RM_X < RM_W and 0 <= y-RM_Y < RM_H): skip
+        sub r2, r0, r2
+        brn dun_spr_ring
+        ldr r3, r4, RM_W
+        cmp r2, r3
+        bre dun_spr_ring
+        ldr r2, r4, RM_Y
+        sub r2, r1, r2
+        brn dun_spr_ring
+        ldr r3, r4, RM_H
+        cmp r2, r3
+        brnz dun_spr_next
+dun_spr_ring:
+        st r0, dun_sp_x
+        bl dun_walkable
+        cmp r0, 0
+        ld r0, dun_sp_x         ; ld keeps the flags
+        brz dun_spr_next
+        st r0, dun_sp_ox
+        st r1, dun_sp_oy
+        ld r2, dun_sp_cnt
+        add r2, r2, 1
+        st r2, dun_sp_cnt
+dun_spr_next:
+        add r0, r0, 1
+        ldr r2, r4, RM_X
+        ldr r3, r4, RM_W
+        add r2, r2, r3
+        cmp r0, r2
+        brlt dun_spr_x
+        bre dun_spr_x
+        add r1, r1, 1
+        ldr r2, r4, RM_Y
+        ldr r3, r4, RM_H
+        add r2, r2, r3
+        cmp r1, r2
+        brlt dun_spr_y
+        bre dun_spr_y
+        ld r1, dun_sp_cnt
+        cmp r1, 1
+        mov r1, 1               ; mov keeps the flags
+        bre dun_spr_out
+        mov r1, 0
+dun_spr_out:
+        pop lr
+        pop r0
+        ret
+
+; internal: dun_sp_pillars (r4=&room): T_WALL at every interior offset (x, y) with
+; 1 <= x <= RM_W-2, 1 <= y <= RM_H-2, min(x, RM_W-1-x) odd and min(y, RM_H-1-y) odd, so
+; the pattern mirrors about the center. The edge ring stays clear and every other tile
+; lies on a pillar-free row or column, so every opening and floor tile stay connected.
+; Clobbers r0..r3.
+dun_sp_pillars:
+        mov r1, 1
+dun_spl_y:
+        ldr r2, r4, RM_H
+        sub r2, r2, 1
+        cmp r1, r2
+        brlt dun_spl_row
+        ret
+dun_spl_row:
+        sub r2, r2, r1          ; RM_H-1-y
+        cmp r2, r1
+        brlt dun_spl_my
+        mov r2, r1
+dun_spl_my:
+        and r2, r2, 1           ; min(y, RM_H-1-y) odd?
+        brz dun_spl_ny
+        mov r0, 1
+dun_spl_x:
+        ldr r2, r4, RM_W
+        sub r2, r2, 1
+        cmp r0, r2
+        brlt dun_spl_cx
+dun_spl_ny:
+        add r1, r1, 1
+        br dun_spl_y
+dun_spl_cx:
+        sub r2, r2, r0          ; RM_W-1-x
+        cmp r2, r0
+        brlt dun_spl_mx
+        mov r2, r0
+dun_spl_mx:
+        and r2, r2, 1
+        brnz dun_spl_put
+        add r0, r0, 1
+        br dun_spl_x
+dun_spl_put:
+        ldr r2, r4, RM_Y
+        add r2, r2, r1
+        sll r2, MAP_SHIFT
+        ldr r3, r4, RM_X
+        add r3, r3, r0
+        or r2, r3
+        lea r3, st_map
+        add r2, r2, r3
+        mov r3, T_WALL
+        str r3, r2, 0
+        add r0, r0, 1
+        br dun_spl_x
+
+; internal: dun_sp_scrap (r4=&room): each interior T_FLOOR becomes T_RUBBLE with
+; SCRAP_RUBBLE_PCT% chance (one rng_range per floor tile, row-major). Clobbers r0..r3.
+dun_sp_scrap:
+        push lr
+        ldr r1, r4, RM_Y
+        sll r1, MAP_SHIFT
+        ldr r0, r4, RM_X
+        or r1, r0
+        lea r0, st_map
+        add r3, r0, r1
+        ldr r2, r4, RM_H
+        st r2, dun_sp_rows
+dun_sps_row:
+        ldr r2, r4, RM_W
+dun_sps_col:
+        ldr r0, r3, 0
+        cmp r0, T_FLOOR
+        brnz dun_sps_next
+        mov r0, 1
+        mov r1, 100
+        bl rng_range
+        mov r1, SCRAP_RUBBLE_PCT
+        cmp r0, r1
+        brgt dun_sps_next
+        mov r0, T_RUBBLE
+        str r0, r3, 0
+dun_sps_next:
+        add r3, r3, 1
+        sub r2, r2, 1
+        brp dun_sps_col
+        ldr r0, r4, RM_W
+        mov r1, MAP_W
+        sub r1, r1, r0
+        add r3, r3, r1
+        ld r0, dun_sp_rows
+        sub r0, r0, 1
+        st r0, dun_sp_rows
+        brp dun_sps_row
+        pop lr
         ret
 
 dun_fix_at:

@@ -11,7 +11,9 @@
 ;; act_init         ()                  -> -        new game: act_clear and zero st_alarm/st_alarm_acc/st_alarm_waves
 ;; act_clear        ()                  -> -        free every enemy record (E_TYPE = EN_NONE)
 ;; act_spawn_floor  r0=depth            -> -        reset floor alarm (st_alarm, st_alarm_acc, st_alarm_waves = 0), then spawn SPAWN_BASE + (11-depth)/2 hostile enemies (types whose
-;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile
+;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
+;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
+;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1)
 ;; act_spawn        r0=type r1=x r2=y   -> r0=enemy index, -1 pool full. Full hp, ES_IDLE, E_NEXT = st_time + rand(0..ET_SPEED)
 ;; act_at           r0=x r1=y           -> r0=index of the enemy on that tile, -1 none
 ;; act_run          ()                  -> -        recompute the distance field, then repeatedly let the enemy with the smallest E_NEXT < st_ply_next act (act_think; ties →
@@ -348,6 +350,7 @@ act_sf_dhi:
         mov r0, START_DEPTH
 act_sf_dok:
         st r0, act_sf_depth
+        bl act_spawn_specials
         mov r3, 0
         mov r2, 1
 act_sf_wlp:
@@ -454,6 +457,86 @@ act_sf_tinker:
         mov r0, EN_TINKER
         bl act_spawn
 act_sf_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: act_spawn_specials () -> - : guards of the st_specials rooms (act_spawn_floor
+; contract). Preserves all registers.
+act_ss_rec:     .word 0         ; &st_specials record
+act_ss_left:    .word 0
+act_spawn_specials:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r0, st_specials
+        st r0, act_ss_rec
+        mov r0, MAX_SPECIALS
+        st r0, act_ss_left
+act_ss_lp:
+        ld r3, act_ss_rec
+        ldr r4, r3, SP_ROOM
+        sll r4, ROOM_SHIFT
+        lea r0, st_rooms
+        add r4, r4, r0          ; r4 = &st_rooms record
+        ldr r3, r3, SP_KIND
+        cmp r3, SK_TURRETS
+        brz act_ss_turrets
+        cmp r3, SK_VAULT
+        brz act_ss_vault
+        mov r0, EN_TINKER
+        cmp r3, SK_SCRAPYARD
+        brz act_ss_corner
+        cmp r3, SK_SNARE
+        brnz act_ss_next
+        mov r0, EN_SAPPER
+        br act_ss_corner
+act_ss_turrets:
+        ldr r1, r4, RM_X        ; (RM_W-2, RM_H-2), then (1, 1)
+        ldr r2, r4, RM_W
+        add r1, r1, r2
+        sub r1, r1, 2
+        ldr r2, r4, RM_Y
+        ldr r0, r4, RM_H
+        add r2, r2, r0
+        sub r2, r2, 2
+        mov r0, EN_WATCHER
+        bl act_spawn
+        mov r0, EN_WATCHER
+act_ss_corner:
+        ldr r1, r4, RM_X
+        add r1, r1, 1
+        ldr r2, r4, RM_Y
+        add r2, r2, 1
+        bl act_spawn
+        br act_ss_next
+act_ss_vault:
+        ldr r1, r4, RM_W        ; (RM_W/2 - 1, RM_H/2): beside the vault part
+        srl r1, 1
+        ldr r0, r4, RM_X
+        add r1, r1, r0
+        sub r1, r1, 1
+        ldr r2, r4, RM_H
+        srl r2, 1
+        ldr r0, r4, RM_Y
+        add r2, r2, r0
+        mov r0, EN_WATCHER
+        bl act_spawn
+act_ss_next:
+        ld r3, act_ss_rec
+        add r3, r3, SPEC_SIZE
+        st r3, act_ss_rec
+        ld r0, act_ss_left
+        sub r0, r0, 1
+        st r0, act_ss_left
+        brp act_ss_lp
         pop lr
         pop r4
         pop r3

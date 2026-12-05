@@ -158,6 +158,27 @@
         .define BAY_CHARGES     1
         .define BAY_MULT        2       ; bay repair = BAY_MULT x the part's recycle value, capped at missing integrity
 
+; ---- special rooms: st_specials (W: dungeon; read: actors, items) ----
+; dun_generate stamps up to MAX_SPECIALS rooms, never the start, stairs or service-bay
+; room: record 0 = a dead-end room (exactly one walkable tile on its wall ring) as a
+; vault or snare; record 1 = another room as a pillared hall, scrapyard or turret nest.
+; Interior offsets below are from the room's RM_X/RM_Y; c = (RM_W/2, RM_H/2) is its center.
+        .define MAX_SPECIALS    2
+        .define SPEC_SIZE       2
+        .define SP_KIND         0       ; SK_* (SK_NONE = unused record)
+        .define SP_ROOM         1       ; index into st_rooms
+        .define SK_NONE         0
+        .define SK_PILLARS      1       ; T_WALL pillars mirrored about c, edge ring clear (dun_sp_pillars)
+        .define SK_SCRAPYARD    2       ; SCRAP_RUBBLE_PCT of the interior rubble + SCRAP_PARTS_MIN..MAX parts at SCRAP_HP_MIN..MAX% + Tinker at (1, 1)
+        .define SK_TURRETS      3       ; Watchers at (1, 1) and (W-2, H-2), a part at c (rooms RM_W >= 5 only)
+        .define SK_VAULT        4       ; dead end: its opening becomes T_DOOR; Watcher at c-(1,0), full-integrity part of VAULT tier at c
+        .define SK_SNARE        5       ; dead end: Sapper at (1, 1), bait part at c
+        .define SCRAP_RUBBLE_PCT 40
+        .define SCRAP_PARTS_MIN 2
+        .define SCRAP_PARTS_MAX 3
+        .define SCRAP_HP_MIN    25
+        .define SCRAP_HP_MAX    50
+
 ; ---- directions (dx,dy tables live in player/actors; these name them) ---
         .define DIR_N           0
         .define DIR_NE          1

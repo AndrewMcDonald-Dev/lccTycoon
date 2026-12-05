@@ -26,6 +26,7 @@
 ;; v2 derived st_shield st_salvage (prt_recalc), st_absorbed (prt_damage)  W: parts
 ;; race       st_race (poked by the versus server; read: main_race_seed)
 ;; fixtures   st_fixtures MAX_FIXTURES × FIX_SIZE (F_*)          W: dungeon (per floor), player (F_CHARGES); st_bay_slot W: player
+;; specials   st_specials MAX_SPECIALS × SPEC_SIZE (SP_*)        W: dungeon (per floor); read: actors (guards), items (loot)
 ;; run stats  st_stat_salvaged (player) st_stat_lost st_stat_recycled (parts); reset in main_new_game
 ;; banner     st_banner (actions left showing the depth banner; set per floor, counted down by main_turn)  W: main; read: ui
 ; =====================================================================
@@ -124,3 +125,6 @@ st_banner:      .word 0             ; player actions left showing the floor-arri
 
 ; ---- propulsion trait (appended) ----
 st_mtype:       .word 0             ; shared MT_* of all attached propulsion, 0 if none or mixed — W: parts (prt_recalc)
+
+; ---- special rooms (appended) ----
+st_specials:    .zero MAX_SPECIALS*SPEC_SIZE ; SP_* records, cleared + stamped by dun_generate — W: dungeon; read: actors, items
