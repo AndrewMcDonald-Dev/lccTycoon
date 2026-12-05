@@ -1,0 +1,225 @@
+; Forked climb (st_route) unit driver: for depths 9..1 (each reached from a deck prompt) builds the same floor three times
+; (ROUTE_STANDARD, ROUTE_SUPPLY, ROUTE_RELAY) from one RNG seed and checks the deck profiles:
+;   - the map is the same for every deck (stairs at the same tile)
+;   - Supply: SUPPLY_FOES more robots, same Watchers, SUPPLY_LOOT more floor parts
+;   - Relay: RELAY_WATCHERS more robots, all of them Watchers, same floor parts
+; Loot is spawned from a second fixed seed so its count does not depend on how many
+; draws the robots took. Also checks fov_mark_known (the Relay stairs reveal).
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        millis r0
+        st r0, drv_seed
+        mov r0, 9
+        st r0, drv_depth
+drv_d_lp:
+        ld r0, drv_depth
+        cmp r0, 1
+        brlt drv_fov
+        mov r0, ROUTE_STANDARD
+        st r0, drv_route
+drv_r_lp:
+        ld r0, drv_route
+        st r0, st_route
+        ld r0, drv_seed
+        ld r1, drv_depth
+        add r0, r0, r1
+        srand r0
+        ld r0, drv_depth
+        st r0, st_depth
+        bl dun_generate
+        bl act_clear
+        mov r0, 0
+        st r0, st_time
+        ld r0, drv_depth
+        bl act_spawn_floor
+        ld r0, drv_seed
+        not r0, r0
+        srand r0
+        bl itm_clear
+        ld r0, drv_depth
+        bl itm_spawn_floor
+        bl drv_count            ; r0 robots, r1 Watchers, r2 parts
+        ld r3, drv_route
+        lea r4, drv_cnt
+        add r4, r4, r3
+        add r4, r4, r3
+        add r4, r4, r3
+        add r4, r4, r3
+        str r0, r4, 0
+        str r1, r4, 1
+        str r2, r4, 2
+        ld r0, st_stairs_x
+        sll r0, MAP_SHIFT
+        ld r1, st_stairs_y
+        add r0, r0, r1
+        str r0, r4, 3           ; stairs key x<<6 + y
+        add r3, r3, 1
+        st r3, drv_route
+        cmp r3, ROUTE_RELAY
+        brlt drv_r_lp
+        bre drv_r_lp
+
+        ; compare: drv_cnt = [std robots, std W, std parts, std stairs, supply x4, relay x4]
+        lea r4, drv_cnt
+        ldr r0, r4, 4           ; supply robots - std robots
+        ldr r1, r4, 0
+        sub r0, r0, r1
+        cmp r0, SUPPLY_FOES
+        brnz drv_bad
+        ldr r0, r4, 5           ; supply Watchers == std (extra hostiles may roll Watchers)
+        ldr r1, r4, 1
+        sub r0, r0, r1
+        brn drv_bad
+        ldr r0, r4, 6           ; supply parts - std parts
+        ldr r1, r4, 2
+        sub r0, r0, r1
+        cmp r0, SUPPLY_LOOT
+        brnz drv_bad
+        ldr r0, r4, 8           ; relay robots - std robots
+        ldr r1, r4, 0
+        sub r0, r0, r1
+        cmp r0, RELAY_WATCHERS
+        brnz drv_bad
+        ldr r0, r4, 9           ; relay Watchers - std Watchers
+        ldr r1, r4, 1
+        sub r0, r0, r1
+        cmp r0, RELAY_WATCHERS
+        brnz drv_bad
+        ldr r0, r4, 10          ; relay parts == std parts
+        ldr r1, r4, 2
+        cmp r0, r1
+        brnz drv_bad
+        ldr r0, r4, 7           ; same stairs on every deck
+        ldr r1, r4, 3
+        cmp r0, r1
+        brnz drv_bad
+        ldr r0, r4, 11
+        cmp r0, r1
+        brnz drv_bad
+        ld r0, drv_ok
+        add r0, r0, 1
+        st r0, drv_ok
+        br drv_d_next
+drv_bad:
+        ld r0, drv_bad_n
+        add r0, r0, 1
+        st r0, drv_bad_n
+drv_d_next:
+        ld r0, drv_depth
+        sub r0, r0, 1
+        st r0, drv_depth
+        br drv_d_lp
+
+        ; fov_mark_known: KNOWN only (not visible), in bounds; outside is ignored
+drv_fov:
+        bl fov_reset
+        mov r0, -1
+        mov r1, 0
+        bl fov_mark_known
+        mov r0, MAP_W
+        bl fov_mark_known
+        mov r0, 3
+        mov r1, MAP_H
+        bl fov_mark_known
+        mov r0, 5
+        mov r1, 7
+        bl fov_mark_known
+        st r0, drv_mk_r0        ; registers preserved
+        st r1, drv_mk_r1
+        bl fov_known
+        st r0, drv_mk_known
+        mov r0, 5
+        bl fov_visible
+        st r0, drv_mk_vis
+        mov r0, 6
+        bl fov_known
+        st r0, drv_mk_next
+        lea r0, st_fov          ; count known tiles: only (5,7)
+        ld r1, drv_c_ms
+        mov r2, 0
+drv_fov_lp:
+        ldr r3, r0, 0
+        cmp r3, 0
+        brz drv_fov_nx
+        add r2, r2, 1
+drv_fov_nx:
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_fov_lp
+        st r2, drv_mk_count
+        halt
+
+; drv_count () -> r0 living robots, r1 Watchers, r2 floor parts
+drv_count:
+        push r3
+        push r4
+        mov r0, 0
+        mov r1, 0
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+drv_ce_lp:
+        ldr r2, r4, E_TYPE
+        cmp r2, EN_NONE
+        brz drv_ce_nx
+        add r0, r0, 1
+        cmp r2, EN_WATCHER
+        brnz drv_ce_nx
+        add r1, r1, 1
+drv_ce_nx:
+        push r0
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        pop r0
+        sub r3, r3, 1
+        brp drv_ce_lp
+        mov r2, 0
+        lea r4, st_items
+        mov r3, MAX_ITEMS
+drv_ci_lp:
+        push r0
+        ldr r0, r4, I_PART
+        cmp r0, PART_NONE
+        pop r0
+        brz drv_ci_nx
+        add r2, r2, 1
+drv_ci_nx:
+        add r4, r4, ITEM_SIZE
+        sub r3, r3, 1
+        brp drv_ci_lp
+        pop r4
+        pop r3
+        ret
+
+; stubs for modules this driver does not include
+cbt_enemy_attack:
+ui_msg:
+ui_msg_add:
+ui_msg_addn:
+ui_msg_attr:
+        ret
+
+drv_seed:       .word 0
+drv_depth:      .word 0
+drv_route:      .word 0
+drv_cnt:        .zero 12
+drv_ok:         .word 0
+drv_bad_n:      .word 0
+drv_c_ms:       .word MAP_SIZE
+drv_mk_r0:      .word -1
+drv_mk_r1:      .word -1
+drv_mk_known:   .word -1
+drv_mk_vis:     .word -1
+drv_mk_next:    .word -1
+drv_mk_count:   .word -1
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"

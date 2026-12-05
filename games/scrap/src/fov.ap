@@ -14,6 +14,7 @@
 ;;                   player's tile always); walls bounding a lit floor are visible
 ;; fov_visible  r0=x r1=y                   -> r0=1 if FOV_VISIBLE, 0 otherwise or outside
 ;; fov_known    r0=x r1=y                   -> r0=1 if FOV_KNOWN, 0 otherwise or outside
+;; fov_mark_known r0=x r1=y                 -> -       set FOV_KNOWN on that tile (Relay Deck: the stairs are mapped on arrival); outside → nothing
 ;; fov_los      r0=x0 r1=y0 r2=x1 r3=y1     -> r0=1 if no opaque tile lies strictly between the two points on the Bresenham line (endpoints ignored), else 0; symmetric
 ;;                   enough for enemy shots and sighting
 ; ---------------------------------------------------------------------
@@ -53,6 +54,36 @@ fov_reset_lp:
         str r1, r0, FOV_ST_CACHE_OK
         mov r2, -1
         str r2, r0, FOV_ST_BY1  ; empty bbox
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ---- fov_mark_known r0=x r1=y -> - ---------------------------------
+; Only the remembered bit: the visible bbox and cache are unaffected.
+fov_mark_known:
+        push r0
+        push r1
+        push r2
+        cmp r0, 0
+        brn fov_mk_ret
+        mov r2, MAP_W-1
+        cmp r0, r2
+        brgt fov_mk_ret
+        cmp r1, 0
+        brn fov_mk_ret
+        mov r2, MAP_H-1
+        cmp r1, r2
+        brgt fov_mk_ret
+        sll r1, MAP_SHIFT
+        add r0, r0, r1
+        ld r1, fov_p_fov0
+        add r0, r0, r1
+        ldr r1, r0, 0
+        mov r2, FOV_KNOWN
+        or r1, r2
+        str r1, r0, 0
+fov_mk_ret:
         pop r2
         pop r1
         pop r0

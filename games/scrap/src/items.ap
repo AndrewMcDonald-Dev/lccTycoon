@@ -9,7 +9,7 @@
 ;;                   item-free tile within distance 2 (never T_STAIRS or T_FIXTURE, including (x,y) itself).
 ;; itm_at           r0=x r1=y                  -> r0=item index on that tile, -1 none
 ;; itm_remove       r0=item index              -> -        free the record
-;; itm_spawn_floor  r0=depth                   -> -        place LOOT_MIN..LOOT_MAX random parts (prt_random_part) at 50-100% integrity on random room floor tiles
+;; itm_spawn_floor  r0=depth                   -> -        place LOOT_MIN..LOOT_MAX (+SUPPLY_LOOT if st_route = ROUTE_SUPPLY) random parts (prt_random_part) at 50-100% integrity on random room floor tiles
 ;;                   (dun_random_floor), not on the player or stairs. First places the st_specials loot (defs.ap SK_*), in record order: SK_TURRETS / SK_SNARE one
 ;;                   prt_random_part at the room center (DROP_HP_MIN..100%); SK_VAULT one prt_random_tier part (tier 2 on depths > TIER2_DEPTH, else 3) at the center, full
 ;;                   integrity; SK_SCRAPYARD SCRAP_PARTS_MIN..MAX parts on random interior tiles at SCRAP_HP_MIN..MAX% (itm_place moves a part off an item-filled tile).
@@ -320,7 +320,12 @@ itm_spawn_floor:
         mov r0, LOOT_MIN
         mov r1, LOOT_MAX
         bl rng_range
-        str r0, fp, -2          ; count in [LOOT_MIN, LOOT_MAX]
+        ld r1, st_route         ; Supply Deck: more parts
+        cmp r1, ROUTE_SUPPLY
+        brnz itm_sf_cnt
+        add r0, r0, SUPPLY_LOOT
+itm_sf_cnt:
+        str r0, fp, -2          ; count in [LOOT_MIN, LOOT_MAX] (+SUPPLY_LOOT on a Supply Deck)
 
 itm_sf_lp:
         ldr r0, fp, -2

@@ -15,6 +15,8 @@
         .define P_MAXHP         3
         .define LOOT_MIN        3
         .define LOOT_MAX        5
+        .define ROUTE_SUPPLY    1
+        .define SUPPLY_LOOT     2
         .define DROP_HP_MIN     50
         .define MAP_W           64
         .define MAP_H           24
@@ -91,6 +93,7 @@ st_stairs_x:    .word 0
 st_room_count:  .word 0
 st_rooms:       .word 0
 st_specials:    .zero MAX_SPECIALS*SPEC_SIZE
+st_route:       .word 0
 rng_range:
 prt_random_part:
 prt_random_tier:

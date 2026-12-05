@@ -353,9 +353,9 @@
       }
     },
     {
-      "name": "climbing stairs on depth 10 reaches depth 9 with new floor and updated best depth",
+      "name": "climbing stairs on depth 10 and picking the Supply Deck reaches depth 9 with new floor and updated best depth",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt>",
+      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> 1",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
@@ -365,11 +365,52 @@
           "st_turn": 55,
           "st_game_state": 1,
           "st_climb": 0,
-          "st_target": -1
+          "st_target": -1,
+          "st_mode": 0,
+          "st_route": 1
         },
         "screen": {
           "contains": ["Depth 9", "You climb to depth 9"]
         }
+      }
+    },
+    {
+      "name": "forked climb: '<' on the depth-10 stairs asks for a deck without spending time; Esc stays",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> <esc>",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 2000000,
+        "memory": { "st_depth": 10, "st_turn": 54, "st_ply_next": 5450, "st_mode": 0, "st_climb": 0, "st_route": 0 },
+        "frames": [
+          { "frame": 55, "screen": { "contains": ["NEXT DECK: 1 Supply", "Depth 10  Turn 54"] } }
+        ],
+        "screen": { "notContains": ["NEXT DECK: 1 Supply"] }
+      }
+    },
+    {
+      "name": "forked climb: an escape sequence with digits (Shift+Up = ESC [ 1 ; 2 A, F1 = ESC [ 1 1 ~) never picks a deck",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> <27><91><49><59><50><65> <27><91><49><49><126> <up>",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 2000000,
+        "memory": { "st_depth": 10, "st_turn": 54, "st_mode": 14, "st_climb": 0, "st_route": 0 }
+      }
+    },
+    {
+      "name": "forked climb: the Relay Deck arrives with its '<' already on the map (remembered color), deck named on the panel",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> 2",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 2000000,
+        "memory": { "st_depth": 9, "st_route": 2, "st_mode": 0, "st_stairs_x": 12, "st_stairs_y": 14 },
+        "screen": {
+          "contains": ["RELAY      Depth 9", "You climb to depth 9, Relay Deck."],
+          "lines": { "14": "            <                                                   \u25021 -" }
+        },
+        "colors": { "lines": { "14": "            b                                                   KK K" } }
       }
     },
     {

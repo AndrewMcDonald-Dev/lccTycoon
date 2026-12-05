@@ -15,10 +15,11 @@
 ;        → prt_tick (energy regen, self-repair) → st_banner-- (to 0) → st_turn++ → fov_update
 ;
 ;; main_start      (entry)  seed RNG, bind display, title → game → end loop; halts on quit
-;; main_new_game   ()       reset game cells, ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
-;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, fov_update; player acts first; st_banner = BANNER_TURNS
-;; main_turn       ()       advance the world after a player action (see above)
-;; main_race_seed  r0=salt  if st_race: srand(st_seed + salt*RACE_SALT) so every racer gets the same draws (r0 clobbered)
+;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
+;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, Relay Deck: fov_mark_known(stairs), fov_update;
+;;                          player acts first; st_banner = BANNER_TURNS
+;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route)
+;; main_race_seed  r0=salt  if st_race: srand(st_seed + salt*RACE_SALT + st_route*ROUTE_SALT) so every racer on the same deck gets the same draws (r0 clobbered)
 ; =====================================================================
         .lccplus
         .start main_start
@@ -87,6 +88,8 @@ main_quit:
 main_new_game:
         push r0
         push lr
+        mov r0, ROUTE_STANDARD
+        st r0, st_route
         mov r0, 0               ; race: same starting loadout for every racer
         bl main_race_seed
         mov r0, START_DEPTH
@@ -140,6 +143,15 @@ main_new_floor:
         mov r0, BANNER_TURNS    ; show the depth banner for the first actions here
         st r0, st_banner
         bl fov_reset
+        ld r0, st_route         ; Relay Deck: the way up is on the map from the start
+        cmp r0, ROUTE_RELAY
+        brnz main_nf_fov
+        push r1
+        ld r0, st_stairs_x
+        ld r1, st_stairs_y
+        bl fov_mark_known
+        pop r1
+main_nf_fov:
         bl fov_update
         pop lr
         pop r0
@@ -156,6 +168,12 @@ main_race_seed:
         mov r1, RACE_SALT
         mul r1, r0
         ld r0, st_seed
+        add r0, r0, r1
+        ld r1, st_route         ; each deck at a depth is its own floor
+        push r2
+        mov r2, ROUTE_SALT
+        mul r1, r2
+        pop r2
         add r0, r0, r1
         srand r0
 main_race_seed_ret:
@@ -193,6 +211,16 @@ main_turn_gen:
         bl ui_msg
         ld r0, st_depth
         bl ui_msg_addn
+        ld r1, st_route         ; deck name ends the sentence (none on the standard route)
+        cmp r1, ROUTE_STANDARD
+        brz main_turn_reinf
+        lea r0, main_s_supply
+        cmp r1, ROUTE_RELAY
+        brnz main_turn_deck
+        lea r0, main_s_relay
+main_turn_deck:
+        bl ui_msg_add
+main_turn_reinf:
         ; Reinforce core by +CLIMB_CORE_HEAL (+10), capped at CORE_MAX
         ld r0, st_core_hp
         mov r1, CORE_MAX
@@ -278,6 +306,8 @@ main_turn_ret:
 
 main_s_welcome: .string "Core online. Depth 10. Climb to the surface."
 main_s_climb:   .string "You climb to depth "
+main_s_supply:  .string ", Supply Deck."
+main_s_relay:   .string ", Relay Deck."
 main_s_reinf1:  .string "Core reinforced (+"
 main_s_reinf2:  .string ")."
 main_a_good:    .word A_GOOD
