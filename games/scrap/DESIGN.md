@@ -217,7 +217,7 @@ the robot types are `act_types` in actors.ap.
   (F_CHARGES); `st_bay_slot` written by player.
 - **Special rooms** (appended) `st_specials` MAX_SPECIALS 2 × SPEC_SIZE 2: SP_KIND
   (`SK_*`), SP_ROOM (index into `st_rooms`). Written by dungeon (`dun_generate`); read
-  by actors (guards) and items (loot).
+  by actors (guards and scavengers) and items (loot).
 - **Messages** `st_msg_text` MSG_COUNT 16 × MSG_LEN 64 (copied, NUL-terminated, so a
   message can contain names and numbers), `st_msg_attr[16]`, `st_msg_head`. Written only
   by `ui_msg*`.
@@ -295,7 +295,7 @@ Depth range: a type spawns on depths ET_DHI down to ET_DLO (10 = deepest, start)
 | 9 | Sapper | `x` bright yellow | 8 | 60 | 100 | 4-8 (blast) | 1 | — | sapper | 8-1 | 8 | 0 | (none) |
 
 See "v2 features" below for Leech energy drain, Sapper arm/blast behavior, floor alarm
-reinforcements, and special-room guards. Per floor: SPAWN_BASE 4 + (11 − depth)/2 hostile robots (types eligible for the depth,
+reinforcements, and special-room robots. Per floor: SPAWN_BASE 4 + (11 − depth)/2 hostile robots (types eligible for the depth,
 weighted by ET_WEIGHT), plus one Tinker. None spawn in the start room or within
 SPAWN_SAFE 6 tiles of the player.
 
@@ -404,10 +404,10 @@ the field valid so the next rebuild clears it in full instead of using the visit
 | other state | ~60 |
 | part catalog 26×16 + names, robot types 9×16 + names + drop lists | ~920 |
 | render depth-band tables 3 × 128 | 384 |
-| **measured total / budget.words** | **33,523 / 52000** |
+| **measured total / budget.words** | **33,544 / 52000** |
 
 WP0 skeleton: 8,510 words (7,211 of them state + display). Measured program size is
-33,523 words (+508 words for special rooms, up from 33,015; earlier milestone: 30,846
+33,544 words (+529 words for special rooms, up from 33,015; earlier milestone: 30,846
 words after depth-band tile sets, up from 28,690 on `main`, including 785 far-reference
 rewrites / +1,634 words; was 772 / +1,609, and 2,318 / +5,550 before fixing
 `tools/lib/assemble.js`, where the upstream assembler emitted no word for an out-of-range
@@ -566,30 +566,36 @@ deterministic from the floor seed, so versus racers on the same seed get identic
 
 Five kinds (interior offsets from `RM_X`/`RM_Y`; center = `(RM_W/2, RM_H/2)`):
 
-- **Pillared hall (`SK_PILLARS`):** `T_WALL` pillars (drawn as isolated `#`) at every interior
-  offset with odd `x` in `1..RM_W-2` and odd `y` in `1..RM_H-2`. The interior edge ring stays
-  clear, keeping every doorway and floor tile connected. No guards or loot.
+- **Pillared hall (`SK_PILLARS`):** `T_WALL` pillars mirrored about the room center: a pillar
+  sits at interior offset `(x, y)` in `1..RM_W-2` × `1..RM_H-2` iff `min(x, RM_W-1-x)` and
+  `min(y, RM_H-1-y)` are both odd. The interior edge ring stays clear and every non-pillar tile
+  lies on a pillar-free row or column, so every doorway and floor tile stays connected. Even-sized
+  dimensions place adjacent pillar pairs or 2×2 blocks in the middle (joining into compact wall
+  shapes, while isolated pillars draw as `#`). No robots or loot.
 - **Scrapyard (`SK_SCRAPYARD`):** each interior floor tile turns to `T_RUBBLE` with
   `SCRAP_RUBBLE_PCT` (40%) chance, plus `SCRAP_PARTS_MIN..MAX` (2–3) depth-appropriate parts on
-  random interior tiles at `SCRAP_HP_MIN..MAX` (25–50%) integrity.
+  random interior tiles at `SCRAP_HP_MIN..MAX` (25–50%) integrity, and a non-hostile Tinker
+  scavenger (`EN_TINKER`, `t`) at `(1, 1)`.
 - **Turret nest (`SK_TURRETS`):** two Watchers (`W`) at `(1, 1)` and `(RM_W-2, RM_H-2)`
   cross-covering one random depth-appropriate part at the room center (`DROP_HP_MIN..100%`
   integrity).
-- **Sealed vault (`SK_VAULT`):** turns the dead end's single opening into a closed door (`T_DOOR`)
-  if it was `T_FLOOR`; a Watcher just left of center guards a full-integrity part one tier above
-  the depth's usual best — tier 2 on depths 9–8 (deeper than `TIER2_DEPTH` = 7), tier 3 on depths
-  7–1 — chosen with `prt_random_tier` (exact `P_TIER`).
+- **Sealed vault (`SK_VAULT`):** always turns the dead end's single opening into a closed door
+  (`T_DOOR`), even if the rubble pass had turned it into `T_RUBBLE`; a Watcher just left of center
+  guards a full-integrity part one tier above the depth's usual best — tier 2 on depths 9–8
+  (deeper than `TIER2_DEPTH` = 7), tier 3 on depths 7–1 — chosen with `prt_random_tier` (exact
+  `P_TIER`).
 - **Snare chamber (`SK_SNARE`):** a Sapper (`x`) at `(1, 1)` with a bait part for the depth at the
   room center (`DROP_HP_MIN..100%` integrity).
 
-Guards spawn first in `act_spawn_floor` (before normal robots, which avoid occupied tiles), appear
-at any depth regardless of `ET_DLO..ET_DHI`, and ignore `SPAWN_SAFE`. Special loot places first in
-`itm_spawn_floor`, before the normal `LOOT_MIN..LOOT_MAX` parts. At most 3 extra robots (of
-`MAX_ENEMIES` 24) and 4 extra parts (of `MAX_ITEMS` 32) are added per floor. No new tiles, glyphs,
-UI text, or messages are introduced — rooms are recognized by their shape and contents. Cost: +508
-program words (33,015 → 33,523 of 52,000), generation only (no per-turn cost). Verified by
-`tests/unit/specials.test.json`, `tests/unit/dungeon_seeds` (full BFS reachability across 60
-floors), `actors_spawn`, and `items_seeds`.
+Special-room robots (guards and scrapyard Tinkers) spawn first in `act_spawn_floor` (before normal
+robots, which avoid occupied tiles), appear at any depth regardless of `ET_DLO..ET_DHI`, and
+ignore `SPAWN_SAFE`. Special loot places first in `itm_spawn_floor`, before the normal
+`LOOT_MIN..LOOT_MAX` parts. At most 3 extra robots (of `MAX_ENEMIES` 24) and 4 extra parts (of
+`MAX_ITEMS` 32) are added per floor. No new tiles, glyphs, UI text, or messages are introduced —
+rooms are recognized by their shape and contents. Cost: +529 program words (33,015 → 33,544 of
+52,000), generation only (no per-turn cost). Verified by `tests/unit/specials.test.json`,
+`tests/unit/dungeon_seeds` (full BFS reachability across 60 floors), `actors_spawn`, and
+`items_seeds`.
 
 ### Equip preview
 

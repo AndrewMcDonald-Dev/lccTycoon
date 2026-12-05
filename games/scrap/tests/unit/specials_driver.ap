@@ -13,14 +13,14 @@
 ;      {NONE, PILLARS, SCRAPYARD, TURRETS}; valid room indices, distinct,
 ;      never st_start_room, stairs room, or service-bay room.
 ;   2. Wall ring (corners included): record 0 has exactly 1 walkable tile
-;      (for SK_VAULT, never T_FLOOR; count T_DOOR openings in drv_vault_doors);
+;      (for SK_VAULT, always T_DOOR; counted in drv_vault_doors);
 ;      record 1 does not have 1 walkable ring tile (non-dead-end).
-;   3. Geometry: SK_PILLARS has T_WALL at every odd/odd interior offset in
+;   3. Geometry: SK_PILLARS has T_WALL exactly where min(x, RM_W-1-x) and min(y, RM_H-1-y) are odd, in
 ;      [1..RM_W-2] x [1..RM_H-2] and walkable on every other interior tile;
 ;      SK_TURRETS has RM_W >= 5; SK_SCRAPYARD has >= 1 T_RUBBLE in interior.
 ;   4. Guards (via act_at): SK_TURRETS has EN_WATCHER at (RM_W-2, RM_H-2) and
 ;      (1, 1); SK_VAULT has EN_WATCHER at (RM_W/2-1, RM_H/2); SK_SNARE has
-;      EN_SAPPER at (1, 1).
+;      EN_SAPPER at (1, 1); SK_SCRAPYARD EN_TINKER at (1, 1).
 ;   5. Loot: SK_VAULT center part has exact tier (2 if depth > TIER2_DEPTH
 ;      else 3) and hp == P_MAXHP; SK_TURRETS / SK_SNARE center part exists
 ;      with hp in DROP_HP_MIN..100%; SK_SCRAPYARD spawns SCRAP_PARTS_MIN..MAX
@@ -231,19 +231,17 @@ drv_r0_ring_ok:
         ld r0, drv_k0
         cmp r0, SK_VAULT
         brnz drv_r0_kind
-        ; For SK_VAULT, single opening must not remain T_FLOOR; count T_DOOR
+        ; For SK_VAULT, the single opening must be T_DOOR; count them
         ld r0, drv_ring_ox
         ld r1, drv_ring_oy
         bl dun_get
-        cmp r0, T_FLOOR
-        brnz drv_vdoor_chk
+        cmp r0, T_DOOR
+        bre drv_vdoor_ok
         ld r0, drv_fail_ring
         add r0, r0, 1
         st r0, drv_fail_ring
         br drv_r0_kind
-drv_vdoor_chk:
-        cmp r0, T_DOOR
-        brnz drv_r0_kind
+drv_vdoor_ok:
         ld r0, drv_vault_doors
         add r0, r0, 1
         st r0, drv_vault_doors
@@ -440,6 +438,15 @@ drv_do_scrap:
         ; Check 3: at least one T_RUBBLE in interior
         ld r0, drv_r1
         bl drv_check_scrap_rubble
+
+        ; Check 4: SK_SCRAPYARD scavenger EN_TINKER at (RM_X + 1, RM_Y + 1)
+        ld r4, drv_rptr
+        ldr r0, r4, RM_X
+        add r0, r0, 1
+        ldr r1, r4, RM_Y
+        add r1, r1, 1
+        mov r2, EN_TINKER
+        bl drv_check_guard
 
         ; Check 5a: on the full itm_spawn_floor result, at least SCRAP_PARTS_MIN
         ; matching scrapyard items exist inside/within 2 tiles of the room
@@ -759,7 +766,7 @@ drv_rsp_done:
         pop r0
         ret
 
-; drv_check_pillars (r0=room idx): odd/odd interior offsets in [1..RM_W-2] x [1..RM_H-2]
+; drv_check_pillars (r0=room idx): offsets with min(x, RM_W-1-x) and min(y, RM_H-1-y) odd
 ; must be T_WALL; every other interior tile must be walkable.
 drv_check_pillars:
         push r0
@@ -801,21 +808,26 @@ drv_cp_xlp:
         add r2, r2, 1
         br drv_cp_ylp
 drv_cp_cell:
-        ; Determine whether (dx=r3, dy=r2) should be a pillar
-        and r0, r3, 1
-        brz drv_cp_expect_walk
-        and r0, r2, 1
-        brz drv_cp_expect_walk
+        ; (dx=r3, dy=r2) is a pillar iff min(dx, RM_W-1-dx) and min(dy, RM_H-1-dy)
+        ; are both odd (mirrored about the center; 0 on the edge ring)
         ld r0, drv_cp_rw
         sub r0, r0, 1
-        cmp r3, r0
-        brgt drv_cp_expect_walk
-        bre drv_cp_expect_walk
+        sub r0, r0, r3
+        cmp r0, r3
+        brlt drv_cp_mx
+        mov r0, r3
+drv_cp_mx:
+        and r0, r0, 1
+        brz drv_cp_expect_walk
         ld r0, drv_cp_rh
         sub r0, r0, 1
-        cmp r2, r0
-        brgt drv_cp_expect_walk
-        bre drv_cp_expect_walk
+        sub r0, r0, r2
+        cmp r0, r2
+        brlt drv_cp_my
+        mov r0, r2
+drv_cp_my:
+        and r0, r0, 1
+        brz drv_cp_expect_walk
         ; Expect T_WALL
         ld r0, drv_cp_rx
         add r0, r0, r3

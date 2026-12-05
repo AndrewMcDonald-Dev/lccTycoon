@@ -7,8 +7,8 @@
 ;   - distance >= SPAWN_SAFE from (st_px, st_py) (and never on player)
 ;   - never two enemies on the same tile
 ; Special-room guards (st_specials) spawn first, so they hold pool indices 0..G-1
-; (G = 2 per SK_TURRETS, 1 per SK_VAULT / SK_SNARE): each must be the record's type
-; (EN_WATCHER / EN_SAPPER) inside that record's room on a walkable tile; they skip the
+; (G = 2 per SK_TURRETS, 1 per SK_VAULT / SK_SNARE / SK_SCRAPYARD): each must be the record's type
+; (EN_WATCHER / EN_SAPPER / EN_TINKER) inside that record's room on a walkable tile; they skip the
 ; hostile count, depth band, T_FLOOR and SPAWN_SAFE checks (never two on one tile still holds).
         .lccplus
         .start drv_main
@@ -59,6 +59,9 @@ drv_g_one:
         cmp r0, SK_VAULT
         bre drv_g_put
         cmp r0, SK_TURRETS
+        bre drv_g_put
+        mov r2, EN_TINKER
+        cmp r0, SK_SCRAPYARD
         bre drv_g_put
         mov r2, EN_SAPPER
         cmp r0, SK_SNARE

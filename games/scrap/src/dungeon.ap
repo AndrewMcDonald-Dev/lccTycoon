@@ -13,9 +13,9 @@
 ;;                   st_start_room, st_stairs_x/y. Every floor tile reachable from the start. Deterministic for a given rand seed. Depth may tune size/density.
 ;;                   Then clears st_fixtures and places one FX_BAY (BAY_CHARGES) as T_FIXTURE at the center of the first room that is neither st_start_room
 ;;                   nor the stairs room (no RNG; a floor with fewer than 3 rooms gets none). Then stamps st_specials (defs.ap SK_*) into rooms that are not the start, stairs or bay room:
-;;                   record 0 = a random dead-end room (exactly one walkable tile on its wall ring) as SK_VAULT (that tile becomes T_DOOR if T_FLOOR) or SK_SNARE; record 1 = a random
-;;                   other room as SK_PILLARS (T_WALL pillars, edge ring left clear), SK_SCRAPYARD (rubble) or SK_TURRETS (RM_W >= 5); SK_NONE when no room fits. Uses the RNG after
-;;                   the rubble. Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
+;;                   record 0 = a random dead-end room (exactly one walkable tile on its wall ring) as SK_VAULT (that tile becomes T_DOOR) or SK_SNARE; record 1 = a random
+;;                   other room as SK_PILLARS (T_WALL pillars mirrored about the center, edge ring left clear), SK_SCRAPYARD (rubble) or SK_TURRETS (RM_W >= 5); SK_NONE when no room
+;;                   fits. Uses the RNG after the rubble; at START_DEPTH both records stay SK_NONE and no RNG is used. Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
 ;; dun_get          r0=x r1=y                  -> r0=tile kind T_*, T_OUT (-1) outside the map
 ;; dun_set          r0=x r1=y r2=kind          -> -        store a tile kind (ignored outside); refreshes st_rmap: the tile only (~100 instr) unless the tile enters or leaves the joinable set {T_WALL, T_DOOR, T_DOOR_OPEN}, then also every wall in its 3x3 (~1K instr)
 ;; dun_rk_all       ()                         -> -        recompute all of st_rmap from st_map; floor accents hash the depth of the last dun_generate (dun_depth), not st_depth (dun_generate calls it; for test drivers that poke st_map)
@@ -1416,15 +1416,12 @@ dun_place_specials:
         str r0, r3, SP_KIND
         cmp r0, SK_VAULT
         brnz dun_ps_open
-        ld r1, dun_sp_oy        ; seal the vault's one opening with a door
+        ld r1, dun_sp_oy        ; seal the vault's one opening (floor, rubble or door) with a door
         sll r1, MAP_SHIFT
         ld r0, dun_sp_ox
         or r1, r0
         lea r0, st_map
         add r1, r1, r0
-        ldr r0, r1, 0
-        cmp r0, T_FLOOR
-        brnz dun_ps_open
         mov r0, T_DOOR
         str r0, r1, 0
 dun_ps_open:
@@ -1566,9 +1563,11 @@ dun_spr_out:
         pop r0
         ret
 
-; internal: dun_sp_pillars (r4=&room): T_WALL at every interior offset (odd x, odd y)
-; with 1 <= x <= RM_W-2 and 1 <= y <= RM_H-2; the edge ring stays clear, so every
-; opening and every floor tile stay connected. Clobbers r0..r3.
+; internal: dun_sp_pillars (r4=&room): T_WALL at every interior offset (x, y) with
+; 1 <= x <= RM_W-2, 1 <= y <= RM_H-2, min(x, RM_W-1-x) odd and min(y, RM_H-1-y) odd, so
+; the pattern mirrors about the center. The edge ring stays clear and every other tile
+; lies on a pillar-free row or column, so every opening and floor tile stay connected.
+; Clobbers r0..r3.
 dun_sp_pillars:
         mov r1, 1
 dun_spl_y:
@@ -1578,14 +1577,32 @@ dun_spl_y:
         brlt dun_spl_row
         ret
 dun_spl_row:
+        sub r2, r2, r1          ; RM_H-1-y
+        cmp r2, r1
+        brlt dun_spl_my
+        mov r2, r1
+dun_spl_my:
+        and r2, r2, 1           ; min(y, RM_H-1-y) odd?
+        brz dun_spl_ny
         mov r0, 1
 dun_spl_x:
         ldr r2, r4, RM_W
         sub r2, r2, 1
         cmp r0, r2
-        brlt dun_spl_put
-        add r1, r1, 2
+        brlt dun_spl_cx
+dun_spl_ny:
+        add r1, r1, 1
         br dun_spl_y
+dun_spl_cx:
+        sub r2, r2, r0          ; RM_W-1-x
+        cmp r2, r0
+        brlt dun_spl_mx
+        mov r2, r0
+dun_spl_mx:
+        and r2, r2, 1
+        brnz dun_spl_put
+        add r0, r0, 1
+        br dun_spl_x
 dun_spl_put:
         ldr r2, r4, RM_Y
         add r2, r2, r1
@@ -1597,7 +1614,7 @@ dun_spl_put:
         add r2, r2, r3
         mov r3, T_WALL
         str r3, r2, 0
-        add r0, r0, 2
+        add r0, r0, 1
         br dun_spl_x
 
 ; internal: dun_sp_scrap (r4=&room): each interior T_FLOOR becomes T_RUBBLE with

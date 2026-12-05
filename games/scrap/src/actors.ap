@@ -13,7 +13,7 @@
 ;; act_spawn_floor  r0=depth            -> -        reset floor alarm (st_alarm, st_alarm_acc, st_alarm_waves = 0), then spawn SPAWN_BASE + (11-depth)/2 hostile enemies (types whose
 ;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
 ;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
-;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1)
+;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1)
 ;; act_spawn        r0=type r1=x r2=y   -> r0=enemy index, -1 pool full. Full hp, ES_IDLE, E_NEXT = st_time + rand(0..ET_SPEED)
 ;; act_at           r0=x r1=y           -> r0=index of the enemy on that tile, -1 none
 ;; act_run          ()                  -> -        recompute the distance field, then repeatedly let the enemy with the smallest E_NEXT < st_ply_next act (act_think; ties →
@@ -491,6 +491,9 @@ act_ss_lp:
         brz act_ss_turrets
         cmp r3, SK_VAULT
         brz act_ss_vault
+        mov r0, EN_TINKER
+        cmp r3, SK_SCRAPYARD
+        brz act_ss_corner
         cmp r3, SK_SNARE
         brnz act_ss_next
         mov r0, EN_SAPPER

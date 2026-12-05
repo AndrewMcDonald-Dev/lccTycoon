@@ -168,8 +168,8 @@
         .define SP_KIND         0       ; SK_* (SK_NONE = unused record)
         .define SP_ROOM         1       ; index into st_rooms
         .define SK_NONE         0
-        .define SK_PILLARS      1       ; T_WALL pillar at every odd (x, y) offset off the edge ring
-        .define SK_SCRAPYARD    2       ; SCRAP_RUBBLE_PCT of the interior rubble + SCRAP_PARTS_MIN..MAX parts at SCRAP_HP_MIN..MAX%
+        .define SK_PILLARS      1       ; T_WALL pillars mirrored about c, edge ring clear (dun_sp_pillars)
+        .define SK_SCRAPYARD    2       ; SCRAP_RUBBLE_PCT of the interior rubble + SCRAP_PARTS_MIN..MAX parts at SCRAP_HP_MIN..MAX% + Tinker at (1, 1)
         .define SK_TURRETS      3       ; Watchers at (1, 1) and (W-2, H-2), a part at c (rooms RM_W >= 5 only)
         .define SK_VAULT        4       ; dead end: its opening becomes T_DOOR; Watcher at c-(1,0), full-integrity part of VAULT tier at c
         .define SK_SNARE        5       ; dead end: Sapper at (1, 1), bait part at c
