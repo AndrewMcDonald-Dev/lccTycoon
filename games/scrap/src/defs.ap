@@ -88,7 +88,7 @@
 ;      fov.ap (fov_reset, fov_upd_clr_full), and render.ap (ren_row_lp).
         .define T_KIND_MASK     0x000F
         .define T_OUT           -1      ; dun_get result outside the map
-        .define T_ROCK          0       ; solid, never dug (drawn blank) — blocks move + sight
+        .define T_ROCK          0       ; solid, never dug (blank until seen, then G_LIGHT) — blocks move + sight
         .define T_FLOOR         1
         .define T_WALL          2       ; room/corridor wall — blocks move + sight
         .define T_DOOR          3       ; closed door: walkable (opens when entered), blocks sight

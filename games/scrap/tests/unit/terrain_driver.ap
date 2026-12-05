@@ -604,6 +604,16 @@ drv_vis_w1:
         mov r1, 10
         mov r2, T_RUBBLE
         bl dun_set
+        ; Undug rock behind the blast wall at (13..17, 8), as on generated floors
+        mov r2, T_ROCK
+        mov r0, 13
+        mov r1, 8
+        mov r3, 18
+drv_vis_rk:
+        bl dun_set
+        add r0, r0, 1
+        cmp r0, r3
+        brlt drv_vis_rk
         ; Equip 2x Grip Treads + Coil Lance (guaranteed 1-shot Sapper) + Aim Gyro
         mov r0, PT_GRIP_TREADS
         mov r1, PT_GRIP_TREADS
