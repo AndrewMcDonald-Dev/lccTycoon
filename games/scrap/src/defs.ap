@@ -460,7 +460,16 @@
         .define SCORE_KILL      10      ; per robot destroyed
         .define SCORE_WIN       1000    ; reaching the surface
         .define START_DEPTH     10
-        .define RACE_SALT       251     ; versus race: floor seed = st_seed + depth*RACE_SALT (main_race_seed)
+        .define RACE_SALT       251     ; versus race: floor seed = st_seed + depth*RACE_SALT + st_route*ROUTE_SALT (main_race_seed)
+
+; ---- forked climb: st_route, the deck picked on the stairs (MODE_DECK) ----------------
+        .define ROUTE_STANDARD  0       ; the start floor (depth 10)
+        .define ROUTE_SUPPLY    1       ; Supply Deck: +SUPPLY_LOOT parts, +SUPPLY_FOES hostiles
+        .define ROUTE_RELAY     2       ; Relay Deck: '<' known on arrival, +RELAY_WATCHERS Watchers
+        .define ROUTE_SALT      127     ; prime, so depth*RACE_SALT + route*ROUTE_SALT never collide for depth 1-10, route 0-2
+        .define SUPPLY_LOOT     2
+        .define SUPPLY_FOES     2
+        .define RELAY_WATCHERS  2
 
 ; ---- game state / modes -------------------------------------------------------------
         .define GAME_TITLE      0
@@ -485,7 +494,8 @@
         .define MODE_RECYCLE    11      ; 'R': pick inventory 1-4 to recycle into core integrity
         .define MODE_BAY_SLOT   12      ; 'a' on a service bay: pick loadout slot 1-8 to repair
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
-        .define MODE_LAST       13      ; highest MODE_* (table bounds)
+        .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
+        .define MODE_LAST       14      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0

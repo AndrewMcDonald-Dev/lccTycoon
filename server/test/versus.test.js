@@ -72,6 +72,25 @@ test('racers with the same seed get the same loadout and floors even after playi
   } finally { a.stop(); b.stop(); }
 });
 
+test('forked climb: racers who pick the same deck get the same floor, the other deck is another floor', async () => {
+  const a = runGame(4321), b = runGame(4321), c = runGame(4321);
+  try {
+    await until(() => [a, b, c].every(g => g.stats().state === GAME.PLAY));
+    a.pushKeys('..j.k.h.l..');                 // a burns RNG draws that b does not
+    await until(() => a.keyQueue.length === 0 && a.stats().turns >= 6);
+    await wait(100);
+    a.poke('st_route', 2); b.poke('st_route', 2); c.poke('st_route', 1);   // Relay, Relay, Supply (what MODE_DECK sets)
+    await climb(a, 9);
+    await climb(b, 9);
+    await climb(c, 9);
+    const sa = snapshot(a), sb = snapshot(b), sc = snapshot(c);
+    assert.strictEqual(sa.map, sb.map, 'same deck: depth 9 map differs');
+    assert.strictEqual(sa.enemies, sb.enemies, 'same deck: depth 9 robots differ');
+    assert.strictEqual(sa.items, sb.items, 'same deck: depth 9 loot differs');
+    assert.notStrictEqual(sa.map, sc.map, 'the other deck is its own floor');
+  } finally { a.stop(); b.stop(); c.stop(); }
+});
+
 test('a different seed gives a different first floor', async () => {
   const a = runGame(1), b = runGame(2);
   try {

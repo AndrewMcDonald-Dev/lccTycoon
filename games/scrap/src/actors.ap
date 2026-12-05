@@ -13,7 +13,8 @@
 ;; act_spawn_floor  r0=depth            -> -        reset floor alarm (st_alarm, st_alarm_acc, st_alarm_waves = 0), then spawn SPAWN_BASE + (11-depth)/2 hostile enemies (types whose
 ;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
 ;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
-;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1)
+;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1).
+;;                   Forked climb (st_route): ROUTE_SUPPLY adds SUPPLY_FOES to the hostile count; ROUTE_RELAY spawns RELAY_WATCHERS EN_WATCHERs after the EN_TINKER (same tile rule)
 ;; act_spawn        r0=type r1=x r2=y   -> r0=enemy index, -1 pool full. Full hp, ES_IDLE, E_NEXT = st_time + rand(0..ET_SPEED)
 ;; act_at           r0=x r1=y           -> r0=index of the enemy on that tile, -1 none
 ;; act_run          ()                  -> -        recompute the distance field, then repeatedly let the enemy with the smallest E_NEXT < st_ply_next act (act_think; ties →
@@ -388,6 +389,11 @@ act_sf_cnt:
         sub r0, r0, r1
         srl r0, 1
         add r0, r0, SPAWN_BASE
+        ld r1, st_route         ; Supply Deck: more hostiles
+        cmp r1, ROUTE_SUPPLY
+        brnz act_sf_cnt_set
+        add r0, r0, SUPPLY_FOES
+act_sf_cnt_set:
         st r0, act_sf_left
 act_sf_hostile_lp:
         ld r0, act_sf_left
@@ -456,6 +462,26 @@ act_sf_tinker:
         srl r2, MAP_SHIFT
         mov r0, EN_TINKER
         bl act_spawn
+        ld r0, st_route         ; Relay Deck: extra Watchers
+        cmp r0, ROUTE_RELAY
+        brnz act_sf_done
+        mov r0, RELAY_WATCHERS
+        st r0, act_sf_left      ; (act_find_spawn_tile clobbers r1-r4)
+act_sf_relay_lp:
+        bl act_find_spawn_tile
+        cmp r0, 0
+        brn act_sf_done
+        mov r1, r0
+        mov r2, MAP_XMASK
+        and r1, r1, r2
+        mov r2, r0
+        srl r2, MAP_SHIFT
+        mov r0, EN_WATCHER
+        bl act_spawn
+        ld r0, act_sf_left
+        sub r0, r0, 1
+        st r0, act_sf_left
+        brp act_sf_relay_lp
 act_sf_done:
         pop lr
         pop r4

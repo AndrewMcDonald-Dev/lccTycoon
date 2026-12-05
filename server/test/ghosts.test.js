@@ -1,5 +1,5 @@
 'use strict';
-// Live rival ghosts: a dim '@' on a racer's map where a rival on the same depth stands,
+// Live rival ghosts: a dim '@' on a racer's map where a rival on the same depth and deck stands,
 // only on tiles that racer has already seen and only where the bare tile shows.
 const test = require('node:test');
 const assert = require('node:assert');
@@ -62,7 +62,7 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   const px = g.peek('st_px'), py = g.peek('st_py');
   const seen = findTile(g, (x, y) => (x !== px || y !== py) && kindAt(g, x, y) === D.T_FLOOR && (fovAt(g, x, y) & D.FOV_KNOWN) && g.mem[cellAddr(g, x, y)] === bareCell(g, x, y));
   assert.ok(seen, 'a seen, bare floor tile');
-  set([{ depth, x: seen.x, y: seen.y }]);
+  set([{ depth, route: 0, x: seen.x, y: seen.y }]);
   const f = g.ghostFrame(addr);
   assert.ok(f, 'a ghost is drawn');
   const ghosted = f.mem.slice();                            // f.mem is the racer's reused buffer
@@ -75,17 +75,19 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   const dark = findTile(g, (x, y) => kindAt(g, x, y) === D.T_FLOOR && fovAt(g, x, y) === 0);
   assert.ok(dark, 'an unexplored floor tile');
   assert.strictEqual(g.mem[cellAddr(g, dark.x, dark.y)], bareCell(g, dark.x, dark.y), 'it shows its bare (blank) cell');
-  set([{ depth, x: dark.x, y: dark.y }]);
+  set([{ depth, route: 0, x: dark.x, y: dark.y }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'an unexplored tile never shows a ghost');
 
-  set([{ depth: depth - 1, x: seen.x, y: seen.y }]);
+  set([{ depth: depth - 1, route: 0, x: seen.x, y: seen.y }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'a rival on another depth is not drawn');
-  set([{ depth, x: px, y: py }]);
+  set([{ depth, route: D.ROUTE_SUPPLY, x: seen.x, y: seen.y }]);
+  assert.strictEqual(g.ghostFrame(addr), null, 'a rival on another deck at this depth (another floor) is not drawn');
+  set([{ depth, route: 0, x: px, y: py }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'a rival on the player tile never covers the player');
 
   const cell = cellAddr(g, seen.x, seen.y), wasCell = g.mem[cell];
   g.mem[cell] = D.FG_RED | 'r'.charCodeAt(0);              // something else drawn there (a robot, a cursor, an overlay)
-  set([{ depth, x: seen.x, y: seen.y }]);
+  set([{ depth, route: 0, x: seen.x, y: seen.y }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'a cell that is not the bare tile is never covered');
   g.mem[cell] = wasCell;
 
@@ -100,7 +102,7 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
 
   // Between presents the game may be mid-update (mid-climb: new st_depth, old floor's st_fov), so a
   // repaint never composes ghosts from live memory: it redraws the frame as it was presented.
-  set([{ depth, x: seen.x, y: seen.y }]);
+  set([{ depth, route: 0, x: seen.x, y: seen.y }]);
   g.repaint();
   assert.ok(!isGhost({ vt }, seen.x, seen.y), 'a repaint does not compose new ghosts');
 
@@ -113,7 +115,7 @@ test('a rival on the same depth draws as a ghost on a seen bare tile, and only t
   g.ghostCopy = null;
   g.repaint(31, 100);
 
-  set([{ depth, x: -1, y: seen.y }, { depth, x: D.MAP_W, y: 0 }]);
+  set([{ depth, route: 0, x: -1, y: seen.y }, { depth, route: 0, x: D.MAP_W, y: 0 }]);
   assert.strictEqual(g.ghostFrame(addr), null, 'off-map positions are ignored');
   set([]);
   assert.strictEqual(g.ghostFrame(addr), null);
@@ -124,7 +126,7 @@ test('a remembered tile out of sight shows a ghost', async () => {
   const remembered = g => findTile(g, (x, y) => kindAt(g, x, y) === D.T_FLOOR && fovAt(g, x, y) === D.FOV_KNOWN && g.mem[cellAddr(g, x, y)] === bareCell(g, x, y));
   const { g, set } = await soloGame(remembered, 'o');
   const t = remembered(g);
-  set([{ depth: g.peek('st_depth'), x: t.x, y: t.y }]);
+  set([{ depth: g.peek('st_depth'), route: 0, x: t.x, y: t.y }]);
   const f = g.ghostFrame(g.lastBlockAddr);
   assert.ok(f, 'a ghost is drawn on the remembered tile');
   assert.strictEqual(f.mem[cellAddr(g, t.x, t.y) - g.lastBlockAddr] & 0xFF, 64);

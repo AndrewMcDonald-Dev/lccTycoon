@@ -303,12 +303,64 @@ drv_m_set:
         st r0, st_px
         mov r0, 6
         st r0, st_py
+        ld r0, st_depth         ; depth 1: '<' climbs to the surface at once
+        push r0
+        mov r0, 1
+        st r0, st_depth
         bl ply_stairs
         st r0, drv_st_on_ret
         ld r0, st_climb
         st r0, drv_st_on_cl
         ld r0, st_ply_next
         st r0, drv_st_on_tu
+
+        ; 10b. forked climb: depth 2+ asks for a deck (MODE_DECK); Esc stays, '3' ignored, '2' Relay
+        mov r0, 2
+        st r0, st_depth
+        mov r0, 0
+        st r0, st_climb
+        st r0, st_ply_next
+        st r0, st_route
+        bl ply_stairs
+        st r0, drv_dk_ret
+        ld r0, st_mode
+        st r0, drv_dk_mode
+        ld r0, st_climb
+        st r0, drv_dk_cl
+        mov r0, KEY_ESC         ; no byte follows: plain Esc
+        bl ply_key
+        st r0, drv_dk_esc_ret
+        ld r0, st_mode
+        st r0, drv_dk_esc_mode
+        ld r0, st_ply_next
+        st r0, drv_dk_esc_tu
+        bl ply_stairs
+        mov r0, '3'
+        bl ply_key
+        st r0, drv_dk_3_ret
+        ld r0, st_mode
+        st r0, drv_dk_3_mode
+        mov r0, '2'
+        bl ply_key
+        st r0, drv_dk_2_ret
+        ld r0, st_mode
+        st r0, drv_dk_2_mode
+        ld r0, st_route
+        st r0, drv_dk_2_route
+        ld r0, st_climb
+        st r0, drv_dk_2_cl
+        ld r0, st_ply_next
+        st r0, drv_dk_2_tu
+        mov r0, 0
+        st r0, st_climb
+        st r0, st_ply_next
+        bl ply_stairs
+        mov r0, '1'
+        bl ply_key
+        ld r0, st_route
+        st r0, drv_dk_1_route
+        pop r0
+        st r0, st_depth
 
         ; 11. ply_key modes: ?, e, r, x, Q, lowercase q, Esc cancel
         mov r0, MODE_MAP
@@ -547,6 +599,20 @@ drv_st_off_cl:     .word -1
 drv_st_on_ret:     .word -1
 drv_st_on_cl:      .word -1
 drv_st_on_tu:      .word -1
+drv_dk_ret:        .word -1
+drv_dk_mode:       .word -1
+drv_dk_cl:         .word -1
+drv_dk_esc_ret:    .word -1
+drv_dk_esc_mode:   .word -1
+drv_dk_esc_tu:     .word -1
+drv_dk_3_ret:      .word -1
+drv_dk_3_mode:     .word -1
+drv_dk_2_ret:      .word -1
+drv_dk_2_mode:     .word -1
+drv_dk_2_route:    .word -1
+drv_dk_2_cl:       .word -1
+drv_dk_2_tu:       .word -1
+drv_dk_1_route:    .word -1
 drv_lq_ret:        .word -1
 drv_lq_mode:       .word -1
 drv_hlp_mode:      .word -1

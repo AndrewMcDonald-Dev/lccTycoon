@@ -21,7 +21,7 @@ const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
-  //         rivals() -> [{ depth, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
+  //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
     super();
     this.opts = opts;
@@ -44,7 +44,7 @@ class RaceGame extends InterpreterPlus {
     this.startedAt = 0;
     this.splits = [];                 // [{ depth, ms }] each time a new depth is reached
     this.lastDepth = null;
-    this.livePos = null;              // { depth, x, y } as of this racer's last frame in play (what rivals see)
+    this.livePos = null;              // { depth, route, x, y } as of this racer's last frame in play (what rivals see)
     this.ghostCopy = null;            // the last frame with ghosts stamped on (ghostBuf), or null
     this.ghostBuf = null;             // reused per racer for the stamped copy
     this.ghostFailed = false;         // a ghost error is logged once per racer, not every frame
@@ -136,7 +136,7 @@ class RaceGame extends InterpreterPlus {
   // costs the ghosts, never the racer's game.
   presentFrame(addr) {
     const d = this.ghostDefs;
-    this.livePos = d && this.peek('st_game_state') === GAME.PLAY ? { depth: this.peek('st_depth'), x: this.peek('st_px'), y: this.peek('st_py') } : null;
+    this.livePos = d && this.peek('st_game_state') === GAME.PLAY ? { depth: this.peek('st_depth'), route: this.peek('st_route'), x: this.peek('st_px'), y: this.peek('st_py') } : null;
     let g = null;
     try { g = this.ghostFrame(addr); } catch (e) {
       if (!this.ghostFailed) { try { console.error(`[versus] rival ghosts: ${e && e.message ? e.message : String(e)}`); } catch (_) { console.error('[versus] rival ghosts: (unprintable error)'); } }
@@ -148,15 +148,15 @@ class RaceGame extends InterpreterPlus {
 
   fits(b) { return this.termRows >= b.top + b.rows && this.termCols >= b.left + b.cols; }
 
-  // Live rival ghosts: a dim '@' for each rival on this racer's depth, on map play only, and only on
+  // Live rival ghosts: a dim '@' for each rival on this racer's depth and deck, on map play only, and only on
   // a tile this racer has seen (FOV_KNOWN) whose cell still shows the bare tile, so a ghost never
   // reveals an unexplored tile or covers the player, a robot, an item, a cursor or an overlay.
   // Returns { mem } (a copy of the block with ghosts) or null when there is nothing to draw.
   ghostFrame(addr) {
     const d = this.ghostDefs;
     if (!d || !this.opts.rivals || this.peek('st_game_state') !== GAME.PLAY || this.peek('st_mode') !== d.MODE_MAP) return null;
-    const depth = this.peek('st_depth');
-    const rivals = this.opts.rivals().filter(r => r.depth === depth && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
+    const depth = this.peek('st_depth'), route = this.peek('st_route');   // each deck (st_route) at a depth is its own floor
+    const rivals = this.opts.rivals().filter(r => r.depth === depth && r.route === route && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
     if (!rivals.length) return null;
     const mem = this.mem, b = display.readBlock(mem, addr);
     if (!this.fits(b)) return null;   // a smaller terminal clamps cells to its edge, where a ghost could cover the player
