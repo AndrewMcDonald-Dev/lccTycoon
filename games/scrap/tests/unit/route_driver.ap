@@ -1,4 +1,4 @@
-; Forked climb (st_route) unit driver: for depths 9..2 builds the same floor three times
+; Forked climb (st_route) unit driver: for depths 9..1 (each reached from a deck prompt) builds the same floor three times
 ; (ROUTE_STANDARD, ROUTE_SUPPLY, ROUTE_RELAY) from one RNG seed and checks the deck profiles:
 ;   - the map is the same for every deck (stairs at the same tile)
 ;   - Supply: SUPPLY_FOES more robots, same Watchers, SUPPLY_LOOT more floor parts
@@ -17,7 +17,7 @@ drv_main:
         st r0, drv_depth
 drv_d_lp:
         ld r0, drv_depth
-        cmp r0, 2
+        cmp r0, 1
         brlt drv_fov
         mov r0, ROUTE_STANDARD
         st r0, drv_route

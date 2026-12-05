@@ -389,6 +389,16 @@
       }
     },
     {
+      "name": "forked climb: an escape sequence with digits (Shift+Up = ESC [ 1 ; 2 A, F1 = ESC [ 1 1 ~) never picks a deck",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> <27><91><49><59><50><65> <27><91><49><49><126> <up>",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 2000000,
+        "memory": { "st_depth": 10, "st_turn": 54, "st_mode": 14, "st_climb": 0, "st_route": 0 }
+      }
+    },
+    {
       "name": "forked climb: the Relay Deck arrives with its '<' already on the map (remembered color), deck named on the panel",
       "clock": 1000,
       "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> 2",

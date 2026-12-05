@@ -50,7 +50,7 @@ class RaceGame extends InterpreterPlus {
     this.ghostFailed = false;         // a ghost error is logged once per racer, not every frame
     const d = this.opts.build.defines;
     this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN', 'FG_GRAY']
-      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py'].every(k => this.sym[k] != null) ? d : null;
+      .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py', 'st_route'].every(k => this.sym[k] != null) ? d : null;
   }
 
   start() {

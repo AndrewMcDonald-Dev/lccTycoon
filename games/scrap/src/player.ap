@@ -21,7 +21,7 @@
 ;   MODE_RECYCLE 1-4 recycle that inventory part, Esc cancels
 ;   MODE_BAY_SLOT 1-8 pick a damaged attached part (st_bay_slot), Esc cancels
 ;   MODE_BAY_PART 1-4 feed that carried part to the bay to repair it, Esc cancels
-;   MODE_DECK   1 Supply Deck / 2 Relay Deck: climb there; Esc stays, other keys ignored
+;   MODE_DECK   1 Supply Deck / 2 Relay Deck: climb there; Esc stays, other keys and whole CSI sequences ignored
 ; Every action adds its TU cost to st_ply_next (ply_spend); main_turn then
 ; lets the world catch up. At most one action per frame: ply_handle stops
 ; draining after an action, so later keys wait for the next frame.
@@ -192,6 +192,18 @@ ply_key:
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
+        cmp r3, MODE_DECK
+        brnz ply_k_arr_code
+ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the
+        mov r1, 0x20            ; final byte) so a digit inside it (Shift+Up = ESC [ 1 ; 2 A) never picks a deck
+        cmp r2, r1
+        brlt ply_k_none
+        mov r1, 0x3F
+        cmp r2, r1
+        brgt ply_k_none
+        nbain r2
+        br ply_k_deck_csi
+ply_k_arr_code:
         ; KEY_ARR_UP..LEFT are contiguous 65..68
         mov r1, KEY_ARR_UP
         sub r2, r2, r1
