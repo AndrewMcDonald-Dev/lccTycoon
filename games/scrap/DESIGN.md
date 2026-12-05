@@ -445,7 +445,7 @@ preserved.
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
 | src/combat.ap | cbt_ | WP8 | hit chance, fire, melee, enemy attacks, destruction, drops | cbt_hit_chance cbt_player_fire cbt_player_melee cbt_enemy_attack cbt_damage_enemy cbt_blast | lcc-simulation |
-| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
+| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_deck ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
 
 Dependency direction (who calls whom): main → everything. player → dungeon, items,
 parts, actors, combat, ui. actors → dungeon, fov, combat, ui. combat → parts, items,
@@ -675,3 +675,7 @@ Death and win screens add a parts breakdown line below the score
 (`Parts: picked up N, lost N, recycled N`), tracking pickup actions (`st_stat_salvaged`),
 destroyed attached parts (`st_stat_lost`), and recycled parts (`st_stat_recycled`).
 `main_new_game` zeroes all three counters.
+
+### Forked climb
+
+Pressing `<` on the stairs at depths 10..2 opens a deck prompt before ascending; climbing out of depth 1 skips the prompt and wins the run, `Esc` cancels without spending a turn, and all other keys are ignored. The chosen deck is stored in `st_route` (`0` for the standard depth-10 start floor, `1` for Supply, `2` for Relay), and on decks `1` and `2` its label replaces `SCRAPCORE` at the top-left of the side panel. Supply Deck adds two extra salvage parts (`LOOT_MIN`/`LOOT_MAX` + `SUPPLY_LOOT`) and two extra hostiles (`SUPPLY_FOES`); Relay Deck marks the stairs tile known on arrival via `fov_mark_known` and adds two extra Watchers (`RELAY_WATCHERS`). In versus races, floor generation uses the seed `st_seed + depth*RACE_SALT + st_route*ROUTE_SALT` so players choosing the same deck at the same depth get an identical floor, and the versus server only draws a rival's ghost when the rival is on both the same depth and the same deck because different decks are different maps.

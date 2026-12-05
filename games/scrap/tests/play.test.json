@@ -383,9 +383,9 @@
         "maxStepsPerFrame": 2000000,
         "memory": { "st_depth": 10, "st_turn": 54, "st_ply_next": 5450, "st_mode": 0, "st_climb": 0, "st_route": 0 },
         "frames": [
-          { "frame": 55, "screen": { "contains": ["CLIMB: 1", "Depth 10  Turn 54"] } }
+          { "frame": 55, "screen": { "contains": ["NEXT DECK: 1 Supply", "Depth 10  Turn 54"] } }
         ],
-        "screen": { "notContains": ["CLIMB: 1"] }
+        "screen": { "notContains": ["NEXT DECK: 1 Supply"] }
       }
     },
     {
@@ -397,7 +397,7 @@
         "maxStepsPerFrame": 2000000,
         "memory": { "st_depth": 9, "st_route": 2, "st_mode": 0, "st_stairs_x": 12, "st_stairs_y": 14 },
         "screen": {
-          "contains": ["RELAY      Depth 9", "You climb to depth 9 (Relay Deck)."],
+          "contains": ["RELAY      Depth 9", "You climb to depth 9, Relay Deck."],
           "lines": { "14": "            <                                                   \u25021 -" }
         },
         "colors": { "lines": { "14": "            b                                                   KK K" } }

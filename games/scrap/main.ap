@@ -306,8 +306,8 @@ main_turn_ret:
 
 main_s_welcome: .string "Core online. Depth 10. Climb to the surface."
 main_s_climb:   .string "You climb to depth "
-main_s_supply:  .string " (Supply Deck)."
-main_s_relay:   .string " (Relay Deck)."
+main_s_supply:  .string ", Supply Deck."
+main_s_relay:   .string ", Relay Deck."
 main_s_reinf1:  .string "Core reinforced (+"
 main_s_reinf2:  .string ")."
 main_a_good:    .word A_GOOD

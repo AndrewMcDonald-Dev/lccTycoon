@@ -3795,7 +3795,7 @@ ui_s_help_toggle: .pstring "WEAPONS: 1-3 toggle hold-fire on weapon slot   Esc c
 ui_s_help_close:  .pstring "CLOSE: direction (hjkl/yubn/arrows) to close door   Esc cancel"
 ui_s_help_recycle: .string "RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"
 ui_s_help_bay_slot: .pstring "SERVICE BAY (1/2): 1-8 pick damaged part to repair   Esc cancel"
-ui_s_help_deck:   .pstring "CLIMB: 1 Supply Deck (more parts, robots)  2 Relay Deck (stairs marked, more Watchers)  Esc stay"
+ui_s_help_deck:   .pstring "NEXT DECK: 1 Supply (more parts, more robots)   2 Relay (stairs marked, more Watchers)   Esc stay"
 ui_s_deck_supply: .pstring "SUPPLY"
 ui_s_deck_relay:  .pstring "RELAY"
 ui_s_help_bay_part: .pstring "SERVICE BAY (2/2): 1-4 sacrifice carried part to repair it   Esc cancel"

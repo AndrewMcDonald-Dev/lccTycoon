@@ -335,7 +335,7 @@
             "screen": {
               "contains": [
                 "Depth 10  Turn 77",
-                "CLIMB: 1"
+                "NEXT DECK: 1 Supply"
               ],
               "notContains": [
                 "DEPTH"
