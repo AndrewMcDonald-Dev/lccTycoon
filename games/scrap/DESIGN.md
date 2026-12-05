@@ -166,7 +166,7 @@ Static tables belong to their module: the part catalog is `prt_catalog` in parts
 the robot types are `act_types` in actors.ap.
 
 - **Map** `st_map: .zero MAP_SIZE` (64x24 = 1536 words), index `(y<<6)|x`, one T_* kind
-  per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks), 1 T_FLOOR, 2 T_WALL,
+  per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
   3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
   6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`). Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
@@ -226,7 +226,7 @@ the robot types are `act_types` in actors.ap.
 - **Wall joining:** each `T_WALL` gets `RK_WALL0` (8) + 4-bit join mask (N=1, E=2, S=4, W=8). A neighbor joins if it is `T_WALL`, `T_DOOR` or `T_DOOR_OPEN`; off-map neighbors never join. Unjoined walls (mask 0, or `ren_tile_cell(T_WALL)`) draw `#`.
 - **Parallel-run rule:** two side-by-side wall runs do not join each other — a horizontal run (E+W joined) drops its N or S join when that neighbor also has joinable tiles on both sides, and a vertical run (N+S joined) does the same for E or W — so double walls draw as two clean lines instead of rows of tees.
 - **Floor accents:** `T_FLOOR` tiles get `RK_ACCENT_A` on hash value 0 and `RK_ACCENT_B` on value 1 of 32 from a pure squared hash of `(x, y, dun_depth)` — using the depth of the last `dun_generate` (`dun_depth`), not `st_depth`, and never the RNG — so shared-seed versus races see identical floors and RNG streams (unit-tested: `dun_rk_all` leaves `rand` output unchanged). Because the squared hash is non-uniform, accents appear on about 1 in 12 floors with A roughly twice as common as B (measured over the full 64×24 map: 76 A + 52 B = 128/1536 at depth 10, 82 A + 40 B = 122/1536 at depth 3).
-- **Depth bands:** `render.ap` selects one of three 128-word tables from `st_depth` each frame (`BAND_SLAG_MIN` 8, `BAND_CONDUIT_MIN` 4), indexed by `(fov << 5) + render kind` (4 blocks of 32: unknown blank, visible, remembered in `A_MEMORY` blue, visible). Visible colors per band below; remembered tiles stay `A_MEMORY` blue, stairs (`<` bright yellow) are shared across all bands, and unjoined walls draw `#`:
+- **Depth bands:** `render.ap` selects one of three 128-word tables from `st_depth` each frame (`BAND_SLAG_MIN` 8, `BAND_CONDUIT_MIN` 4), indexed by `(fov << 5) + render kind` (4 blocks of 32: unknown blank, visible, remembered in `A_MEMORY` blue, visible). Seen `T_ROCK` draws as light shade `░` (`G_LIGHT`, gray when visible, `A_MEMORY` blue when remembered; unknown tiles stay blank) — generated floors never place rock next to a walkable tile, so rock only shows through Sapper blast breaches. Remembered tiles stay `A_MEMORY` blue, stairs (`<` bright yellow) are shared across all bands, and unjoined walls draw `#`. Visible colors per band:
 
 | Band | Depths | Walls | Floor | Doors | Rubble | Floor accents (A / B) |
 |---|---|---|---|---|---|---|
@@ -314,7 +314,9 @@ SPAWN_SAFE 6 tiles of the player.
   - **Wheels**: entering `T_RUBBLE` adds `RUBBLE_WHEELS` (+60 TU).
   - **Treads**: entering `T_RUBBLE` crushes it to `T_FLOOR` with no surcharge; entering a
     closed door (`T_DOOR`) smashes it into `T_RUBBLE` (`Treads smash the door.`) instead of
-    opening it. Treads do not breach intact walls.
+    opening it. That message does not stop auto-travel (`t`), auto-explore (`o`) or
+    look-mode goto (`t`); a run (`Shift+vi-key`, `AUTO_RUN`) still stops in the smashed
+    doorway. Treads do not breach intact walls.
   - **Hover**: entering `T_RUBBLE` incurs no surcharge and leaves the rubble intact.
   Enemies are unaffected by rubble terrain.
 - `act_run` then lets enemies act in E_NEXT order while `E_NEXT < st_ply_next`. Each
