@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 const { VENDOR } = require(path.join(ROOT, 'tools/lib/assemble'));
 const InterpreterPlus = require(path.join(VENDOR, 'src', 'plus', 'interpreterplus.js'));
 const { TRAP_HALT } = require(path.join(VENDOR, 'src', 'core', 'constants.js'));
-const { fastStep } = require(path.join(ROOT, 'tools/lib/fastcore'));
+const { fastRun } = require(path.join(ROOT, 'tools/lib/fastcore'));
 const display = require(path.join(ROOT, 'tools/lib/display'));
 const far = require(path.join(ROOT, 'tools/lib/farops'));
 
@@ -194,7 +194,7 @@ class RaceGame extends InterpreterPlus {
   runBatch() {
     if (this.stopped || !this.running) return;
     try {
-      for (let i = 0; i < BATCH && this.running; i++) fastStep.call(this);
+      fastRun(this, BATCH);
     } catch (e) {
       this.finish('error', e && e.message ? e.message : String(e));
       return;

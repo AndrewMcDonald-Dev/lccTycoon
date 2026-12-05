@@ -86,6 +86,39 @@ const display = require('./lib/display');
   console.log('ok   run --show changed --colors includes color-only frames');
 })();
 
+// Self-modifying code inside a hot JIT loop must invalidate compiled blocks and match upstream.
+(function testSelfModifyingJit() {
+  const tmp = path.join(require('os').tmpdir(), 'lcc-smc-selftest.ap');
+  fs.writeFileSync(tmp, [
+    '        .lccplus',
+    '        mov r0, 0',
+    '        mov r1, 30',
+    'loop:   add r0, r0, 1',
+    '        cmp r1, 10',
+    '        brnz next',
+    '        ld r2, patched',
+    '        st r2, loop',
+    'next:   sub r1, r1, 1',
+    '        brp loop',
+    '        st r0, result',
+    '        halt',
+    'patched: add r0, r0, 2',
+    'result: .word 0',
+  ].join('\n'));
+  try {
+    const b = build(tmp);
+    const fast = runHeadless(b, { batches: [], rows: 24, cols: 80 });
+    const slow = runHeadless(b, { batches: [], rows: 24, cols: 80, slow: true });
+    assert.strictEqual(fast.status, slow.status, 'SMC status matches upstream');
+    assert.strictEqual(fast.steps, slow.steps, 'SMC steps match upstream');
+    assert.strictEqual(fast.mem[b.symbols.result], slow.mem[b.symbols.result], 'SMC result matches upstream');
+    assert.strictEqual(fast.mem[b.symbols.result], 39, 'SMC loop switched from +1 to +2 after 21st iteration');
+    console.log('ok   fastcore JIT invalidates self-modifying code accurately');
+  } finally {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+  }
+})();
+
 const files = [];
 const demoDir = path.join(VENDOR, 'plusdemos');
 for (const f of fs.readdirSync(demoDir).sort()) if (f.endsWith('.ap')) files.push(path.join(demoDir, f));

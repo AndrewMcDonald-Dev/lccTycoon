@@ -3,6 +3,30 @@
 // draws. Tracks a character grid, cursor, cursor visibility, and per-cell SGR
 // color codes (so tests can assert on colors if they want to).
 
+const COLOR_CHARS = 'krgybmcwKRGYBMCW';
+const FG_CHAR_CACHE = new Map();
+const BG_CHAR_CACHE = new Map();
+
+function sgrToChar(a, bg) {
+  if (!a) return '.';
+  const cache = bg ? BG_CHAR_CACHE : FG_CHAR_CACHE;
+  let ch = cache.get(a);
+  if (ch !== undefined) return ch;
+  const parts = a.split(';');
+  let m = -1;
+  for (let i = 0; i < parts.length; i++) {
+    const x = Number(parts[i]);
+    if (bg ? ((x >= 40 && x <= 47) || (x >= 100 && x <= 107)) : ((x >= 30 && x <= 37) || (x >= 90 && x <= 97))) {
+      m = x;
+      break;
+    }
+  }
+  if (m === -1) ch = bg ? '.' : '*';
+  else ch = COLOR_CHARS[bg ? (m >= 100 ? m - 100 + 8 : m - 40) : (m >= 90 ? m - 90 + 8 : m - 30)];
+  cache.set(a, ch);
+  return ch;
+}
+
 class VTerm {
   constructor(rows = 30, cols = 100) {
     this.rows = rows;
@@ -128,26 +152,61 @@ class VTerm {
 
   // Plain text of the screen, trailing spaces / trailing blank rows trimmed.
   text() {
-    const lines = this.grid.map(r => r.join('').replace(/\s+$/, ''));
-    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    const rows = this.rows;
+    const grid = this.grid;
+    const lines = new Array(rows);
+    let last = -1;
+    for (let r = 0; r < rows; r++) {
+      const row = grid[r];
+      let end = row.length;
+      while (end > 0 && row[end - 1] === ' ') end--;
+      if (end > 0) {
+        lines[r] = end === row.length ? row.join('') : row.slice(0, end).join('');
+        last = r;
+      } else {
+        lines[r] = '';
+      }
+    }
+    if (last < 0) return '';
+    lines.length = last + 1;
     return lines.join('\n');
   }
 
   // Color map: same shape as text; each cell is a letter for its SGR foreground
   // (or background when bg=true): k r g y b m c w, uppercase = bright, '.' default.
   colorText(bg = false) {
-    const code = a => {
-      if (!a) return '.';
-      const nums = a.split(';').map(Number);
-      const m = bg
-        ? nums.find(x => (x >= 40 && x <= 47) || (x >= 100 && x <= 107))
-        : nums.find(x => (x >= 30 && x <= 37) || (x >= 90 && x <= 97));
-      if (m === undefined) return bg ? '.' : '*';
-      const base = bg ? (m >= 100 ? m - 100 + 8 : m - 40) : (m >= 90 ? m - 90 + 8 : m - 30);
-      return 'krgybmcwKRGYBMCW'[base];
-    };
-    const lines = this.attr.map((r, ri) => r.map((a, ci) => (this.grid[ri][ci] === ' ' && !a ? ' ' : code(a))).join('').replace(/\s+$/, ''));
-    while (lines.length && lines[lines.length - 1] === '') lines.pop();
+    const rows = this.rows;
+    const cols = this.cols;
+    const grid = this.grid;
+    const attr = this.attr;
+    const cache = bg ? BG_CHAR_CACHE : FG_CHAR_CACHE;
+    const lines = new Array(rows);
+    let last = -1;
+    for (let r = 0; r < rows; r++) {
+      const grow = grid[r];
+      const arow = attr[r];
+      let end = cols;
+      while (end > 0 && grow[end - 1] === ' ' && !arow[end - 1]) end--;
+      if (end === 0) {
+        lines[r] = '';
+        continue;
+      }
+      let s = '';
+      for (let c = 0; c < end; c++) {
+        const a = arow[c];
+        if (!a) {
+          s += grow[c] === ' ' ? ' ' : '.';
+        } else {
+          let ch = cache.get(a);
+          if (ch === undefined) ch = sgrToChar(a, bg);
+          s += ch;
+        }
+      }
+      lines[r] = s;
+      last = r;
+    }
+    if (last < 0) return '';
+    lines.length = last + 1;
     return lines.join('\n');
   }
 }

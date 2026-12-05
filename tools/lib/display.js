@@ -34,6 +34,9 @@ function sgrFor(attr) {
   return `${fg < 8 ? 30 + fg : 90 + fg - 8};${bg < 8 ? 40 + bg : 100 + bg - 8}`;
 }
 
+// Precomputed SGR strings for all 256 (bg<<4 | fg) attribute bytes.
+const SGR_TABLE = Array.from({ length: 256 }, (_, a) => sgrFor(a));
+
 // Self-contained 16-color RGB palette for interactive terminal play.
 // Keeps games consistent regardless of the user's terminal theme and ensures an
 // explicit opaque background (never terminal default / see-through).
@@ -107,6 +110,13 @@ function ansiSgr(fg, bg, mode = 'truecolor', extra = '') {
   const b = BG_PALETTE[bg];
   return `\x1b[0${extra};38;2;${f[0]};${f[1]};${f[2]};48;2;${b[0]};${b[1]};${b[2]}m`;
 }
+
+// Precomputed ANSI SGR sequences per color mode for all 256 styles (bg<<4 | fg).
+const ANSI_SGR_TABLES = {
+  truecolor: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, 'truecolor')),
+  256: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, '256')),
+  ansi: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, 'ansi')),
+};
 
 function canvasSgr(mode = 'truecolor') {
   return ansiSgr(DEFAULT_FG, DEFAULT_BG, mode);
@@ -209,16 +219,22 @@ function readBlock(mem, addr) {
 // Draw a block into a VTerm (headless).
 function presentToVTerm(vt, mem, addr) {
   const b = readBlock(mem, addr);
+  const grid = vt.grid;
+  const attr = vt.attr;
+  const maxC = Math.min(b.cols, vt.cols - b.left);
+  let base = b.base;
   for (let r = 0; r < b.rows; r++) {
     const y = b.top + r;
     if (y >= vt.rows) break;
-    for (let c = 0; c < b.cols; c++) {
+    const grow = grid[y];
+    const arow = attr[y];
+    for (let c = 0; c < maxC; c++) {
+      const w = mem[(base + c) & 0xFFFF];
       const x = b.left + c;
-      if (x >= vt.cols) break;
-      const w = mem[(b.base + r * b.cols + c) & 0xFFFF];
-      vt.grid[y][x] = GLYPHS[w & 0xFF];
-      vt.attr[y][x] = sgrFor(w >> 8);
+      grow[x] = GLYPHS[w & 0xFF];
+      arow[x] = SGR_TABLE[w >>> 8];
     }
+    base = (base + b.cols) & 0xFFFF;
   }
   vt.dirty = true;
   return b;
@@ -228,22 +244,26 @@ function presentToVTerm(vt, mem, addr) {
 // screen position remembering what is already drawn there.
 function presentToAnsi(mem, addr, prev, opts = {}) {
   const mode = opts.colorMode || 'truecolor';
+  const sgrTable = ANSI_SGR_TABLES[mode] || ANSI_SGR_TABLES.truecolor;
   const b = readBlock(mem, addr);
   let out = '';
   let curStyle = -1;
+  const defStyle = DEFAULT_FG | (DEFAULT_BG << 4);
   for (let r = 0; r < b.rows; r++) {
     let pendingMove = true;
+    const rowBase = b.base + r * b.cols;
+    const keyBase = (b.top + r) * 1024 + b.left;
     for (let c = 0; c < b.cols; c++) {
-      const w = mem[(b.base + r * b.cols + c) & 0xFFFF];
-      const key = (b.top + r) * 1024 + b.left + c;
+      const w = mem[(rowBase + c) & 0xFFFF];
+      const key = keyBase + c;
       if (prev.get(key) === w) { pendingMove = true; continue; }
       prev.set(key, w);
       if (pendingMove) { out += `\x1b[${b.top + r + 1};${b.left + c + 1}H`; pendingMove = false; }
-      const attr = (w >> 8) & 0xFF;
+      const attr = (w >>> 8) & 0xFF;
       // attr === 0 means default colors: readable white on the opaque dark canvas.
-      const style = attr === 0 ? (DEFAULT_FG | (DEFAULT_BG << 4)) : attr;
+      const style = attr === 0 ? defStyle : attr;
       if (style !== curStyle) {
-        out += ansiSgr(style & 0xF, (style >> 4) & 0xF, mode);
+        out += sgrTable[style];
         curStyle = style;
       }
       out += GLYPHS[w & 0xFF];

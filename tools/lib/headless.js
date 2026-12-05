@@ -17,7 +17,7 @@ const VTerm = require('./vterm');
 const InterpreterPlus = require(path.join(VENDOR, 'src', 'plus', 'interpreterplus.js'));
 const { TRAP_HALT, TRAP_SOUND_LITERAL_FLAG } = require(path.join(VENDOR, 'src', 'core', 'constants.js'));
 
-const { fastStep } = require('./fastcore');
+const { fastStep, fastRun } = require('./fastcore');
 const display = require('./display');
 const far = require('./farops');
 const IDLE_POLLS = 64;
@@ -117,6 +117,7 @@ class Session {
     this.vclockMs = opts.clockStart || 0;
     this.watch = opts.watch || [];
     this.keepFrames = opts.keepFrames !== false;
+    this.keepFrameScreens = opts.keepFrameScreens !== false;
     this.slow = !!opts.slow;
     this.profile = !!opts.profile;   // use upstream Interpreter#step (reference semantics)
     this.frame = 0;
@@ -142,9 +143,34 @@ class Session {
 
   snapshot(reason) {
     if (!this.keepFrames) return;
-    const text = this.vt.text();
-    const colors = this.vt.colorText();
-    const bg = this.vt.colorText(true);
+    if (!this.keepFrameScreens) {
+      this.frames.push({
+        frame: this.frame,
+        reason,
+        timeMs: Math.round(this.clockMs()),
+        step: this.interp.instructionsExecuted,
+        watch: this.watch.length ? this.readWatch() : {},
+      });
+      return;
+    }
+    let text, colors, bg, changed, colorChanged;
+    if (!this.vt.dirty && this.lastText !== null) {
+      text = this.lastText;
+      colors = this.lastColors;
+      bg = this.lastBg;
+      changed = false;
+      colorChanged = false;
+    } else {
+      text = this.vt.text();
+      colors = this.vt.colorText();
+      bg = this.vt.colorText(true);
+      this.vt.dirty = false;
+      changed = text !== this.lastText;
+      colorChanged = colors !== this.lastColors || bg !== this.lastBg;
+      this.lastText = text;
+      this.lastColors = colors;
+      this.lastBg = bg;
+    }
     this.frames.push({
       frame: this.frame,
       reason,
@@ -153,13 +179,10 @@ class Session {
       text,
       colors,
       bg,
-      changed: text !== this.lastText,
-      colorChanged: colors !== this.lastColors || bg !== this.lastBg,
-      watch: this.readWatch(),
+      changed,
+      colorChanged,
+      watch: this.watch.length ? this.readWatch() : {},
     });
-    this.lastText = text;
-    this.lastColors = colors;
-    this.lastBg = bg;
   }
 
   boundary(reason) {
@@ -183,23 +206,40 @@ class Session {
     console.error = (...a) => errLines.push(a.join(' '));
     let status = 'halted';
     let detail = null;
-    const hot = new Uint32Array(65536);
+    const hot = this.profile ? new Uint32Array(65536) : null;
     try {
       it.loadExecutableBuffer(Buffer.from(bytes), 'p');
       it.spInitial = it.r[6];
       it.running = true;
       this.deliver(0);
-      while (it.running) {
-        if (it.instructionsExecuted >= this.maxSteps || it.instructionsExecuted - this.frameStartStep >= this.maxFrameSteps) {
-          status = 'step-limit';
-          detail = it.instructionsExecuted >= this.maxSteps
-            ? `exceeded the ${this.maxSteps}-instruction run budget (raise with --max-steps)`
-            : `frame ${this.frame} ran ${this.maxFrameSteps} instructions without a frame boundary — infinite loop, or a loop with no sleep (raise with --max-frame-steps)`;
-          this.snapshot('step-limit');
-          break;
+      if (this.slow) {
+        while (it.running) {
+          if (it.instructionsExecuted >= this.maxSteps || it.instructionsExecuted - this.frameStartStep >= this.maxFrameSteps) {
+            status = 'step-limit';
+            detail = it.instructionsExecuted >= this.maxSteps
+              ? `exceeded the ${this.maxSteps}-instruction run budget (raise with --max-steps)`
+              : `frame ${this.frame} ran ${this.maxFrameSteps} instructions without a frame boundary — infinite loop, or a loop with no sleep (raise with --max-frame-steps)`;
+            this.snapshot('step-limit');
+            break;
+          }
+          if (hot) hot[it.pc]++;
+          it.step();
         }
-        hot[it.pc]++;
-        it.step();
+      } else {
+        while (it.running) {
+          const remTotal = this.maxSteps - it.instructionsExecuted;
+          const remFrame = this.maxFrameSteps - (it.instructionsExecuted - this.frameStartStep);
+          const rem = remTotal < remFrame ? remTotal : remFrame;
+          if (rem <= 0) {
+            status = 'step-limit';
+            detail = remTotal <= 0
+              ? `exceeded the ${this.maxSteps}-instruction run budget (raise with --max-steps)`
+              : `frame ${this.frame} ran ${this.maxFrameSteps} instructions without a frame boundary — infinite loop, or a loop with no sleep (raise with --max-frame-steps)`;
+            this.snapshot('step-limit');
+            break;
+          }
+          fastRun(it, rem, hot);
+        }
       }
       if (status === 'halted') this.snapshot('halt');
     } catch (e) {
@@ -242,7 +282,7 @@ class Session {
       mem: it.mem,
     };
     if (this.profile) result.hotCounts = hot;
-    if (status === 'step-limit' || status === 'runtime-error') {
+    if (hot && (status === 'step-limit' || status === 'runtime-error')) {
       const hotList = [];
       for (let a = 0; a < 65536; a++) if (hot[a]) hotList.push([a, hot[a]]);
       hotList.sort((x, y) => y[1] - x[1]);
