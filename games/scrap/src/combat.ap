@@ -23,7 +23,7 @@
 ;;                   random part at rng_range((st_salvage>0?SALVAGE_HP_MIN:DROP_HP_MIN)..100)% integrity, then act_kill.
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = cause), every other living robot within BLAST_RADIUS takes BLAST_ROBOT via
-;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted).
+;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set.
 ; ---------------------------------------------------------------------
 
 ; Offsets from st_game_state (see src/state.ap)
@@ -965,7 +965,7 @@ cbt_bl_rlp:
         mov r1, MAX_ENEMIES
         cmp r0, r1
         brlt cbt_bl_rchk
-        br cbt_bl_out
+        br cbt_bl_walls
 cbt_bl_rchk:
         bl cbt_enemy_ptr
         cmp r0, 0
@@ -985,6 +985,69 @@ cbt_bl_rnext:
         add r0, r0, 1
         str r0, fp, -7
         br cbt_bl_rlp
+
+        ; 5. Interior T_WALL tiles within Chebyshev BLAST_RADIUS become T_RUBBLE via dun_set.
+        ; Reuses dead locals fp-4 (x_start), fp-5 (x_end), fp-6 (y_end); no RNG, reentrant.
+cbt_bl_walls:
+        mov r2, BLAST_RADIUS
+        ldr r0, fp, -1          ; bx
+        sub r1, r0, r2
+        cmp r1, 1
+        brlt cbt_bl_wxs1
+        br cbt_bl_wxs_ok
+cbt_bl_wxs1:
+        mov r1, 1
+cbt_bl_wxs_ok:
+        str r1, fp, -4          ; x_start
+        add r1, r0, r2
+        mov r3, MAP_W-2
+        cmp r1, r3
+        brgt cbt_bl_wxe_cap
+        br cbt_bl_wxe_ok
+cbt_bl_wxe_cap:
+        mov r1, r3
+cbt_bl_wxe_ok:
+        str r1, fp, -5          ; x_end
+        ldr r0, fp, -2          ; by
+        sub r1, r0, r2          ; r1 = y_start
+        cmp r1, 1
+        brlt cbt_bl_wys1
+        br cbt_bl_wys_ok
+cbt_bl_wys1:
+        mov r1, 1
+cbt_bl_wys_ok:
+        add r0, r0, r2          ; y_end
+        mov r3, MAP_H-2
+        cmp r0, r3
+        brgt cbt_bl_wye_cap
+        br cbt_bl_wye_ok
+cbt_bl_wye_cap:
+        mov r0, r3
+cbt_bl_wye_ok:
+        str r0, fp, -6          ; y_end
+
+cbt_bl_wylp:
+        ldr r0, fp, -6          ; y_end
+        cmp r1, r0
+        brgt cbt_bl_out
+        ldr r3, fp, -4          ; r3 = x
+        ldr r4, fp, -5          ; r4 = x_end
+cbt_bl_wxlp:
+        cmp r4, r3              ; x_end < x => next row
+        brlt cbt_bl_wynext
+        mov r0, r3
+        bl dun_get
+        cmp r0, T_WALL
+        brne cbt_bl_wxnext
+        mov r0, r3
+        mov r2, T_RUBBLE
+        bl dun_set
+cbt_bl_wxnext:
+        add r3, r3, 1
+        br cbt_bl_wxlp
+cbt_bl_wynext:
+        add r1, r1, 1
+        br cbt_bl_wylp
 
 cbt_bl_out:
         ld r0, cbt_blast_depth

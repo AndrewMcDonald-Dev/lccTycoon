@@ -1,0 +1,876 @@
+; Unit driver for issue #18: propulsion terrain traits (st_mtype, rubble TU
+; surcharge, treads crushing rubble and smashing closed doors) and destructible
+; interior walls in cbt_blast (border safety, st_map_ver, st_rmap, no RNG use,
+; Sapper chain reentrancy).
+        .include "../../main.ap"
+        .start drv_main
+
+drv_main:
+        lea r0, st_screen
+        bl video_bind
+        bl ui_init
+        bl prt_init
+        bl act_init
+        bl itm_clear
+        bl ply_init
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+
+        ; Key 'v' enters visual interactive scene (treads door-smash, rubble crush, Sapper wall-blast)
+        nbain r0
+        mov r1, 'v'
+        cmp r0, r1
+        brz drv_visual
+        ; Key 'w' enters the auto-movement scene (explore/run through a tread-smashed door)
+        mov r1, 'w'
+        cmp r0, r1
+        brz drv_walk
+
+        ; ============================================================
+        ; T1. st_mtype for pure, mixed, none loadouts + prt_preview
+        ; ============================================================
+        ; prt_init starts with 2x PT_STUB_LEGS -> MT_LEGS (1)
+        lea r4, drv_mtype
+        ld r0, st_mtype
+        str r0, r4, 0           ; [0] init (2x Stub Legs) = 1
+
+        mov r0, PT_STUB_LEGS
+        mov r1, PART_NONE
+        bl drv_set_props
+        str r0, r4, 1           ; [1] 1x Stub Legs = 1
+
+        mov r0, PT_STUB_LEGS
+        mov r1, PT_STRUT_LEGS
+        bl drv_set_props
+        str r0, r4, 2           ; [2] Stub + Strut Legs = 1
+
+        mov r0, PT_CASTER
+        mov r1, PT_RIM_WHEELS
+        bl drv_set_props
+        str r0, r4, 3           ; [3] Caster + Rim Wheels = 2
+
+        mov r0, PT_GRIP_TREADS
+        mov r1, PART_NONE
+        bl drv_set_props
+        str r0, r4, 4           ; [4] 1x Grip Treads = 3
+
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_SIEGE_TREADS
+        bl drv_set_props
+        str r0, r4, 5           ; [5] Grip + Siege Treads = 3
+
+        mov r0, PT_LIFT_FAN
+        mov r1, PT_SKIMMER
+        bl drv_set_props
+        str r0, r4, 6           ; [6] Lift Fan + Skimmer = 4
+
+        mov r0, PT_STUB_LEGS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        str r0, r4, 7           ; [7] mixed Legs + Treads = 0
+
+        mov r0, PART_NONE
+        mov r1, PART_NONE
+        bl drv_set_props
+        str r0, r4, 8           ; [8] none = 0
+
+        ; prt_preview must preserve st_mtype
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props        ; st_mtype = 3
+        mov r0, PT_CASTER
+        mov r1, 12
+        bl prt_inv_add          ; inv 0
+        lea r1, drv_pv_buf
+        bl prt_preview
+        ld r0, st_mtype
+        str r0, r4, 9           ; [9] still MT_TREADS (3) after prt_preview
+        mov r0, 0
+        bl prt_inv_clear
+
+        ; ============================================================
+        ; T2. Rubble step TU and tile effect across all propulsion types
+        ; ============================================================
+        bl drv_clear_floor
+
+        ; 2a. Legs (2x Stub Legs: base 100 + RUBBLE_LEGS 25 = 125), stays T_RUBBLE
+        mov r0, PT_STUB_LEGS
+        mov r1, PT_STUB_LEGS
+        bl drv_set_props
+        bl drv_step_rubble
+        st r0, drv_rub_legs_tu
+        st r1, drv_rub_legs_t
+
+        ; 2b. Wheels (2x Caster: base 70 + RUBBLE_WHEELS 60 = 130), stays T_RUBBLE
+        mov r0, PT_CASTER
+        mov r1, PT_CASTER
+        bl drv_set_props
+        bl drv_step_rubble
+        st r0, drv_rub_whl_tu
+        st r1, drv_rub_whl_t
+
+        ; 2c. Hover (2x Lift Fan: base 50 + 0 = 50), stays T_RUBBLE
+        mov r0, PT_LIFT_FAN
+        mov r1, PT_LIFT_FAN
+        bl drv_set_props
+        bl drv_step_rubble
+        st r0, drv_rub_hov_tu
+        st r1, drv_rub_hov_t
+
+        ; 2d. Mixed (Stub Legs 100 + Caster 70 -> base 85 + RUBBLE_LEGS 25 = 110), stays T_RUBBLE
+        mov r0, PT_STUB_LEGS
+        mov r1, PT_CASTER
+        bl drv_set_props
+        bl drv_step_rubble
+        st r0, drv_rub_mix_tu
+        st r1, drv_rub_mix_t
+
+        ; 2e. None (crawl 250 + RUBBLE_LEGS 25 = 275), stays T_RUBBLE
+        mov r0, PART_NONE
+        mov r1, PART_NONE
+        bl drv_set_props
+        bl drv_step_rubble
+        st r0, drv_rub_non_tu
+        st r1, drv_rub_non_t
+
+        ; 2f. Treads (2x Grip Treads: base 140 + 0 = 140), crushed to T_FLOOR, bumps st_map_ver
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_RUBBLE
+        bl dun_set
+        ld r4, st_map_ver
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        ld r0, st_ply_next
+        st r0, drv_rub_trd_tu
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_rub_trd_t
+        ld r0, st_map_ver
+        sub r0, r0, r4
+        st r0, drv_rub_trd_ver  ; expect 1
+
+        ; 2g. Bump attack onto enemy standing on T_RUBBLE (wheels): TIME_MELEE (100), no surcharge, stays T_RUBBLE
+        mov r0, PT_CASTER
+        mov r1, PT_CASTER
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_RUBBLE
+        bl dun_set
+        bl act_clear
+        mov r0, EN_SCUTTLER
+        mov r1, 11
+        mov r2, 10
+        bl act_spawn
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        ld r0, st_ply_next
+        st r0, drv_bump_tu      ; expect TIME_MELEE (100)
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_bump_tile    ; expect T_RUBBLE (6)
+        bl act_clear
+
+        ; 2h. Treads do NOT breach intact T_WALL: blocked -> PR_NONE, 0 TU, stays T_WALL
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_WALL
+        bl dun_set
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        st r0, drv_trd_wall_ret ; expect PR_NONE (0)
+        ld r0, st_ply_next
+        st r0, drv_trd_wall_tu  ; expect 0
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_trd_wall_t   ; expect T_WALL (2)
+
+        ; ============================================================
+        ; T3. Closed door: legs open, mixed opens, treads smash to rubble
+        ; ============================================================
+        bl drv_clear_floor
+        ; Wall-door-wall at (11,9)=WALL, (11,10)=DOOR, (11,11)=WALL so we also check st_rmap re-join
+        mov r0, 11
+        mov r1, 9
+        mov r2, T_WALL
+        bl dun_set
+        mov r0, 11
+        mov r1, 11
+        mov r2, T_WALL
+        bl dun_set
+
+        ; 3a. Legs open door -> T_DOOR_OPEN (4), no new message, TU = 100
+        mov r0, PT_STUB_LEGS
+        mov r1, PT_STUB_LEGS
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        ld r4, st_msg_head
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_door_legs_t  ; expect T_DOOR_OPEN (4)
+        ld r0, st_ply_next
+        st r0, drv_door_legs_tu ; expect 100
+        ld r0, st_msg_head
+        sub r0, r0, r4
+        st r0, drv_door_legs_mh ; expect 0 (no message)
+
+        ; 3b. Mixed (Treads + Legs) opens door -> T_DOOR_OPEN (4), no smash message
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_STUB_LEGS
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        ld r4, st_msg_head
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_door_mix_t   ; expect T_DOOR_OPEN (4)
+        ld r0, st_msg_head
+        sub r0, r0, r4
+        st r0, drv_door_mix_mh  ; expect 0
+
+        ; 3c. Pure treads smash door -> T_RUBBLE (6), TU = 140 (no rubble surcharge), message posted,
+        ;     neighbor wall (11,9) loses S join (RK_WALL0|J_S=12 -> RK_WALL0=8)
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        mov r0, 11
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_door_rk_pre  ; expect 12 (RK_WALL0 + J_S)
+        ld r4, st_map_ver
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        st r0, drv_door_trd_t   ; expect T_RUBBLE (6)
+        ld r0, st_ply_next
+        st r0, drv_door_trd_tu  ; expect 140
+        ld r0, st_map_ver
+        sub r0, r0, r4
+        st r0, drv_door_trd_ver ; expect 1
+        mov r0, 11
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_door_rk_post ; expect 8 (RK_WALL0, unjoined)
+        lea r0, drv_door_msg
+        bl drv_copy_head_msg
+
+        ; ============================================================
+        ; T4. cbt_blast: interior walls -> rubble, outside intact,
+        ;     non-walls intact, st_map_ver bumped, st_rmap refreshed,
+        ;     zero RNG use
+        ; ============================================================
+        bl drv_clear_floor
+        bl act_clear
+        ; Place player far from blast so step 3 uses no RNG
+        mov r0, 50
+        st r0, st_px
+        mov r0, 20
+        st r0, st_py
+        ; Horizontal wall run y=9, x=8..12 (8 and 12 outside BLAST_RADIUS=1 of (10,10); 9,10,11 inside)
+        mov r0, 8
+        mov r1, 9
+        mov r2, T_WALL
+        bl dun_set
+        mov r0, 9
+        bl dun_set
+        mov r0, 10
+        bl dun_set
+        mov r0, 11
+        bl dun_set
+        mov r0, 12
+        bl dun_set
+        ; Non-wall tiles inside radius: (10,11) T_DOOR, (11,11) T_STAIRS, (10,10) T_FLOOR
+        mov r0, 10
+        mov r1, 11
+        mov r2, T_DOOR
+        bl dun_set
+        mov r0, 11
+        mov r1, 11
+        mov r2, T_STAIRS
+        bl dun_set
+
+        ; Record neighbor wall render kinds before blast: (8,9) joins E (10), (12,9) joins W (16)
+        mov r0, 8
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_bl_rk8_pre
+        mov r0, 12
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_bl_rk12_pre
+
+        ; Baseline RNG value after srand(77)
+        mov r0, 77
+        srand r0
+        mov r0, 0
+        ld r1, drv_c_big
+        rand r0, r1
+        st r0, drv_bl_rng_a
+
+        ; Re-seed 77, run cbt_blast(10, 10, EN_SAPPER), check RNG value matches
+        mov r0, 77
+        srand r0
+        ld r4, st_map_ver
+        mov r0, 10
+        mov r1, 10
+        mov r2, EN_SAPPER
+        bl cbt_blast
+        ld r3, st_map_ver
+        sub r3, r3, r4
+        st r3, drv_bl_ver_delta ; expect 3 (walls at 9,9 / 10,9 / 11,9)
+        mov r0, 0
+        ld r1, drv_c_big
+        rand r0, r1
+        st r0, drv_bl_rng_b     ; must equal drv_bl_rng_a
+
+        ; Check tiles: [8..12, 9] -> [T_WALL, T_RUBBLE, T_RUBBLE, T_RUBBLE, T_WALL]
+        lea r4, drv_bl_row
+        mov r0, 8
+        mov r1, 9
+        bl dun_get
+        str r0, r4, 0
+        mov r0, 9
+        bl dun_get
+        str r0, r4, 1
+        mov r0, 10
+        bl dun_get
+        str r0, r4, 2
+        mov r0, 11
+        bl dun_get
+        str r0, r4, 3
+        mov r0, 12
+        bl dun_get
+        str r0, r4, 4
+
+        ; Check non-wall tiles in radius untouched
+        mov r0, 10
+        mov r1, 10
+        bl dun_get
+        st r0, drv_bl_keep_flr  ; T_FLOOR (1)
+        mov r0, 10
+        mov r1, 11
+        bl dun_get
+        st r0, drv_bl_keep_door ; T_DOOR (3)
+        mov r0, 11
+        mov r1, 11
+        bl dun_get
+        st r0, drv_bl_keep_str  ; T_STAIRS (5)
+
+        ; Check neighbor wall render kinds refreshed: (8,9) -> 8, (12,9) -> 8
+        mov r0, 8
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_bl_rk8_post
+        mov r0, 12
+        mov r1, 9
+        bl drv_get_rk
+        st r0, drv_bl_rk12_post
+
+        ; ============================================================
+        ; T5. Border walls never change (top-left, bottom-right, edge)
+        ; ============================================================
+        bl drv_clear_floor
+        ; Top-left corner walls: (0,0),(1,0),(0,1) border; (1,1),(2,1) interior
+        mov r2, T_WALL
+        mov r0, 0
+        mov r1, 0
+        bl dun_set
+        mov r0, 1
+        mov r1, 0
+        bl dun_set
+        mov r0, 0
+        mov r1, 1
+        bl dun_set
+        mov r0, 1
+        mov r1, 1
+        bl dun_set
+        mov r0, 2
+        mov r1, 1
+        bl dun_set
+        mov r0, 1
+        mov r1, 1
+        mov r2, EN_SAPPER
+        bl cbt_blast
+        lea r4, drv_brd_tl
+        mov r0, 0
+        mov r1, 0
+        bl dun_get
+        str r0, r4, 0           ; T_WALL (2)
+        mov r0, 1
+        mov r1, 0
+        bl dun_get
+        str r0, r4, 1           ; T_WALL (2)
+        mov r0, 0
+        mov r1, 1
+        bl dun_get
+        str r0, r4, 2           ; T_WALL (2)
+        mov r0, 1
+        mov r1, 1
+        bl dun_get
+        str r0, r4, 3           ; T_RUBBLE (6)
+        mov r0, 2
+        mov r1, 1
+        bl dun_get
+        str r0, r4, 4           ; T_RUBBLE (6)
+
+        ; Bottom-right corner walls: (63,23),(62,23),(63,22) border; (62,22) interior
+        mov r2, T_WALL
+        mov r0, 63
+        mov r1, 23
+        bl dun_set
+        mov r0, 62
+        mov r1, 23
+        bl dun_set
+        mov r0, 63
+        mov r1, 22
+        bl dun_set
+        mov r0, 62
+        mov r1, 22
+        bl dun_set
+        mov r0, 62
+        mov r1, 22
+        mov r2, EN_SAPPER
+        bl cbt_blast
+        lea r4, drv_brd_br
+        mov r0, 63
+        mov r1, 23
+        bl dun_get
+        str r0, r4, 0           ; T_WALL (2)
+        mov r0, 62
+        mov r1, 23
+        bl dun_get
+        str r0, r4, 1           ; T_WALL (2)
+        mov r0, 63
+        mov r1, 22
+        bl dun_get
+        str r0, r4, 2           ; T_WALL (2)
+        mov r0, 62
+        mov r1, 22
+        bl dun_get
+        str r0, r4, 3           ; T_RUBBLE (6)
+
+        ; Blast centered right on border (0,10): (0,10) stays T_WALL, (1,10) becomes T_RUBBLE
+        mov r2, T_WALL
+        mov r0, 0
+        mov r1, 10
+        bl dun_set
+        mov r0, 1
+        mov r1, 10
+        bl dun_set
+        mov r0, 0
+        mov r1, 10
+        mov r2, EN_SAPPER
+        bl cbt_blast
+        lea r4, drv_brd_edge
+        mov r0, 0
+        mov r1, 10
+        bl dun_get
+        str r0, r4, 0           ; T_WALL (2)
+        mov r0, 1
+        mov r1, 10
+        bl dun_get
+        str r0, r4, 1           ; T_RUBBLE (6)
+
+        ; ============================================================
+        ; T6. Reentrant Sapper chain destroys walls around BOTH Sappers
+        ; ============================================================
+        bl drv_clear_floor
+        bl act_clear
+        mov r0, 50
+        st r0, st_px
+        mov r0, 20
+        st r0, st_py
+        ; Walls at (20,9) (adjacent to Sapper 0 only) and (22,9) (adjacent to Sapper 1 only)
+        mov r2, T_WALL
+        mov r0, 20
+        mov r1, 9
+        bl dun_set
+        mov r0, 22
+        mov r1, 9
+        bl dun_set
+        mov r0, EN_SAPPER
+        mov r1, 20
+        mov r2, 10
+        bl act_spawn            ; slot 0
+        mov r0, EN_SAPPER
+        mov r1, 21
+        mov r2, 10
+        bl act_spawn            ; slot 1
+        mov r0, 0
+        mov r1, 20
+        bl cbt_damage_enemy
+        mov r0, 20
+        mov r1, 9
+        bl dun_get
+        st r0, drv_chain_w0     ; expect T_RUBBLE (6)
+        mov r0, 22
+        mov r1, 9
+        bl dun_get
+        st r0, drv_chain_w1     ; expect T_RUBBLE (6)
+
+        halt
+
+; ---- visual scene (key 'v'): treads smash door, crush rubble, blast wall ----
+drv_visual:
+        bl drv_clear_floor
+        bl act_clear
+        bl fov_reset
+        mov r0, 10
+        st r0, st_depth
+        ; Horizontal wall y=9 x=8..18, vertical divider x=11 y=7..12 with door at (11,10),
+        ; rubble at (12,10), Sapper at (15,10) next to wall (14..16,9)
+        mov r2, T_WALL
+        mov r0, 8
+        mov r1, 9
+        mov r3, 19
+drv_vis_w1:
+        bl dun_set
+        add r0, r0, 1
+        cmp r0, r3
+        brlt drv_vis_w1
+        mov r0, 11
+        mov r1, 8
+        bl dun_set
+        mov r1, 11
+        bl dun_set
+        mov r1, 12
+        bl dun_set
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        mov r0, 12
+        mov r1, 10
+        mov r2, T_RUBBLE
+        bl dun_set
+        ; Undug rock behind the blast wall at (13..17, 8), as on generated floors
+        mov r2, T_ROCK
+        mov r0, 13
+        mov r1, 8
+        mov r3, 18
+drv_vis_rk:
+        bl dun_set
+        add r0, r0, 1
+        cmp r0, r3
+        brlt drv_vis_rk
+        ; Equip 2x Grip Treads + Coil Lance (guaranteed 1-shot Sapper) + Aim Gyro
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        lea r2, st_slots
+        mov r0, PT_COIL_LANCE
+        str r0, r2, 3*SLOT_SIZE+S_PART
+        mov r0, 22
+        str r0, r2, 3*SLOT_SIZE+S_HP
+        mov r0, PT_AIM_GYRO
+        str r0, r2, 6*SLOT_SIZE+S_PART
+        mov r0, 10
+        str r0, r2, 6*SLOT_SIZE+S_HP
+        bl prt_recalc
+        ld r0, st_energy_max
+        st r0, st_energy
+        ; Player at (10,10), Sapper at (15,10) with 1 HP
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, EN_SAPPER
+        mov r1, 15
+        mov r2, 10
+        bl act_spawn
+        lea r1, st_enemies
+        mov r0, 1
+        str r0, r1, E_HP
+        mov r0, 0
+        st r0, st_time
+        st r0, st_ply_next
+        st r0, st_turn
+        bl fov_update
+drv_vis_lp:
+        bl ply_handle
+        cmp r0, PR_ACTED
+        brne drv_vis_draw
+        bl main_turn
+        bl ply_auto_finish
+drv_vis_draw:
+        bl ren_draw
+        bl ui_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        br drv_vis_lp
+
+; ---- auto-movement scene (key 'w'): closed room x=5..11 y=7..13, door (11,10) ----
+; Pure treads, player at (8,10), no robots, open floor east of the room. 'o' must
+; smash the door and keep exploring; 'L' (run) must stop in the smashed doorway.
+drv_walk:
+        bl drv_clear_floor
+        bl act_clear
+        bl fov_reset
+        mov r0, 10
+        st r0, st_depth
+        mov r2, T_WALL
+        mov r0, 5
+drv_wk_h:
+        mov r1, 7
+        bl dun_set
+        mov r1, 13
+        bl dun_set
+        add r0, r0, 1
+        cmp r0, 12
+        brlt drv_wk_h
+        mov r1, 8
+drv_wk_v:
+        mov r0, 5
+        bl dun_set
+        mov r0, 11
+        bl dun_set
+        add r1, r1, 1
+        cmp r1, 13
+        brlt drv_wk_v
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        mov r0, 8
+        st r0, st_px
+        mov r0, 10
+        st r0, st_py
+        mov r0, 0
+        st r0, st_time
+        st r0, st_ply_next
+        st r0, st_turn
+        bl fov_update
+        br drv_vis_lp
+
+; ---- helpers ----------------------------------------------------------------
+
+; r0 = prop0 part id, r1 = prop1 part id -> sets slots 0..1, prt_recalc, r0 = st_mtype
+drv_set_props:
+        push r2
+        push r3
+        push lr
+        lea r2, st_slots
+        str r0, r2, 0
+        mov r3, 20
+        cmp r0, PART_NONE
+        brnz drv_sp_hp0
+        mov r3, 0
+drv_sp_hp0:
+        str r3, r2, 1
+        str r1, r2, 2
+        mov r3, 20
+        cmp r1, PART_NONE
+        brnz drv_sp_hp1
+        mov r3, 0
+drv_sp_hp1:
+        str r3, r2, 3
+        bl prt_recalc
+        ld r0, st_mtype
+        pop lr
+        pop r3
+        pop r2
+        ret
+
+; Fill entire map with T_FLOOR (1) via st_map directly, then dun_rk_all
+drv_clear_floor:
+        push r0
+        push r1
+        push r2
+        push lr
+        lea r0, st_map
+        mov r1, T_FLOOR
+        ld r2, drv_c_mapsize
+drv_cf_lp:
+        str r1, r0, 0
+        add r0, r0, 1
+        sub r2, r2, 1
+        brp drv_cf_lp
+        bl dun_rk_all
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; Place T_RUBBLE at (11,10), player at (10,10), st_ply_next=0, move east (1,0).
+; Returns r0 = st_ply_next, r1 = tile at (11,10).
+drv_step_rubble:
+        push r2
+        push lr
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_RUBBLE
+        bl dun_set
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        mov r0, 0
+        st r0, st_ply_next
+        mov r0, 1
+        mov r1, 0
+        bl ply_move
+        mov r0, 11
+        mov r1, 10
+        bl dun_get
+        mov r1, r0
+        ld r0, st_ply_next
+        pop lr
+        pop r2
+        ret
+
+; r0 = x, r1 = y -> r0 = st_rmap[(y<<MAP_SHIFT)|x]
+drv_get_rk:
+        push r1
+        push r2
+        sll r1, MAP_SHIFT
+        or r1, r0
+        lea r2, st_rmap
+        add r2, r2, r1
+        ldr r0, r2, 0
+        pop r2
+        pop r1
+        ret
+
+; r0 = dst buffer -> copies current head message string from st_msg_text
+drv_copy_head_msg:
+        push r0
+        push r1
+        push r2
+        ld r1, st_msg_head
+        sll r1, MSG_SHIFT
+        lea r2, st_msg_text
+        add r1, r1, r2
+drv_chm_lp:
+        ldr r2, r1, 0
+        str r2, r0, 0
+        cmp r2, 0
+        brz drv_chm_done
+        add r1, r1, 1
+        add r0, r0, 1
+        br drv_chm_lp
+drv_chm_done:
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ---- data & results ---------------------------------------------------------
+drv_c_mapsize:  .word MAP_SIZE
+drv_c_big:      .word 32767
+drv_pv_buf:     .zero PV_COUNT
+
+drv_mtype:      .zero 10
+
+drv_rub_legs_tu: .word -1
+drv_rub_legs_t:  .word -1
+drv_rub_whl_tu:  .word -1
+drv_rub_whl_t:   .word -1
+drv_rub_hov_tu:  .word -1
+drv_rub_hov_t:   .word -1
+drv_rub_mix_tu:  .word -1
+drv_rub_mix_t:   .word -1
+drv_rub_non_tu:  .word -1
+drv_rub_non_t:   .word -1
+drv_rub_trd_tu:  .word -1
+drv_rub_trd_t:   .word -1
+drv_rub_trd_ver: .word -1
+drv_bump_tu:     .word -1
+drv_bump_tile:   .word -1
+drv_trd_wall_ret: .word -1
+drv_trd_wall_tu:  .word -1
+drv_trd_wall_t:   .word -1
+
+drv_door_legs_t:  .word -1
+drv_door_legs_tu: .word -1
+drv_door_legs_mh: .word -1
+drv_door_mix_t:   .word -1
+drv_door_mix_mh:  .word -1
+drv_door_rk_pre:  .word -1
+drv_door_trd_t:   .word -1
+drv_door_trd_tu:  .word -1
+drv_door_trd_ver: .word -1
+drv_door_rk_post: .word -1
+drv_door_msg:     .zero MSG_LEN
+
+drv_bl_rk8_pre:   .word -1
+drv_bl_rk12_pre:  .word -1
+drv_bl_rng_a:     .word -1
+drv_bl_rng_b:     .word -1
+drv_bl_ver_delta: .word -1
+drv_bl_row:       .zero 5
+drv_bl_keep_flr:  .word -1
+drv_bl_keep_door: .word -1
+drv_bl_keep_str:  .word -1
+drv_bl_rk8_post:  .word -1
+drv_bl_rk12_post: .word -1
+
+drv_brd_tl:       .zero 5
+drv_brd_br:       .zero 4
+drv_brd_edge:     .zero 2
+
+drv_chain_w0:     .word -1
+drv_chain_w1:     .word -1

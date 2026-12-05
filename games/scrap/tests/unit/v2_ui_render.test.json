@@ -7,9 +7,9 @@
       "expect": {
         "status": "halted",
         "memory": { "drv_armed_cell": 23416 },
-        "screen": { "lines": { "0": "@xxr" } },
-        "colors": { "lines": { "0": "WYYR" } },
-        "bg": { "lines": { "0": "krkk" } }
+        "screen": { "lines": { "0": "@xxr░" } },
+        "colors": { "lines": { "0": "WYYRb" } },
+        "bg": { "lines": { "0": "krkkk" } }
       }
     }
   ]

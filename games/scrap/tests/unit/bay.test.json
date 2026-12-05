@@ -61,12 +61,12 @@
             "frame": 5,
             "screen": {
               "matches": [
-                "^ {10}@Ω· "
+                "^ {9}░@Ω·░"
               ]
             },
             "colors": {
               "matches": [
-                "^ {10}WKy "
+                "^ {9}KWKyK"
               ]
             }
           }

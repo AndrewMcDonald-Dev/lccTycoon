@@ -191,11 +191,11 @@
           "st_px": 8,
           "st_py": 18,
           "st_turn": 24,
-          "st_time": 2400,
+          "st_time": 2425,
           "st_kills": 1
         },
         "screen": {
-          "contains": ["Kills 1", "Spark Prod hits Flit for 4.", "Flit destroyed."]
+          "contains": ["Kills 1", "Spark Prod hits Flit for 3.", "Flit destroyed."]
         }
       }
     },
