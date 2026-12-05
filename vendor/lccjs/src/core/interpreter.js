@@ -719,7 +719,33 @@ class Interpreter {
     }
 
     let steps = 0;
+    const canFastBatch =
+      !this.debugMode &&
+      !this.traceMode &&
+      this.debugBreakpoint === null &&
+      this.step === Interpreter.prototype.step &&
+      this.storeMem === Interpreter.prototype.storeMem;
+
     while (this.running) {
+      if (canFastBatch && !this.debugMode && !this.traceMode && this.debugBreakpoint === null) {
+        if (limit > 0) {
+          const remaining = limit - steps;
+          if (remaining <= 0) {
+            this.maxStepsReached = true;
+            if (this.canEnterInteractiveDebugger()) {
+              console.error("Possible infinite loop");
+              this.debugMode = true;
+              continue;
+            }
+            this.running = false;
+            break;
+          }
+          steps += this._runFastBatch(remaining);
+        } else {
+          this._runFastBatch(0);
+        }
+        continue;
+      }
       if (!this.debugMode && limit > 0 && ++steps > limit) {
         this.maxStepsReached = true;
         if (this.canEnterInteractiveDebugger()) {
@@ -732,6 +758,344 @@ class Interpreter {
       }
       this.step();
     }
+  }
+
+  /**
+   * Fast batch execution loop for normal (non-debug, non-trace) execution when
+   * `step()` and `storeMem()` are not overridden. Hoists CPU state into local
+   * variables so V8 keeps them in registers and avoids per-step object/array
+   * allocations. Returns the number of instructions executed.
+   */
+  _runFastBatch(maxSteps) {
+    const mem = this.mem;
+    const r = this.r;
+    let pc = this.pc;
+    let ir = this.ir;
+    let n = this.n;
+    let z = this.z;
+    let c = this.c;
+    let v = this.v;
+    let memMax = this.memMax;
+    let maxStack = this.maxStackSize;
+    let total = 0;
+    let pending = 0;
+    let synced = false;
+    const unlimited = maxSteps <= 0;
+
+    try {
+      while (this.running && (unlimited || total + pending < maxSteps)) {
+        ir = mem[pc++];
+        const op = ir >>> 12;
+
+        switch (op) {
+          case 0: { // BR
+            const code = (ir >>> 9) & 7;
+            if (
+              code === 7 ||
+              (code === 0 ? z === 1 :
+               code === 1 ? z === 0 :
+               code === 2 ? n === 1 :
+               code === 3 ? n === z :
+               code === 4 ? n !== v :
+               code === 5 ? (n === v && z === 0) :
+               c === 1)
+            ) {
+              pc = (pc + ((ir << 23) >> 23)) & 0xFFFF;
+            }
+            break;
+          }
+          case 1: { // ADD
+            const dr = (ir >>> 9) & 7;
+            const x = r[(ir >>> 6) & 7];
+            const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+            const sum = x + y;
+            const res = sum & 0xFFFF;
+            n = (res >>> 15) & 1;
+            z = res === 0 ? 1 : 0;
+            c = (sum >>> 16) & 1;
+            v = ((~(x ^ y) & (x ^ res)) >>> 15) & 1;
+            r[dr] = res;
+            if (dr === 6 && res !== 0) {
+              const ss = MAX_MEMORY - res;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 2: { // LD
+            const dr = (ir >>> 9) & 7;
+            const val = mem[(pc + ((ir << 23) >> 23)) & 0xFFFF];
+            r[dr] = val;
+            if (dr === 6 && val !== 0) {
+              const ss = MAX_MEMORY - val;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 3: { // ST
+            const addr = (pc + ((ir << 23) >> 23)) & 0xFFFF;
+            mem[addr] = r[(ir >>> 9) & 7];
+            if (addr > memMax) memMax = addr;
+            break;
+          }
+          case 4: { // BL / BLR
+            r[7] = pc;
+            pc = (ir & 0x800)
+              ? ((pc + ((ir << 21) >> 21)) & 0xFFFF)
+              : ((r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF);
+            break;
+          }
+          case 5: { // AND
+            const dr = (ir >>> 9) & 7;
+            const x = r[(ir >>> 6) & 7];
+            const res = ((ir & 0x20) ? (x & ((ir << 27) >> 27)) : (x & r[ir & 7])) & 0xFFFF;
+            r[dr] = res;
+            n = (res >>> 15) & 1;
+            z = res === 0 ? 1 : 0;
+            if (dr === 6 && res !== 0) {
+              const ss = MAX_MEMORY - res;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 6: { // LDR
+            const dr = (ir >>> 9) & 7;
+            const val = mem[(r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF];
+            r[dr] = val;
+            if (dr === 6 && val !== 0) {
+              const ss = MAX_MEMORY - val;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 7: { // STR
+            mem[(r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF] = r[(ir >>> 9) & 7];
+            break;
+          }
+          case 8: { // CMP
+            const x = r[(ir >>> 6) & 7];
+            const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+            const uy = (-y) & 0xFFFF;
+            const sum = x + uy;
+            const res = sum & 0xFFFF;
+            n = (res >>> 15) & 1;
+            z = res === 0 ? 1 : 0;
+            c = (sum >>> 16) & 1;
+            v = ((~(x ^ uy) & (x ^ res)) >>> 15) & 1;
+            break;
+          }
+          case 9: { // NOT
+            const dr = (ir >>> 9) & 7;
+            const res = (~r[(ir >>> 6) & 7]) & 0xFFFF;
+            r[dr] = res;
+            n = (res >>> 15) & 1;
+            z = res === 0 ? 1 : 0;
+            if (dr === 6 && res !== 0) {
+              const ss = MAX_MEMORY - res;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 10: { // Extended opcodes
+            const eop = ir & 0x1F;
+            const reg9 = (ir >>> 9) & 7;
+            if (eop === EOP_PUSH) {
+              const sp = (r[6] - 1) & 0xFFFF;
+              r[6] = sp;
+              mem[sp] = r[reg9];
+              if (sp !== 0) {
+                const ss = MAX_MEMORY - sp;
+                if (ss > maxStack) maxStack = ss;
+              }
+            } else if (eop === EOP_POP) {
+              r[reg9] = mem[r[6]];
+              r[6] = (r[6] + 1) & 0xFFFF;
+              if (reg9 === 6 && r[6] !== 0) {
+                const ss = MAX_MEMORY - r[6];
+                if (ss > maxStack) maxStack = ss;
+              }
+            } else if (eop === EOP_MVR) {
+              const val = r[(ir >>> 6) & 7];
+              r[reg9] = val;
+              if (reg9 === 6 && val !== 0) {
+                const ss = MAX_MEMORY - val;
+                if (ss > maxStack) maxStack = ss;
+              }
+            } else if (eop === EOP_SLL) {
+              const ct = (ir >>> 5) & 0xF;
+              const val = r[reg9];
+              c = (val >> (16 - ct)) & 1;
+              const res = (val << ct) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_SRL) {
+              const ct = (ir >>> 5) & 0xF;
+              const val = r[reg9];
+              c = (val >> (ct - 1)) & 1;
+              const res = val >>> ct;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_SRA) {
+              const ct = (ir >>> 5) & 0xF;
+              const val = r[reg9];
+              c = (val >> (ct - 1)) & 1;
+              const signBit = (val & 0x8000) ? (0xFFFF << (16 - ct)) : 0;
+              const res = ((val >> ct) | signBit) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_OR) {
+              const res = r[reg9] | r[(ir >>> 6) & 7];
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_XOR) {
+              const res = r[reg9] ^ r[(ir >>> 6) & 7];
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_MUL) {
+              const res = (r[reg9] * r[(ir >>> 6) & 7]) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_DIV && r[(ir >>> 6) & 7] !== 0) {
+              const res = Math.trunc(((r[reg9] << 16) >> 16) / ((r[(ir >>> 6) & 7] << 16) >> 16)) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_REM && r[(ir >>> 6) & 7] !== 0) {
+              const res = (((r[reg9] << 16) >> 16) % ((r[(ir >>> 6) & 7] << 16) >> 16)) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_ROL) {
+              const ct = (ir >>> 5) & 0xF;
+              const val = r[reg9];
+              c = (val >> (16 - ct)) & 1;
+              const res = ((val << ct) | (val >> (16 - ct))) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else if (eop === EOP_ROR) {
+              const ct = (ir >>> 5) & 0xF;
+              const val = r[reg9];
+              c = (val >> (ct - 1)) & 1;
+              const res = ((val >> ct) | (val << (16 - ct))) & 0xFFFF;
+              r[reg9] = res;
+              n = (res >>> 15) & 1;
+              z = res === 0 ? 1 : 0;
+            } else {
+              // SEXT, LCC+ RAND, DIV/REM by zero, or unknown eopcode: delegate
+              this.pc = pc; this.ir = ir;
+              this.n = n; this.z = z; this.c = c; this.v = v;
+              this.memMax = memMax; this.maxStackSize = maxStack;
+              this.instructionsExecuted += pending;
+              total += pending;
+              pending = 0;
+              this.dr = reg9; this.sr = reg9; this.sr1 = (ir >>> 6) & 7;
+              this.eopcode = eop;
+              synced = true;
+              this.executeCase10();
+              pc = this.pc; n = this.n; z = this.z; c = this.c; v = this.v;
+              memMax = this.memMax;
+              synced = false;
+            }
+            if (reg9 === 6 && eop !== EOP_PUSH && eop !== EOP_POP && r[6] !== 0) {
+              const ss = MAX_MEMORY - r[6];
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 11: { // SUB
+            const dr = (ir >>> 9) & 7;
+            const x = r[(ir >>> 6) & 7];
+            const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+            const uy = (-y) & 0xFFFF;
+            const sum = x + uy;
+            const res = sum & 0xFFFF;
+            n = (res >>> 15) & 1;
+            z = res === 0 ? 1 : 0;
+            c = (sum >>> 16) & 1;
+            v = ((~(x ^ uy) & (x ^ res)) >>> 15) & 1;
+            r[dr] = res;
+            if (dr === 6 && res !== 0) {
+              const ss = MAX_MEMORY - res;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 12: { // JMP / RET
+            pc = (r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF;
+            break;
+          }
+          case 13: { // MVI
+            const dr = (ir >>> 9) & 7;
+            const val = ((ir << 23) >> 23) & 0xFFFF;
+            r[dr] = val;
+            if (dr === 6 && val !== 0) {
+              const ss = MAX_MEMORY - val;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          case 14: { // LEA
+            const dr = (ir >>> 9) & 7;
+            const val = (pc + ((ir << 23) >> 23)) & 0xFFFF;
+            r[dr] = val;
+            if (dr === 6 && val !== 0) {
+              const ss = MAX_MEMORY - val;
+              if (ss > maxStack) maxStack = ss;
+            }
+            break;
+          }
+          default: { // TRAP
+            const reg9 = (ir >>> 9) & 7;
+            this.pc = pc; this.ir = ir;
+            this.n = n; this.z = z; this.c = c; this.v = v;
+            this.memMax = memMax; this.maxStackSize = maxStack;
+            this.instructionsExecuted += pending;
+            total += pending;
+            pending = 0;
+            this.dr = reg9; this.sr = reg9; this.trapvec = ir & 0xFF;
+            synced = true;
+            this.executeTRAP();
+            pc = this.pc; n = this.n; z = this.z; c = this.c; v = this.v;
+            memMax = this.memMax;
+            synced = false;
+            if (r[6] !== 0) {
+              const ss = MAX_MEMORY - r[6];
+              if (ss > maxStack) maxStack = ss;
+            }
+            pending++;
+            if (this.debugMode || this.traceMode || this.debugBreakpoint !== null) {
+              return total + pending;
+            }
+            continue;
+          }
+        }
+        pending++;
+        if (r[6] !== 0) {
+          const ss = MAX_MEMORY - r[6];
+          if (ss > maxStack) maxStack = ss;
+        }
+      }
+    } finally {
+      if (!synced) {
+        this.pc = pc;
+        this.ir = ir;
+        this.n = n;
+        this.z = z;
+        this.c = c;
+        this.v = v;
+        this.memMax = memMax;
+        this.maxStackSize = maxStack;
+        this.instructionsExecuted += pending;
+        total += pending;
+      }
+    }
+    return total;
   }
 
   /**
@@ -764,6 +1128,11 @@ class Interpreter {
 
   // @todo #252:45m/DEV decomplect: lift traceMode source-emit + the post-execute register/flag diff printer (diffRegisters) out of this execution core into an observer that step() calls (step returns a delta). Blocked by #251. See #246 H1b
   step() {
+    if (!this.debugMode && !this.traceMode && this.debugBreakpoint === null) {
+      this._stepFast();
+      return;
+    }
+
     // Fetch instruction
     this.ir = this.mem[this.pc++];
     // Decode the instruction word into a plain value (pure — writes nothing to
@@ -794,6 +1163,8 @@ class Interpreter {
 
     const prevRegs = this.r.slice(); // saves r0–r7
     const prevPC = this.pc; // saves the previous PC value
+    this.flagsSet = false;
+    this.hasJumped = false;
 
     // Execute instruction
     switch (this.opcode) {
@@ -900,6 +1271,219 @@ class Interpreter {
     // Track max stack size
     let sp = this.r[6];
     let stackSize = sp === 0 ? 0 : MAX_MEMORY - sp;
+    if (stackSize > this.maxStackSize) {
+      this.maxStackSize = stackSize;
+    }
+  }
+
+  /**
+   * Allocation-free single-instruction fast path used by step() when neither
+   * debugMode, traceMode, nor a breakpoint is active. Respects storeMem(),
+   * executeCase10() (for SEXT/extensions/errors), and executeTRAP() overrides.
+   */
+  _stepFast() {
+    const mem = this.mem;
+    const r = this.r;
+    const ir = mem[this.pc++];
+    this.ir = ir;
+
+    switch (ir >>> 12) {
+      case 0: { // BR
+        const code = (ir >>> 9) & 7;
+        const met =
+          code === 7 ||
+          (code === 0 ? this.z === 1 :
+           code === 1 ? this.z === 0 :
+           code === 2 ? this.n === 1 :
+           code === 3 ? this.n === this.z :
+           code === 4 ? this.n !== this.v :
+           code === 5 ? (this.n === this.v && this.z === 0) :
+           this.c === 1);
+        if (met) this.pc = (this.pc + ((ir << 23) >> 23)) & 0xFFFF;
+        break;
+      }
+      case 1: { // ADD
+        const dr = (ir >>> 9) & 7;
+        const x = r[(ir >>> 6) & 7];
+        const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+        const sum = x + y;
+        const res = sum & 0xFFFF;
+        this.n = (res >>> 15) & 1;
+        this.z = res === 0 ? 1 : 0;
+        this.c = (sum >>> 16) & 1;
+        this.v = ((~(x ^ y) & (x ^ res)) >>> 15) & 1;
+        r[dr] = res;
+        break;
+      }
+      case 2: // LD
+        r[(ir >>> 9) & 7] = mem[(this.pc + ((ir << 23) >> 23)) & 0xFFFF];
+        break;
+      case 3: { // ST
+        const addr = (this.pc + ((ir << 23) >> 23)) & 0xFFFF;
+        this.storeMem(addr, r[(ir >>> 9) & 7]);
+        if (addr > this.memMax) this.memMax = addr;
+        break;
+      }
+      case 4: // BL / BLR
+        r[7] = this.pc;
+        this.pc = (ir & 0x800)
+          ? ((this.pc + ((ir << 21) >> 21)) & 0xFFFF)
+          : ((r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF);
+        break;
+      case 5: { // AND
+        const dr = (ir >>> 9) & 7;
+        const x = r[(ir >>> 6) & 7];
+        const res = ((ir & 0x20) ? (x & ((ir << 27) >> 27)) : (x & r[ir & 7])) & 0xFFFF;
+        r[dr] = res;
+        this.n = (res >>> 15) & 1;
+        this.z = res === 0 ? 1 : 0;
+        break;
+      }
+      case 6: // LDR
+        r[(ir >>> 9) & 7] = mem[(r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF];
+        break;
+      case 7: // STR
+        this.storeMem((r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF, r[(ir >>> 9) & 7]);
+        break;
+      case 8: { // CMP
+        const x = r[(ir >>> 6) & 7];
+        const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+        const uy = (-y) & 0xFFFF;
+        const sum = x + uy;
+        const res = sum & 0xFFFF;
+        this.n = (res >>> 15) & 1;
+        this.z = res === 0 ? 1 : 0;
+        this.c = (sum >>> 16) & 1;
+        this.v = ((~(x ^ uy) & (x ^ res)) >>> 15) & 1;
+        break;
+      }
+      case 9: { // NOT
+        const res = (~r[(ir >>> 6) & 7]) & 0xFFFF;
+        r[(ir >>> 9) & 7] = res;
+        this.n = (res >>> 15) & 1;
+        this.z = res === 0 ? 1 : 0;
+        break;
+      }
+      case 10: { // Extended
+        const eop = ir & 0x1F;
+        const reg9 = (ir >>> 9) & 7;
+        if (eop === EOP_PUSH) {
+          const sp = (r[6] - 1) & 0xFFFF;
+          r[6] = sp;
+          this.storeMem(sp, r[reg9]);
+        } else if (eop === EOP_POP) {
+          r[reg9] = mem[r[6]];
+          r[6] = (r[6] + 1) & 0xFFFF;
+        } else if (eop === EOP_MVR) {
+          r[reg9] = r[(ir >>> 6) & 7];
+        } else if (eop === EOP_SLL) {
+          const ct = (ir >>> 5) & 0xF;
+          const val = r[reg9];
+          this.c = (val >> (16 - ct)) & 1;
+          const res = (val << ct) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_SRL) {
+          const ct = (ir >>> 5) & 0xF;
+          const val = r[reg9];
+          this.c = (val >> (ct - 1)) & 1;
+          const res = val >>> ct;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_SRA) {
+          const ct = (ir >>> 5) & 0xF;
+          const val = r[reg9];
+          this.c = (val >> (ct - 1)) & 1;
+          const signBit = (val & 0x8000) ? (0xFFFF << (16 - ct)) : 0;
+          const res = ((val >> ct) | signBit) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_OR) {
+          const res = r[reg9] | r[(ir >>> 6) & 7];
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_XOR) {
+          const res = r[reg9] ^ r[(ir >>> 6) & 7];
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_MUL) {
+          const res = (r[reg9] * r[(ir >>> 6) & 7]) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_DIV && r[(ir >>> 6) & 7] !== 0) {
+          const res = Math.trunc(((r[reg9] << 16) >> 16) / ((r[(ir >>> 6) & 7] << 16) >> 16)) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_REM && r[(ir >>> 6) & 7] !== 0) {
+          const res = (((r[reg9] << 16) >> 16) % ((r[(ir >>> 6) & 7] << 16) >> 16)) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_ROL) {
+          const ct = (ir >>> 5) & 0xF;
+          const val = r[reg9];
+          this.c = (val >> (16 - ct)) & 1;
+          const res = ((val << ct) | (val >> (16 - ct))) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else if (eop === EOP_ROR) {
+          const ct = (ir >>> 5) & 0xF;
+          const val = r[reg9];
+          this.c = (val >> (ct - 1)) & 1;
+          const res = ((val >> ct) | (val << (16 - ct))) & 0xFFFF;
+          r[reg9] = res;
+          this.n = (res >>> 15) & 1;
+          this.z = res === 0 ? 1 : 0;
+        } else {
+          this.dr = reg9; this.sr = reg9; this.sr1 = (ir >>> 6) & 7;
+          this.eopcode = eop;
+          this.executeCase10();
+        }
+        break;
+      }
+      case 11: { // SUB
+        const dr = (ir >>> 9) & 7;
+        const x = r[(ir >>> 6) & 7];
+        const y = (ir & 0x20) ? (((ir << 27) >> 27) & 0xFFFF) : r[ir & 7];
+        const uy = (-y) & 0xFFFF;
+        const sum = x + uy;
+        const res = sum & 0xFFFF;
+        this.n = (res >>> 15) & 1;
+        this.z = res === 0 ? 1 : 0;
+        this.c = (sum >>> 16) & 1;
+        this.v = ((~(x ^ uy) & (x ^ res)) >>> 15) & 1;
+        r[dr] = res;
+        break;
+      }
+      case 12: // JMP / RET
+        this.pc = (r[(ir >>> 6) & 7] + ((ir << 26) >> 26)) & 0xFFFF;
+        break;
+      case 13: // MVI
+        r[(ir >>> 9) & 7] = ((ir << 23) >> 23) & 0xFFFF;
+        break;
+      case 14: // LEA
+        r[(ir >>> 9) & 7] = (this.pc + ((ir << 23) >> 23)) & 0xFFFF;
+        break;
+      default: { // TRAP
+        const reg9 = (ir >>> 9) & 7;
+        this.dr = reg9; this.sr = reg9;
+        this.trapvec = ir & 0xFF;
+        this.executeTRAP();
+        break;
+      }
+    }
+
+    this.instructionsExecuted++;
+    const sp = r[6];
+    const stackSize = sp === 0 ? 0 : MAX_MEMORY - sp;
     if (stackSize > this.maxStackSize) {
       this.maxStackSize = stackSize;
     }

@@ -21,8 +21,8 @@ const {
 } = require('./constants');
 
 // Number of interpreter steps executed per setImmediate tick in runAsync().
-// Tuned for reasonable UI responsiveness in .ap games; adjust if lag is observed.
-const ASYNC_BATCH_SIZE = 500;
+// Tuned for smooth interactive frame rates in .ap games without starving I/O.
+const ASYNC_BATCH_SIZE = 20000;
 // Sound subsystem extracted to the shared SoundEngine (#1503, ADR 1502 §Q4) so core
 // LCC can reuse it without copy-paste. SOUND_SLOTS is re-exported below (same array)
 // for back-compat with InterpreterPlus.SOUND_SLOTS consumers.
@@ -243,9 +243,19 @@ class InterpreterPlus extends Interpreter {
       // exception (Node dumps a raw stack trace). Wrapping the per-tick stepping
       // funnels every batch's errors into one handler. (#1031)
       try {
-        for (let i = 0; i < ASYNC_BATCH_SIZE; i++) {
-          if (!this.running) break;
-          this.step();
+        if (
+          !this.debugMode &&
+          !this.traceMode &&
+          this.debugBreakpoint === null &&
+          this.step === Interpreter.prototype.step &&
+          this.storeMem === Interpreter.prototype.storeMem
+        ) {
+          this._runFastBatch(ASYNC_BATCH_SIZE);
+        } else {
+          for (let i = 0; i < ASYNC_BATCH_SIZE; i++) {
+            if (!this.running) break;
+            this.step();
+          }
         }
       } catch (error) {
         this.handleRuntimeError(error);
@@ -519,7 +529,7 @@ class InterpreterPlus extends Interpreter {
     const m = 0x10000;  // Modulus (2^16 for 16-bit)
 
     // Update seed using LCG formula, then apply three xorshift mixing steps
-    this.seed = (a * this.seed + c) % m;
+    this.seed = (a * this.seed + c) & 0xFFFF;
     this.seed ^= (this.seed << 13) & 0xFFFF;  // XOR shift left by 13
     this.seed ^= (this.seed >> 17) & 0xFFFF;  // XOR shift right by 17
     this.seed ^= (this.seed << 5) & 0xFFFF;   // XOR shift left by 5
