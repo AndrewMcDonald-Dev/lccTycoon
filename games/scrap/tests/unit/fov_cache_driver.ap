@@ -150,6 +150,8 @@ drv_w_y:
         halt
 
 ; Stubs required by actors.ap
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         ret
 ui_msg:

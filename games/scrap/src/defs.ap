@@ -109,6 +109,9 @@
         .define RK_ACCENT_A     24
         .define RK_ACCENT_B     25
         .define RK_FIX_SPENT    26      ; used-up fixture (dun_set(x, y, T_FIXTURE) refreshes it)
+        .define RK_SWITCH       27      ; FX_SWITCH not yet thrown
+        .define RK_SWITCH_ON    28      ; FX_SWITCH thrown
+        .define RK_HATCH        29      ; T_STAIRS while st_hatch > 0 (sealed; dun_set(stairs, T_STAIRS) refreshes it)
         .define RK_COUNT        32      ; band tables: 4 fov blocks x RK_COUNT words
         .define RK_SHIFT        5
         .define J_N             1       ; wall join mask bits
@@ -155,6 +158,8 @@
         .define F_CHARGES       3       ; uses left; 0 = spent
         .define FX_NONE         0
         .define FX_BAY          1       ; service bay: sacrifice a carried part to repair an attached one
+        .define FX_SWITCH       2       ; depth-1 gate switch: 'a' throws it (F_CHARGES 1 → 0); the last one thrown unseals the hatch
+        .define SWITCH_COUNT    2       ; gate switches on depth 1 (one per room, not the start/stairs/bay room)
         .define BAY_CHARGES     1
         .define BAY_MULT        2       ; bay repair = BAY_MULT x the part's recycle value, capped at missing integrity
 
@@ -368,7 +373,7 @@
         .define LOOT_MAX        5
 
 ; ---- enemies: type table (static act_types in actors.ap) + st_enemies pool ---
-        .define ETYPE_COUNT     9
+        .define ETYPE_COUNT     11
         .define ETYPE_SIZE      16
         .define ETYPE_SHIFT     4
         .define ET_NAME         0       ; address of name string
@@ -398,12 +403,15 @@
         .define EN_TINKER       7       ; 't' non-hostile worker, flees, drops utility parts
         .define EN_LEECH        8       ; 'l' melee, each hit also drains LEECH_DRAIN energy
         .define EN_SAPPER       9       ; 'x' arms next to the player, then detonates; also blows up when destroyed
+        .define EN_KILN         10      ; 'K' depth-6 guardian (never a random spawn): telegraphed zone strikes, tier-3 drop
+        .define EN_HATCH        11      ; 'H' depth-1 guardian at the sealed hatch: destroying it unseals the hatch
 ; AI kinds
         .define AI_MELEE        1
         .define AI_RANGED       2
         .define AI_TURRET       3
         .define AI_WORKER       4
         .define AI_SAPPER       5       ; hunts like melee; adjacent: arm (EF_ARMED), then detonate
+        .define AI_GUARDIAN     6       ; never flees or wanders; in range + sight: marks a strike zone, resolves it on its next action
 ; enemy instance record
         .define MAX_ENEMIES     24
         .define ENEMY_SIZE      16
@@ -418,7 +426,11 @@
         .define E_TY            7
         .define E_ALERT         8       ; actions left before a hunting enemy gives up (0 idle)
         .define E_FLAGS         9       ; EF_* bits
-        .define E_SPARE         10      ; 10..15 free for the actors WP
+        .define E_PHASE         10      ; guardian: 0 = phase 1, 1 = phase 2 (entered at <= half hp)
+        .define E_SX            11      ; guardian: center of the marked strike zone
+        .define E_SY            12
+        .define E_STRIKE        13      ; guardian: 1 = a strike zone is marked and lands on its next action
+        .define E_SPARE         14      ; 14..15 free
 ; enemy states / flags
         .define ES_IDLE         0       ; wander
         .define ES_HUNT         1       ; chase / attack toward E_TX,E_TY
@@ -444,6 +456,12 @@
         .define BLAST_DMIN      4       ; blast damage to the player (one prt_damage hit, never misses)
         .define BLAST_DMAX      8
         .define BLAST_ROBOT     10      ; blast damage to each other robot in the radius
+; ---- guardians (AI_GUARDIAN; DESIGN.md "Guardians") ------------------------------
+        .define GUARD_DEPTH     6       ; EN_KILN guards the stairs here; EN_HATCH guards them on depth 1
+        .define GUARD_RADIUS    1       ; Chebyshev radius of a strike zone around E_SX/E_SY
+        .define GUARD_WINDUP    200     ; TU between marking a zone and the strike (phase 1)
+        .define GUARD_WINDUP2   150     ; same in phase 2
+        .define GUARD_ADDS      2       ; EN_HATCH: Flits called in once on entering phase 2 (EF_REINF)
 
 ; ---- floor alarm / reinforcements (W: actors, combat) -----------------------------------
         .define ALARM_MAX       250     ; st_alarm at which a reinforcement wave arrives
@@ -574,6 +592,10 @@
         .define GL_BAY          234     ; Ω service bay (T_FIXTURE), same in every depth band
         .define A_BAY           FG_BGREEN
         .define A_BAY_SPENT     FG_GRAY
+        .define GL_SWITCH       237     ; φ depth-1 gate switch (FX_SWITCH), every band
+        .define A_SWITCH        FG_BYELLOW      ; not yet thrown
+        .define A_SWITCH_ON     FG_BGREEN       ; thrown
+        .define A_HATCH         FG_BRED         ; '<' while the depth-1 hatch is sealed (RK_HATCH)
         .define A_FLOOR         FG_WHITE        ; visible tiles
         .define A_WALL          FG_BWHITE
         .define A_DOOR          FG_YELLOW
@@ -582,6 +604,7 @@
         .define A_MEMORY        FG_BLUE         ; remembered (known, not visible) tiles, any kind
         .define A_LOOK_BG       BG_BLUE         ; bg of the look cursor cell in MODE_LOOK
         .define A_TARGET_BG     BG_RED          ; bg of the targeted enemy in MODE_TARGET
+        .define A_STRIKE_BG     BG_RED          ; bg of visible tiles in a guardian's marked strike zone
         .define A_ARMED_BG      BG_MAGENTA      ; bg of an armed Sapper (EF_ARMED) on a visible tile (contrasts its bright-yellow 'x')
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY

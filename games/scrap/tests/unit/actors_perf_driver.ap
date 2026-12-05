@@ -132,6 +132,8 @@ drv_sn_tok:
         st r0, drv_cnt
         br drv_sn_lp
 
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         ret
 ui_msg:

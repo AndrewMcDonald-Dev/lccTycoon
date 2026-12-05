@@ -29,6 +29,7 @@
 ;; specials   st_specials MAX_SPECIALS × SPEC_SIZE (SP_*)        W: dungeon (per floor); read: actors (guards), items (loot)
 ;; run stats  st_stat_salvaged (player) st_stat_lost st_stat_recycled (parts); reset in main_new_game
 ;; route      st_route (ROUTE_* deck of this floor)  W: player (MODE_DECK pick), main (new game); read: main (seed, Relay reveal), actors, items, ui
+;; hatch      st_hatch (depth-1 seal: switches left, 0 open)  W: dungeon, actors; read: player, dungeon (RK_HATCH)
 ;; banner     st_banner (actions left showing the depth banner; set per floor, counted down by main_turn)  W: main; read: ui
 ; =====================================================================
 
@@ -132,3 +133,6 @@ st_specials:    .zero MAX_SPECIALS*SPEC_SIZE ; SP_* records, cleared + stamped b
 
 ; ---- forked climb (appended) ----
 st_route:       .word ROUTE_STANDARD ; ROUTE_* deck of the current floor (picked on the stairs) — W: player (MODE_DECK), main (new game); read: main, actors, items, ui
+
+; ---- guardians / surface hatch (appended) ----
+st_hatch:       .word 0             ; depth-1 hatch: gate switches still to throw, 0 = open (the stairs work) — W: dungeon (per floor), actors (act_hatch_open); read: player, render kinds

@@ -24,6 +24,9 @@
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = cause), every other living robot within BLAST_RADIUS takes BLAST_ROBOT via
 ;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set.
+;; cbt_strike        r0=enemy index             -> -        a guardian's marked strike lands: the player within GUARD_RADIUS of its (E_SX, E_SY) takes rng_range(ET_DMIN..ET_DMAX)
+;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = E_TYPE) reported like an enemy hit; outside it, "<name>'s strike hits nothing." (A_DIM).
+;;                   cbt_damage_enemy: destroying an EN_HATCH also calls act_hatch_open(1).
 ; ---------------------------------------------------------------------
 
 ; Offsets from st_game_state (see src/state.ap)
@@ -1063,6 +1066,121 @@ cbt_bl_out:
         pop r0
         ret
 
+; ---- guardian strike ----------------------------------------------------------
+; cbt_strike r0=enemy index -> -
+; Locals relative to fp:
+;   fp-1  tptr
+;   fp-3  cause (E_TYPE)
+;   fp-4  rolled dmg
+;   fp-5  slot hit
+;   fp-6  destroyed part id
+;   fp-8..-15  snapshot of st_slots[0..7].S_PART (sp = fp-15)
+cbt_strike:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 7+NUM_SLOTS
+
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_sk_out
+        mov r4, r0
+        ldr r0, r4, E_TYPE
+        str r0, fp, -3
+        bl act_type_info
+        cmp r0, 0
+        brz cbt_sk_out
+        str r0, fp, -1
+        ld r0, st_core_hp
+        cmp r0, 0
+        brp cbt_sk_alive
+        br cbt_sk_out
+cbt_sk_alive:
+        ldr r0, r4, E_SX
+        ldr r1, r4, E_SY
+        lea r4, st_game_state
+        ldr r2, r4, CBT_ST_PX
+        ldr r3, r4, CBT_ST_PY
+        bl dun_dist
+        cmp r0, GUARD_RADIUS
+        brgt cbt_sk_miss
+
+        ldr r4, fp, -1
+        ldr r0, r4, ET_DMIN
+        ldr r1, r4, ET_DMAX
+        bl rng_range
+        str r0, fp, -4
+
+        lea r1, st_slots
+        mov r2, sp
+        mov r3, NUM_SLOTS
+cbt_sk_snap:
+        ldr r4, r1, S_PART
+        str r4, r2, 0
+        add r1, r1, SLOT_SIZE
+        add r2, r2, 1
+        sub r3, r3, 1
+        brp cbt_sk_snap
+
+        ldr r0, fp, -4
+        sub r1, fp, 6
+        bl prt_damage
+        str r0, fp, -5
+        cmp r0, -2
+        brne cbt_sk_dealt
+        ldr r4, fp, -1          ; Barrier took all of it
+        ldr r0, r4, ET_NAME
+        bl ui_msg
+        lea r0, cbt_s_bar_abs
+        bl ui_msg_add
+        ld r0, st_absorbed
+        bl ui_msg_addn
+        lea r0, cbt_s_dot
+        bl ui_msg_add
+        br cbt_sk_out
+cbt_sk_dealt:
+        lea r4, st_game_state
+        ldr r1, r4, CBT_ST_GAME_STATE
+        cmp r1, GAME_DEAD
+        brne cbt_sk_msg
+        ldr r1, fp, -3
+        str r1, r4, CBT_ST_DEATH_CAUSE
+cbt_sk_msg:
+        ldr r4, fp, -1
+        ldr r0, r4, ET_NAME
+        ldr r1, fp, -5
+        ldr r2, fp, -4
+        mov r3, sp
+        mov r4, 0
+        bl cbt_post_player_hit
+        ldr r0, fp, -6
+        bl cbt_post_part_dest
+        br cbt_sk_out
+cbt_sk_miss:
+        ldr r4, fp, -1
+        ldr r0, r4, ET_NAME
+        bl ui_msg
+        lea r0, cbt_s_strike_miss
+        bl ui_msg_add
+        mov r0, A_DIM>>8
+        sll r0, 8
+        bl ui_msg_attr
+cbt_sk_out:
+        mov sp, fp
+        pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
 ; ---- damage enemy & handle destruction / drops ------------------------------
 ; r0 = enemy index, r1 = damage -> r0 = 1 destroyed, 0 still alive
 ; Locals relative to fp:
@@ -1140,6 +1258,12 @@ cbt_de_kills_sat:
         str r0, r4, CBT_ST_TARGET
 
 cbt_de_sap_chk:
+        ldr r0, fp, -6          ; the Hatch Warden falls: the surface hatch unseals
+        cmp r0, EN_HATCH
+        brnz cbt_de_sap_chk2
+        mov r0, 1
+        bl act_hatch_open
+cbt_de_sap_chk2:
         ; Sapper destroyed by anything detonates once (guarded by EF_BLOWN; no drop)
         ldr r4, fp, -2          ; tptr
         cmp r4, 0
@@ -1289,6 +1413,7 @@ cbt_s_hits:       .string " hits "
 cbt_s_for:        .string " for "
 cbt_s_dot:        .string "."
 cbt_s_misses:     .string " misses."
+cbt_s_strike_miss: .string "'s strike slams empty floor."
 cbt_s_misses_sp:  .string " misses "
 cbt_s_core:       .string "core"
 cbt_s_core_rams:  .string "Core rams "
