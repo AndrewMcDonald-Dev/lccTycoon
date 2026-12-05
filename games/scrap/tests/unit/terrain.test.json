@@ -1,0 +1,104 @@
+{
+  "game": "terrain_driver.ap",
+  "scenarios": [
+    {
+      "name": "st_mtype pure/mixed/none, rubble TU & crush, treads door-smash vs legs open, blast interior wall destruction, border safety, st_map_ver, st_rmap, no RNG, chain reentrancy",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_mtype": [1, 1, 1, 2, 3, 3, 4, 0, 0, 3],
+          "drv_rub_legs_tu": 125,
+          "drv_rub_legs_t": 6,
+          "drv_rub_whl_tu": 130,
+          "drv_rub_whl_t": 6,
+          "drv_rub_hov_tu": 50,
+          "drv_rub_hov_t": 6,
+          "drv_rub_mix_tu": 110,
+          "drv_rub_mix_t": 6,
+          "drv_rub_non_tu": 275,
+          "drv_rub_non_t": 6,
+          "drv_rub_trd_tu": 140,
+          "drv_rub_trd_t": 1,
+          "drv_rub_trd_ver": 1,
+          "drv_bump_tu": 100,
+          "drv_bump_tile": 6,
+          "drv_trd_wall_ret": 0,
+          "drv_trd_wall_tu": 0,
+          "drv_trd_wall_t": 2,
+          "drv_door_legs_t": 4,
+          "drv_door_legs_tu": 100,
+          "drv_door_legs_mh": 0,
+          "drv_door_mix_t": 4,
+          "drv_door_mix_mh": 0,
+          "drv_door_rk_pre": 12,
+          "drv_door_trd_t": 6,
+          "drv_door_trd_tu": 140,
+          "drv_door_trd_ver": 1,
+          "drv_door_rk_post": 8,
+          "drv_door_msg": "Treads smash the door.",
+          "drv_bl_rk8_pre": 10,
+          "drv_bl_rk12_pre": 16,
+          "drv_bl_rng_a": 19806,
+          "drv_bl_rng_b": 19806,
+          "drv_bl_ver_delta": 3,
+          "drv_bl_row": [2, 6, 6, 6, 2],
+          "drv_bl_keep_flr": 1,
+          "drv_bl_keep_door": 3,
+          "drv_bl_keep_str": 5,
+          "drv_bl_rk8_post": 8,
+          "drv_bl_rk12_post": 8,
+          "drv_brd_tl": [2, 2, 2, 6, 6],
+          "drv_brd_br": [2, 2, 2, 6],
+          "drv_brd_edge": [2, 6],
+          "drv_chain_w0": 6,
+          "drv_chain_w1": 6
+        }
+      }
+    },
+    {
+      "name": "rendered scene: treads smash door with message, crush rubble to floor with no surcharge, Sapper blast breaches interior wall and refreshes box-drawing joins",
+      "clock": 100,
+      "keys": "v l l l",
+      "frames": 4,
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mtype": 3,
+          "st_time": 420,
+          "st_px": 13,
+          "st_py": 10
+        },
+        "frames": [
+          {
+            "frame": 0,
+            "screen": {
+              "contains": [
+                "═══╬",
+                "@+"
+              ]
+            }
+          },
+          {
+            "frame": 1,
+            "screen": {
+              "contains": [
+                "Treads smash the door.",
+                "═══╩═══════"
+              ]
+            }
+          },
+          {
+            "frame": 3,
+            "screen": {
+              "contains": [
+                "Sapper explodes!",
+                "═══╝,,,════",
+                ",·@"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

@@ -12,8 +12,9 @@
 ;; prt_init         ()               -> -        new game: starting loadout (2× PT_STUB_LEGS, PT_CELL_PACK, PT_RIVET_GUN, PT_SPARK_PROD, all at full integrity), empty
 ;;                   inventory, st_core_hp=CORE_MAX, prt_recalc, st_energy=st_energy_max, accumulators 0
 ;; prt_recalc       ()               -> -        recompute st_move_cost (avg P_M_COST of attached propulsion, +LIMP_EXTRA if only one, CRAWL_COST if none), st_evade (best
-;;                   P_M_EVADE), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP; clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus
-;;                   (targeting), st_repair_turns (best repair part), st_shield and st_salvage (best matching P_U_VALUE, 0 none)
+;;                   P_M_EVADE), st_mtype (shared MT_* of all attached propulsion, 0 if none or mixed), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP;
+;;                   clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus (targeting), st_repair_turns (best repair part), st_shield and st_salvage
+;;                   (best matching P_U_VALUE, 0 none)
 ;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_COUNT
 ;; prt_name         r0=part id       -> r0=name string ("-" for PART_NONE / invalid)
 ;; prt_kind         r0=part id       -> r0=PK_* (PK_NONE for invalid)
@@ -137,6 +138,7 @@ prt_sf_done:
 ;   fp-8  repair_turns
 ;   fp-9  shield
 ;   fp-10 salvage
+;   fp-11 mtype
 prt_recalc:
         push r0
         push r1
@@ -146,7 +148,7 @@ prt_recalc:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 10
+        sub sp, sp, 11
         mov r0, 0
         str r0, fp, -1          ; prop_count = 0
         str r0, fp, -2          ; prop_sum = 0
@@ -155,6 +157,7 @@ prt_recalc:
         str r0, fp, -8          ; repair_turns = 0
         str r0, fp, -9
         str r0, fp, -10
+        str r0, fp, -11         ; mtype = 0
         mov r0, CORE_REGEN
         str r0, fp, -4          ; regen = CORE_REGEN
         mov r0, CORE_ECAP
@@ -236,6 +239,18 @@ prt_rc_prop:
         ldr r2, fp, -1
         add r2, r2, 1
         str r2, fp, -1
+        ldr r1, r0, P_M_TYPE
+        cmp r2, 1
+        brnz prt_rc_mt_chk
+        str r1, fp, -11
+        br prt_rc_mt_done
+prt_rc_mt_chk:
+        ldr r2, fp, -11
+        cmp r1, r2
+        bre prt_rc_mt_done
+        mov r2, 0
+        str r2, fp, -11
+prt_rc_mt_done:
         ldr r1, r0, P_M_COST
         ldr r2, fp, -2
         add r2, r2, r1
@@ -318,11 +333,13 @@ prt_rc_s_cap:
 prt_rc_s_ok:
         str r0, r4, PRT_ST_SIGHT
 
-        ; st_acc_bonus, st_repair_turns
+        ; st_acc_bonus, st_repair_turns, st_mtype
         ldr r0, fp, -9
         st r0, st_shield
         ldr r0, fp, -10
         st r0, st_salvage
+        ldr r0, fp, -11
+        st r0, st_mtype
         ldr r0, fp, -7
         str r0, r4, PRT_ST_ACC_BONUS
         ldr r0, fp, -8

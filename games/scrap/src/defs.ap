@@ -94,7 +94,7 @@
         .define T_DOOR          3       ; closed door: walkable (opens when entered), blocks sight
         .define T_DOOR_OPEN     4       ; open door: walkable, see-through
         .define T_STAIRS        5       ; '<' up to the next (shallower) depth
-        .define T_RUBBLE        6       ; floor variant (cosmetic), walkable, see-through
+        .define T_RUBBLE        6       ; rubble: walkable, see-through; slows legs/wheels, crushed by treads
         .define T_FIXTURE       7       ; fixture (st_fixtures record at this tile), walkable, see-through; items never land here
         .define T_KIND_COUNT    8
 ; st_rmap render kind per tile (W: dungeon, from st_map; read: render, ui_tile_name). A pure
@@ -185,6 +185,8 @@
 ; player movement cost by propulsion (P_M_COST in the catalog); no propulsion:
         .define CRAWL_COST      250     ; core dragging itself
         .define LIMP_EXTRA      30      ; only one propulsion part attached: + this
+        .define RUBBLE_LEGS     25      ; extra TU entering T_RUBBLE on legs / mixed / none
+        .define RUBBLE_WHEELS   60      ; extra TU entering T_RUBBLE on wheels
 
 ; ---- core & derived stats ------------------------------------------------
         .define CORE_MAX        40      ; core integrity; 0 = game over

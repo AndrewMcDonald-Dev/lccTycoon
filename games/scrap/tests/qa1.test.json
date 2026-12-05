@@ -2,8 +2,8 @@
   "scenarios": [
     {
       "name": "regression: an enemy's hit message comes before the '<part> destroyed!' it caused",
-      "clock": 28,
-      "keys": "<enter> h*2 y l*3 u*3 k*2 u*7 y n j*2 b h*3 b*2 h*13 y k y*2 k y k*2 y*2 k*2 F*2 k*4 y l*2 b j*2 b*3 h*3 y k*6 y h F*2 h*5 y j*2 b y h y h*12 g e1 l n <lt> j*2 n j*2 F*4",
+      "clock": 10,
+      "keys": "<enter> j*4 F*4 j*3 n l*3 u k*2 u l*25 u F*4 k*7 <lt> u*2 k*2 F*8 k*3 y h*9 F*6 h F*2 h*4 y*3 k*2 F*9",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
@@ -12,7 +12,7 @@
         },
         "screen": {
           "matches": [
-            "Rifler hits Rivet Gun for 5\\.\\s*\\n\\s*Rivet Gun destroyed!"
+            "Rifler hits Rivet Gun for 4\\.\\s*\\n\\s*Rivet Gun destroyed!"
           ]
         }
       }
@@ -37,27 +37,27 @@
       }
     },
     {
-      "name": "scripted run (clock 123): climbs 10 -> 6 salvaging parts, dies to a Watcher; death screen shows cause and score",
-      "clock": 123,
-      "keys": "<enter> l*7 F*5 l*5 u*2 l*2 y k*3 u l*2 k*2 u l F*4 n j n*2 g e1 l*3 u l*7 j*7 n l*3 u*2 k*15 F u*3 k g e1 l n*2 <lt> k*2 u*2 k u l*5 F*5 l*2 F l*5 n l F l*2 F*2 l j*3 g e1 l*3 u*2 k*2 y*2 g e1 n*3 l*16 u k*6 u l*2 u*2 <lt> j b*2 j*2 b h*8 F h*5 F*5 h*3 b*3 g e2 k*10 y h*3 k*2 l j l k l j l j l k y k*4 y h*3 F h F*5 h*11 b j*5 b*4 h*3 y F*2 k*6 <lt> k*2 h*6 l*4 u*2 k F*2 k*2 y h*13 j n*2 j*3 b F*3 h*7 y g e3 h y k*2 y h j*7 b h y k y k*5 y h*2 F*4 h F h*9 y*3 k*3 y h*5 b <lt> j l j*2 b l h b*2 j*4 n l*11 F*2 l*3 u*3 k*5 F*6 k*2 F k F*2 u*3 g e4 l n*3 F*4 j*5 n*2 l*8 n l*7 u .*137 e4 b*14 .*44 _2",
+      "name": "scripted run (clock 12): climbs 10 -> 3 salvaging parts, dies to a Watcher; death screen shows cause and score",
+      "clock": 12,
+      "keys": "<enter> b h*4 y k*4 y h*3 y h*2 F*5 h y*4 k*4 y h*7 b j b F*2 h*6 y*4 h b <lt> h g e1 y*2 h*5 y*4 k*4 y h*4 F*6 h*7 b*2 h*4 y <lt> h*5 b h*2 j*2 b h*4 F*13 h g h*3 b*2 j*2 F*3 b h*2 b*2 h*12 y*2 <lt> j*9 b F*6 h g h*6 b*2 h y k y*4 F*4 y*2 h*14 b*3 j*2 F*3 j F*3 b h*3 b*2 y k*7 F*3 k*4 y*3 F h*3 F b j*6 n*2 <lt> b h*4 y k y*5 k*2 y h*2 y h*4 b F*3 j*5 b h*4 b h*9 y*2 k*4 F k*4 <lt> k*5 F u F*6 u l*2 u l*10 u l*6 n F n j*3 n*3 l*8 u*2 k*4 y g y <lt> l*2 n l*3 n j*5 n l n*4 j*2 F*3 n F*4 l*2 n l F*9 u k g e4 k*6 u l*3 n*2 <lt> l*2 u l*5 n l*2 n l*11 u*3 l*5 n*2 j n l n j*5 .*28 _2",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 500000,
         "memory": {
           "st_game_state": 2,
           "st_core_hp": 0,
-          "st_depth": 6,
-          "st_depth_best": 6,
-          "st_kills": 15,
+          "st_depth": 3,
+          "st_depth_best": 3,
+          "st_kills": 18,
           "st_death_cause": 4,
-          "st_turn": 672,
-          "st_stat_salvaged": 7
+          "st_turn": 512,
+          "st_stat_salvaged": 5
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
-            "Destroyed by: Watcher at Depth 6",
-            "FINAL SCORE:            550"
+            "Destroyed by: Watcher at Depth 3",
+            "FINAL SCORE:            880"
           ]
         }
       }
@@ -129,13 +129,13 @@
     {
       "name": "scripted run (clock 4): a Watcher kill drops a Pulse Rifle on the floor",
       "clock": 4,
-      "keys": "<enter> b*2 h*6 b j*9 F b*3 h*4 b*2 h y k*3 F*3 k*7 y F*2 y h F h*7 F*2 h*2 g e1 h*3 b*2 j b*2 <lt> l*6 u k*5 f]f k*2 F k F k u*2 g e1 l*3 u l*9 u l u*2 l F*8 l*2 F l u k u <lt> h*4 j b j*6 b h*11 F*7",
+      "keys": "<enter> b*2 h*6 b j*9 F*3 b h*4 b*2 h y k*9 y F*8 y h*12 b F*2 b j b*2 <lt> n l*2 n*2 j*9 n l*2 F*5 l F*9 l*5 u*3 l*3 F*3 u <lt> l n*2 F*6 l*2 F l*3 n*4 j*5 n l*2 n*4 l*2 F*12 l g l*3 u*3 <lt> u*2 l*8 u*4 k*4 F*6 k g k*2 u l u l*15 n l*10 n <lt> h*6 b h y k*9 y h y h*4 b j*5 F*10 k*5 y h*10 b j*14 n*4 <lt> h*2 y*3 h*4 F*3 h*2 b j*7 F*3 e2 F*5 b h b*3 h*8 F*3 h*5 y*2 h*6 y h*2 F*5 h*2 g y k F*11",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
         "memory": {
-          "st_depth": 8,
-          "st_kills": 8
+          "st_depth": 5,
+          "st_kills": 17
         },
         "screen": {
           "contains": [
@@ -147,7 +147,7 @@
     {
       "name": "scripted run (clock 5): after losing both legs, attaching salvaged Grip Treads restores propulsion",
       "clock": 5,
-      "keys": "<enter> k u k*5 u*3 k u l*3 u l*3 n l*12 n l*3 n*3 j*5 n*2 g .*41 e1 h",
+      "keys": "<enter> k u k*5 u*3 k u l*3 u l*3 n l*12 n l*3 n*3 j*5 n*2 g .*41 e1 h m",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
@@ -162,7 +162,8 @@
         },
         "screen": {
           "contains": [
-            "Move 170"
+            "Move 170",
+            "Attached Grip Treads."
           ]
         },
         "frames": [
@@ -199,7 +200,8 @@
             "frame": 89,
             "screen": {
               "contains": [
-                "Attached Grip Treads."
+                "P Grip Treads",
+                "Move 170"
               ]
             }
           }

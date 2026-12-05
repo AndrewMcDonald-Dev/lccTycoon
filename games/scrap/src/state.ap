@@ -19,7 +19,7 @@
 ;; st_msg_text MSG_COUNT × MSG_LEN strings + st_msg_attr/head   W: ui_msg*
 ;; st_screen  100x30 display block (header + st_cells), bound by main; regions in defs.ap
 ;; player     st_px st_py st_ply_next st_core_hp st_energy      W: player (pos/time), parts (hp/energy), combat
-;; derived    st_move_cost st_regen st_energy_max st_sight st_acc_bonus st_evade st_repair_turns  W: prt_recalc only
+;; derived    st_move_cost st_regen st_energy_max st_sight st_acc_bonus st_evade st_repair_turns st_mtype  W: prt_recalc only
 ;; game       st_game_state st_mode st_depth st_turn st_time st_kills st_target st_climb st_death_cause
 ;; controls   st_auto st_auto_dx st_auto_dy st_auto_steps st_look_x st_look_y st_wpn_off  W: player (st_wpn_off also parts, when a slot is emptied)
 ;; alarm      st_alarm st_alarm_acc st_alarm_waves                W: actors (reset per floor in act_spawn_floor), combat (cbt_blast adds ALARM_BLAST to st_alarm)
@@ -121,3 +121,6 @@ st_bay_slot:    .word 0             ; loadout slot picked in MODE_BAY_SLOT, repa
 
 ; ---- depth banner (appended) ----
 st_banner:      .word 0             ; player actions left showing the floor-arrival depth banner, 0 hidden — W: main; read: ui
+
+; ---- propulsion trait (appended) ----
+st_mtype:       .word 0             ; shared MT_* of all attached propulsion, 0 if none or mixed — W: parts (prt_recalc)

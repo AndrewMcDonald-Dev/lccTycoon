@@ -36,8 +36,9 @@
 ;; ply_handle        ()            -> r0=PR_*  drain input until one action, quit or no key; with auto active, consume a key to stop or take one step on an empty frame
 ;; ply_key           r0=key        -> r0=PR_*  dispatch by st_mode. KEY_ESC reads a CSI arrow for map/look/close, or cancels and pushes a following non-CSI byte back
 ;; ply_auto_finish   ()            -> -       after an automatic step and world update, stop on safety conditions, full rest, stairs or look-cursor arrival
-;; ply_move          r0=dx r1=dy   -> r0=PR_*  enemy on the target tile → manual bump attack (TIME_MELEE) or automatic stop. Walkable and free → move (opens a closed door),
-;;                   cost st_move_cost, message naming any item on the new tile. Blocked → PR_NONE, no time.
+;; ply_move          r0=dx r1=dy   -> r0=PR_*  enemy on the target tile → manual bump attack (TIME_MELEE) or automatic stop. Walkable and free → move (closed door: opened,
+;;                   or MT_TREADS smashes it to T_RUBBLE with a message; T_RUBBLE: MT_TREADS crushes to T_FLOOR, MT_HOVER free, MT_WHEELS +RUBBLE_WHEELS, MT_LEGS/0 +RUBBLE_LEGS),
+;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile. Blocked → PR_NONE, no time.
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
 ;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry → PR_NONE
@@ -1183,20 +1184,52 @@ ply_mv_walk:
         cmp r0, 0
         brz ply_mv_blocked
 
-        ; Step onto (nx, ny)
-        str r2, r4, PLY_ST_PX
-        str r3, r4, PLY_ST_PY
-
-        ; Closed door opens when entered
+        ; Read target tile kind before stepping; keep surcharge in r3 across ply_mv_item
         mov r0, r2
         mov r1, r3
         bl dun_get
+        str r2, r4, PLY_ST_PX
+        str r3, r4, PLY_ST_PY
+        mov r1, r3              ; r1 = ny
+        mov r3, 0               ; r3 = rubble TU surcharge
+
+        ; Closed door: treads smash it to rubble; other propulsion opens it
         cmp r0, T_DOOR
-        brnz ply_mv_item
-        mov r0, r2
-        mov r1, r3
+        brnz ply_mv_chk_rub
+        mov r0, r2              ; r0 = nx
+        ld r2, st_mtype
+        cmp r2, MT_TREADS
+        bre ply_mv_smash_door
         mov r2, T_DOOR_OPEN
         bl dun_set              ; opens door and bumps st_map_ver
+        br ply_mv_item
+ply_mv_smash_door:
+        mov r2, T_RUBBLE
+        bl dun_set              ; smashes door to rubble and bumps st_map_ver
+        lea r0, ply_s_door_smash
+        bl ui_msg
+        br ply_mv_item
+
+        ; Rubble: treads crush to floor (free), hover free, wheels +RUBBLE_WHEELS, legs/mixed/none +RUBBLE_LEGS
+ply_mv_chk_rub:
+        cmp r0, T_RUBBLE
+        brnz ply_mv_item
+        ld r0, st_mtype
+        cmp r0, MT_TREADS
+        bre ply_mv_crush_rub
+        cmp r0, MT_HOVER
+        bre ply_mv_item
+        cmp r0, MT_WHEELS
+        bre ply_mv_rub_whl
+        mov r3, RUBBLE_LEGS
+        br ply_mv_item
+ply_mv_rub_whl:
+        mov r3, RUBBLE_WHEELS
+        br ply_mv_item
+ply_mv_crush_rub:
+        mov r0, r2              ; r0 = nx (r1 = ny)
+        mov r2, T_FLOOR
+        bl dun_set              ; crushes rubble to floor and bumps st_map_ver
 
 ply_mv_item:
         ; A charged fixture on the new tile announces itself (items never share it)
@@ -1229,6 +1262,7 @@ ply_mv_item2:
 
 ply_mv_spend:
         ldr r0, r4, PLY_ST_MOVE_COST
+        add r0, r0, r3
         bl ply_act
         br ply_mv_ret
 
@@ -1849,6 +1883,7 @@ ply_s_nostairs: .string "No stairs here."
 ply_s_fire_held:    .string " on hold."
 ply_s_fire_ready:   .string " ready."
 ply_s_door_closed:  .string "Door closed."
+ply_s_door_smash:   .string "Treads smash the door."
 ply_s_no_door:      .string "No open door there."
 ply_s_door_blocked: .string "Doorway blocked."
 ply_s_auto_hostile: .string "Hostile in view."

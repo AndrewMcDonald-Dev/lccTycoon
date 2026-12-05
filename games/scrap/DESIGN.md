@@ -167,8 +167,8 @@ the robot types are `act_types` in actors.ap.
 
 - **Map** `st_map: .zero MAP_SIZE` (64x24 = 1536 words), index `(y<<6)|x`, one T_* kind
   per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks), 1 T_FLOOR, 2 T_WALL,
-  3 T_DOOR (closed: walkable, opaque; opens when entered), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
-  6 T_RUBBLE (floor variant), 7 T_FIXTURE (`st_fixtures`). Written only by dungeon (`dun_set`, also for door opening).
+  3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
+  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`). Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
 - **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_COUNT` = 32. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
@@ -193,8 +193,9 @@ the robot types are `act_types` in actors.ap.
 - **Player** `st_px/st_py`, `st_ply_next` (TU), `st_core_hp` (0..CORE_MAX 40),
   `st_energy` (0..st_energy_max), regen/repair accumulators.
 - **Derived stats** (written only by `prt_recalc`): `st_move_cost`, `st_regen`,
-  `st_energy_max`, `st_sight`, `st_acc_bonus`, `st_evade`, `st_repair_turns`, plus
-  v2 `st_shield` and `st_salvage`.
+  `st_energy_max`, `st_sight`, `st_acc_bonus`, `st_evade`, `st_repair_turns`, `st_mtype`
+  (shared `MT_*` of all attached propulsion, or 0 if none/mixed), plus v2 `st_shield` and
+  `st_salvage`.
 - **Game** `st_game_state` (GAME_TITLE/PLAY/DEAD/WON), `st_mode` (MODE_MAP..MODE_BAY_PART,
   incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART), `st_depth` (10..1), `st_depth_best`, `st_turn`
   (player actions), `st_time` (scheduler clock, TU), `st_kills`, `st_target` (enemy index
@@ -233,7 +234,7 @@ the robot types are `act_types` in actors.ap.
 | Conduit Works | 7–4 | single-line cyan (`─│`) | `·` gray | yellow | gray | white `:` grating / cyan `∙` cable studs |
 | Intake Shafts | 3–1 | bright-white double-H / single-V (`═│`) | `·` white | bright cyan | green | gray `∙` grit / green `"` moss tufts |
 
-- **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions); gameplay only calls `dun_set` for door open/close, which never changes joinability, and any future bulk wall-destruction feature should rebuild with `dun_rk_all` instead of per-tile `dun_set`. A plain-ASCII fallback tile set is deliberately deferred to issue #13 (host-side glyph packs).
+- **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions). That keeps wall joins current after door open/close, tread door-smashing, and Sapper blast breaches without extra work. A plain-ASCII fallback tile set is deliberately deferred to issue #13 (host-side glyph packs).
 
 ## Part catalog
 
@@ -306,6 +307,16 @@ SPAWN_SAFE 6 tiles of the player.
   - menus, targeting, help and blocked moves cost nothing
 - Move cost is the average P_M_COST of the attached propulsion parts, +LIMP_EXTRA 30
   with only one, and CRAWL_COST 250 with none.
+- **Propulsion terrain traits (`st_mtype`):** `prt_recalc` sets `st_mtype` to the `MT_*`
+  shared by every attached propulsion part (0 if none or mixed). When the player actually
+  steps onto a tile (never on bump attacks or blocked moves):
+  - **Legs** (or mixed / no propulsion): entering `T_RUBBLE` adds `RUBBLE_LEGS` (+25 TU).
+  - **Wheels**: entering `T_RUBBLE` adds `RUBBLE_WHEELS` (+60 TU).
+  - **Treads**: entering `T_RUBBLE` crushes it to `T_FLOOR` with no surcharge; entering a
+    closed door (`T_DOOR`) smashes it into `T_RUBBLE` (`Treads smash the door.`) instead of
+    opening it. Treads do not breach intact walls.
+  - **Hover**: entering `T_RUBBLE` incurs no surcharge and leaves the rubble intact.
+  Enemies are unaffected by rubble terrain.
 - `act_run` then lets enemies act in E_NEXT order while `E_NEXT < st_ply_next`. Each
   enemy action adds ET_SPEED for a step, ET_ATK_TIME for an attack, or TIME_WAIT. Then
   `st_time = st_ply_next`. When the clock reaches TIME_REBASE (16384), act_run
@@ -566,7 +577,10 @@ Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accu
   as a kill (unless `EF_REINF`) and then detonates on its tile; the only exception is the
   Sapper that detonates itself next to the player, which is removed with no kill and no
   drop. `EF_BLOWN` ensures each Sapper blasts at most once so chain reactions always
-  terminate.
+  terminate. After the damage steps, every interior `T_WALL` (`1 ≤ x ≤ MAP_W-2`,
+  `1 ≤ y ≤ MAP_H-2`) within `BLAST_RADIUS` becomes `T_RUBBLE` via `dun_set` (no RNG used;
+  border walls and non-wall tiles are untouched; `st_map_ver` bumps and neighboring wall
+  joins refresh automatically).
 
 ### Floor alarm and reinforcements
 
