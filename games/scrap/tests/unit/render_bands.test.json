@@ -8,14 +8,14 @@
         "status": "halted",
         "screen": {
           "lines": {
-            "4": "   ║,·····∙·····║         ╠════╗·╔═══╝",
-            "9": "   ╚═════╗·╔════╝              ║·║     ║°···+···∙,············°║"
+            "4": "░░░║,·····∙·····║░░░░░░░░░╠════╗·╔═══╝░░░░░░░░░░░░░░░░░░░░░░░░░░",
+            "9": "░░░╚═════╗·╔════╝░░░░░░░░░░░░░░║·║░░░░░║°···+···∙,············°║"
           }
         },
         "colors": {
           "lines": {
-            "4": "   yKyyyyyryyyyyy         yyyyyyyyyyyy",
-            "9": "   yyyyyyyyyyyyyy              yyy     yKyyyYyyyrKyyyyyyyyyyyyKy"
+            "4": "KKKyKyyyyyryyyyyyKKKKKKKKKyyyyyyyyyyyyKKKKKKKKKKKKKKKKKKKKKKKKKK",
+            "9": "KKKyyyyyyyyyyyyyyKKKKKKKKKKKKKKyyyKKKKKyKyyyYyyyrKyyyyyyyyyyyyKy"
           }
         }
       }
@@ -27,14 +27,14 @@
         "status": "halted",
         "screen": {
           "lines": {
-            "4": "   │··∙··:······│         ├────┐·┌───┘",
-            "9": "   └─────┬+┬────┘              │·│     │·······,······:···∙····│"
+            "4": "░░░│··∙··:······│░░░░░░░░░├────┐·┌───┘░░░░░░░░░░░░░░░░░░░░░░░░░░",
+            "9": "░░░└─────┬+┬────┘░░░░░░░░░░░░░░│·│░░░░░│·······,······:···∙····│"
           }
         },
         "colors": {
           "lines": {
-            "4": "   cKKcKKwKKKKKKc         ccccccKccccc",
-            "9": "   cccccccycccccc              cKc     cKKKKKKKKKKKKKKwKKKcKKKKc"
+            "4": "KKKcKKcKKwKKKKKKcKKKKKKKKKccccccKcccccKKKKKKKKKKKKKKKKKKKKKKKKKK",
+            "9": "KKKcccccccyccccccKKKKKKKKKKKKKKcKcKKKKKcKKKKKKKKKKKKKKwKKKcKKKKc"
           }
         }
       }
@@ -46,14 +46,14 @@
         "status": "halted",
         "screen": {
           "lines": {
-            "4": "   │············│         ╘════╤+╤╤+╤╛",
-            "9": "   ╘═════╕·╒════╛              │·││∙│  │\"@··│     │············│"
+            "4": "░░░│············│░░░░░░░░░╘════╤+╤╤+╤╛░░░░░░░░░░░░░░░░░░░░░░░░░░",
+            "9": "░░░╘═════╕·╒════╛░░░░░░░░░░░░░░│·││∙│░░│\"@··│░░░░░│············│"
           }
         },
         "colors": {
           "lines": {
-            "4": "   WwwwwwwwwwwwwW         WWWWWWCWWCWW",
-            "9": "   WWWWWWWwWWWWWW              WwWWKW  WgWwwW     WwwwwwwwwwwwwW"
+            "4": "KKKWwwwwwwwwwwwwWKKKKKKKKKWWWWWWCWWCWWKKKKKKKKKKKKKKKKKKKKKKKKKK",
+            "9": "KKKWWWWWWWwWWWWWWKKKKKKKKKKKKKKWwWWKWKKWgWwwWKKKKKWwwwwwwwwwwwwW"
           }
         }
       }
@@ -65,14 +65,14 @@
         "status": "halted",
         "screen": {
           "lines": {
-            "4": "   │············│         ╘════╤+╤╤+╤╛",
-            "9": "   ╘═════╕·╒════╛              │·││∙│  │\"@··│     │············│"
+            "4": "░░░│············│░░░░░░░░░╘════╤+╤╤+╤╛░░░░░░░░░░░░░░░░░░░░░░░░░░",
+            "9": "░░░╘═════╕·╒════╛░░░░░░░░░░░░░░│·││∙│░░│\"@··│░░░░░│············│"
           }
         },
         "colors": {
           "lines": {
-            "4": "   bbbbbbbbbbbbbb         bbbbbbbbbbbb",
-            "9": "   bbbbbbbbbbbbbb              bbbbbb  bbWbbb     bbbbbbbbbbbbbb"
+            "4": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "9": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbWbbbbbbbbbbbbbbbbbbbbbb"
           }
         }
       }

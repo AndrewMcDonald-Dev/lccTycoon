@@ -99,6 +99,28 @@
           }
         ]
       }
+    },
+    {
+      "name": "pure treads: explore (o) smashes a closed door and keeps exploring; the door-smash message does not stop it",
+      "keys": "w o",
+      "frames": 6,
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_auto": 4, "st_px": 12, "st_py": 8 },
+        "frames": [
+          { "frame": 3, "memory": { "st_px": 11, "st_py": 10, "st_auto": 4 }, "screen": { "contains": ["Treads smash the door."] } }
+        ]
+      }
+    },
+    {
+      "name": "pure treads: run (L) still stops in the doorway it smashed",
+      "keys": "w L",
+      "frames": 6,
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_auto": 0, "st_px": 11, "st_py": 10 },
+        "screen": { "contains": ["Treads smash the door."] }
+      }
     }
   ]
 }

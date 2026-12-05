@@ -1208,6 +1208,12 @@ ply_mv_smash_door:
         bl dun_set              ; smashes door to rubble and bumps st_map_ver
         lea r0, ply_s_door_smash
         bl ui_msg
+        ; Travel/explore/goto open doors without stopping; only a run stops in a doorway.
+        ld r0, st_auto
+        cmp r0, AUTO_RUN
+        bre ply_mv_item
+        ld r0, st_msg_head
+        st r0, ply_auto_head
         br ply_mv_item
 
         ; Rubble: treads crush to floor (free), hover free, wheels +RUBBLE_WHEELS, legs/mixed/none +RUBBLE_LEGS

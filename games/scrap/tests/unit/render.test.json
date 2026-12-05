@@ -2,13 +2,13 @@
   "game": "render_driver.ap",
   "scenarios": [
     {
-      "name": "ren_tile_cell returns the depth-10 (Slag Vaults) band cells for all kinds visible vs remembered, blank for rock/invalid, preserves regs",
+      "name": "ren_tile_cell returns the depth-10 (Slag Vaults) band cells for all kinds visible vs remembered, light shade for rock, blank for invalid, preserves regs",
       "keys": "c",
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_tc_vis": [32, 1018, 803, 2859, 2855, 2876, 2092],
-          "drv_tc_mem": [32, 1274, 1059, 1067, 1063, 1084, 1068],
+          "drv_tc_vis": [2224, 1018, 803, 2859, 2855, 2876, 2092],
+          "drv_tc_mem": [1200, 1274, 1059, 1067, 1063, 1084, 1068],
           "drv_tc_neg": 32,
           "drv_tc_oob": 32,
           "drv_reg_tc": 100,
@@ -27,8 +27,8 @@
         },
         "screen": {
           "lines": {
-            "0": " ·#+'<,Ω                                                        X",
-            "1": " ·#+'<,Ω",
+            "0": "░·#+'<,Ω                                                        X",
+            "1": "░·#+'<,Ω",
             "2": "",
             "4": " /*&·",
             "6": " fr·",
@@ -38,8 +38,8 @@
         },
         "colors": {
           "lines": {
-            "0": " yyYYYKG                                                        .",
-            "1": " bbbbbbb",
+            "0": "KyyYYYKG                                                        .",
+            "1": "bbbbbbbb",
             "2": "",
             "4": " wCMb",
             "6": " CRb",
@@ -108,8 +108,8 @@
           },
           {
             "frame": 1,
-            "screen": { "lines": { "1": " ·#+'<,Ω" } },
-            "colors": { "lines": { "1": " bbbbbbb" } },
+            "screen": { "lines": { "1": "░·#+'<,Ω" } },
+            "colors": { "lines": { "1": "bbbbbbbb" } },
             "bg": { "lines": { "1": " bkkkkk" } }
           },
           {

@@ -311,7 +311,10 @@
       "keys": "a o _*27 ; <tab> f f F*8",
       "expect": {
         "memory": { "st_target": -1, "st_mode": 0 },
-        "screen": { "matches": ["Rivet Gun hits Tinker for 4\\.\\s*\\n\\s*Tinker destroyed\\."], "contains": ["1 hostile in view"], "notContains": ["hits Flit"] }
+        "screen": { "matches": ["Rivet Gun hits Tinker for 4\\.\\s*\\n\\s*Tinker destroyed\\."], "contains": ["1 hostile in view"], "notContains": ["hits Flit"] },
+        "frames": [
+          { "frame": 33, "memory": { "st_target": 4 }, "screen": { "contains": ["Rivet Gun misses Tinker. x2"], "notContains": ["Rivet Gun misses Flit", "hits Flit"] } }
+        ]
       }
     }
   ]

@@ -21,6 +21,10 @@ drv_main:
         mov r1, 'v'
         cmp r0, r1
         brz drv_visual
+        ; Key 'w' enters the auto-movement scene (explore/run through a tread-smashed door)
+        mov r1, 'w'
+        cmp r0, r1
+        brz drv_walk
 
         ; ============================================================
         ; T1. st_mtype for pure, mixed, none loadouts + prt_preview
@@ -637,12 +641,59 @@ drv_vis_lp:
         cmp r0, PR_ACTED
         brne drv_vis_draw
         bl main_turn
+        bl ply_auto_finish
 drv_vis_draw:
         bl ren_draw
         bl ui_draw
         bl video_present
         mov r0, FRAME_MS
         sleep r0
+        br drv_vis_lp
+
+; ---- auto-movement scene (key 'w'): closed room x=5..11 y=7..13, door (11,10) ----
+; Pure treads, player at (8,10), no robots, open floor east of the room. 'o' must
+; smash the door and keep exploring; 'L' (run) must stop in the smashed doorway.
+drv_walk:
+        bl drv_clear_floor
+        bl act_clear
+        bl fov_reset
+        mov r0, 10
+        st r0, st_depth
+        mov r2, T_WALL
+        mov r0, 5
+drv_wk_h:
+        mov r1, 7
+        bl dun_set
+        mov r1, 13
+        bl dun_set
+        add r0, r0, 1
+        cmp r0, 12
+        brlt drv_wk_h
+        mov r1, 8
+drv_wk_v:
+        mov r0, 5
+        bl dun_set
+        mov r0, 11
+        bl dun_set
+        add r1, r1, 1
+        cmp r1, 13
+        brlt drv_wk_v
+        mov r0, 11
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+        mov r0, PT_GRIP_TREADS
+        mov r1, PT_GRIP_TREADS
+        bl drv_set_props
+        mov r0, 8
+        st r0, st_px
+        mov r0, 10
+        st r0, st_py
+        mov r0, 0
+        st r0, st_time
+        st r0, st_ply_next
+        st r0, st_turn
+        bl fov_update
         br drv_vis_lp
 
 ; ---- helpers ----------------------------------------------------------------
