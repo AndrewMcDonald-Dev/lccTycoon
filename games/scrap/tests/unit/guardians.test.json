@@ -1,0 +1,81 @@
+{
+  "game": "guardians_driver.ap",
+  "scenarios": [
+    {
+      "name": "guardians and the sealed hatch: strike zones, phase 2, Hatch adds, tier-3 drop, both unseal paths, depth-1 switch generation over 20 seeds",
+      "frames": 40,
+      "expect": {
+        "status": "halted",
+        "maxStepsPerFrame": 1500000,
+        "memory": {
+          "drv_a_strike": 1,
+          "drv_a_sx": 13,
+          "drv_a_sy": 10,
+          "drv_a_next": 200,
+          "drv_a_state": 1,
+          "drv_a_miss_loss": 0,
+          "drv_a_strike2": 0,
+          "drv_a_hit_ok": 1,
+          "drv_b_phase": 1,
+          "drv_b_next": 150,
+          "drv_c_phase": 1,
+          "drv_c_adds": 2,
+          "drv_d_killed": 1,
+          "drv_d_items": 1,
+          "drv_d_tier": 3,
+          "drv_e_rk0": 29,
+          "drv_e_pr0": 0,
+          "drv_e_climb0": 0,
+          "drv_e_hatch": 0,
+          "drv_e_rk1": 5,
+          "drv_e_pr1": 1,
+          "drv_e_climb1": 1,
+          "drv_f_climb0": 0,
+          "drv_f_pr1": 1,
+          "drv_f_hatch1": 1,
+          "drv_f_rk1": 28,
+          "drv_f_pr2": 0,
+          "drv_f_hatch2": 1,
+          "drv_f_hatch3": 0,
+          "drv_f_rk3": 5,
+          "drv_f_pr3": 1,
+          "drv_f_climb3": 1,
+          "drv_g_ok": 20,
+          "drv_g_badn": 0,
+          "drv_h_next": 250,
+          "drv_c_earlyn": 0
+        }
+      }
+    },
+    {
+      "name": "render: a marked strike zone gets a red background on its 3x3 (player included), the sealed hatch is a red '<', a live gate switch yellow, a thrown one green",
+      "keys": "r",
+      "frames": 2,
+      "expect": {
+        "status": "halted",
+        "screen": {
+          "matches": [
+            "^.{3}φ.φ",
+            "^.{12}<",
+            "^.{3}K..@"
+          ],
+          "contains": [
+            "Kiln Warden locks a strike! Get off the red tiles!"
+          ]
+        },
+        "colors": {
+          "matches": [
+            "^.{3}G.Y",
+            "^.{12}R"
+          ]
+        },
+        "bg": {
+          "matches": [
+            "^[^r\\n]*\\n^k{5}rrr[^r\\n]*\\n^k{5}rrr[^r\\n]*\\n^k{5}rrr[^r\\n]*\\n^[^r\\n]*$"
+          ],
+          "notContains": []
+        }
+      }
+    }
+  ]
+}

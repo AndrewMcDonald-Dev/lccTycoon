@@ -1,0 +1,632 @@
+; Guardians and the depth-1 surface hatch (GitHub issue #20), on the real game modules.
+; No key: logic checks A..G below, results in drv_* cells, then one frame, halt.
+; Key 'r': a render scene (Kiln Warden with a marked strike zone around the player,
+;          sealed hatch, a gate switch, a thrown switch), one frame, halt.
+;   A  Kiln Warden marks a zone on the player (E_SX/E_SY, E_STRIKE, GUARD_WINDUP), the strike
+;      misses a player who stepped out of it, then a later strike lands on a player inside it.
+;   B  at <= half hp it enters phase 2 (E_PHASE) and winds up in GUARD_WINDUP2.
+;      With st_ply_next = 250 (a slow crawl) the strike comes due at 250, not 200: the player
+;      always gets a frame showing the zone (H).
+;   C  the Hatch Warden's phase 2 calls in GUARD_ADDS hunting EF_REINF Flits, which act no
+;      earlier than the Warden's own action time (E_NEXT 90 here, st_time 0).
+;   D  destroying the Kiln Warden drops exactly one tier-3 part.
+;   E  sealed hatch: RK_HATCH stairs, '<' refused; destroying the Hatch Warden unseals it.
+;   F  sealed hatch: throwing both gate switches unseals it; a thrown switch cannot be rethrown.
+;   G  dun_generate: depth 1 places SWITCH_COUNT switches (rooms not start/stairs/bay, distinct,
+;      RK_SWITCH, stairs RK_HATCH) over 20 seeds; depth 2 floors have none and st_hatch 0.
+        .include "../../main.ap"
+        .define DRV_SX          12      ; stairs of the hand-made map
+        .define DRV_SY          5
+        .start drv_start
+
+drv_start:
+        lea r0, st_screen
+        bl video_bind
+        bl prt_init
+        bl ply_init
+        bl ui_init
+        bl act_init
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        mov r0, GUARD_DEPTH
+        st r0, st_depth
+        bl drv_open_map
+        nbain r0
+        mov r1, 'r'
+        cmp r0, r1
+        brz drv_render
+
+; ---- A: mark, miss, mark, hit ---------------------------------------------------
+        mov r0, 13
+        mov r1, 10
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0           ; r4 = enemy record
+        bl act_think            ; r0 = index (drv_spawn0)
+        ldr r1, r4, E_STRIKE
+        st r1, drv_a_strike
+        ldr r1, r4, E_SX
+        st r1, drv_a_sx
+        ldr r1, r4, E_SY
+        st r1, drv_a_sy
+        ldr r1, r4, E_NEXT
+        st r1, drv_a_next
+        ldr r1, r4, E_STATE
+        st r1, drv_a_state
+        push r0
+        mov r0, 15              ; step out of the 3x3 around (13,10)
+        mov r1, 10
+        bl drv_player_at
+        bl drv_total
+        st r0, drv_a_tot0
+        pop r0
+        bl act_think            ; strike lands on an empty zone
+        push r0
+        bl drv_total
+        ld r1, drv_a_tot0
+        sub r1, r1, r0
+        st r1, drv_a_miss_loss
+        pop r0
+        ldr r1, r4, E_STRIKE
+        st r1, drv_a_strike2
+        bl act_think            ; dist 5 = ET_RANGE: marks (15,10)
+        push r0
+        mov r0, 14              ; still inside the zone
+        mov r1, 11
+        bl drv_player_at
+        bl drv_total
+        st r0, drv_a_tot0
+        pop r0
+        bl act_think
+        bl drv_total
+        ld r1, drv_a_tot0
+        sub r1, r1, r0
+        mov r0, 0
+        cmp r1, 0
+        brp drv_a_hit
+        br drv_a_hit_st
+drv_a_hit:
+        mov r0, 1
+drv_a_hit_st:
+        st r0, drv_a_hit_ok
+
+; ---- B: phase 2 at half hp ------------------------------------------------------
+        bl drv_reset
+        mov r0, 13
+        mov r1, 10
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        mov r1, 30              ; ET_HP 60 / 2
+        str r1, r4, E_HP
+        bl act_think
+        ldr r1, r4, E_PHASE
+        st r1, drv_b_phase
+        ldr r1, r4, E_NEXT
+        st r1, drv_b_next
+
+; ---- H: a slow player action never hides the zone -------------------------------
+        bl drv_reset
+        mov r0, 13
+        mov r1, 10
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        mov r1, 250
+        st r1, st_ply_next
+        bl act_think
+        ldr r1, r4, E_NEXT
+        st r1, drv_h_next
+        mov r1, 0
+        st r1, st_ply_next
+
+; ---- C: Hatch Warden adds -------------------------------------------------------
+        bl drv_reset
+        mov r0, 23
+        mov r1, 10
+        bl drv_player_at
+        mov r0, EN_HATCH
+        mov r1, 20
+        mov r2, 10
+        bl drv_spawn0
+        mov r1, 40              ; ET_HP 80 / 2
+        str r1, r4, E_HP
+        mov r1, 90              ; the Warden acts at TU 90 of a turn that began at 0
+        str r1, r4, E_NEXT
+        bl act_think
+        ldr r1, r4, E_PHASE
+        st r1, drv_c_phase
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+        mov r2, 0
+drv_c_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_FLIT
+        brnz drv_c_next
+        ldr r0, r4, E_FLAGS
+        mov r1, EF_REINF
+        cmp r0, r1
+        brnz drv_c_next
+        ldr r0, r4, E_STATE
+        cmp r0, ES_HUNT
+        brnz drv_c_next
+        add r2, r2, 1
+        ldr r0, r4, E_NEXT
+        mov r1, 90
+        cmp r0, r1
+        brlt drv_c_early
+        br drv_c_next
+drv_c_early:
+        ld r0, drv_c_earlyn
+        add r0, r0, 1
+        st r0, drv_c_earlyn
+drv_c_next:
+        add r4, r4, ENEMY_SIZE/2
+        add r4, r4, ENEMY_SIZE/2
+        sub r3, r3, 1
+        brp drv_c_lp
+        st r2, drv_c_adds
+
+; ---- D: Kiln Warden drops a tier-3 part ----------------------------------------
+        bl drv_reset
+        bl itm_clear
+        mov r0, 30
+        mov r1, 15
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 10
+        mov r2, 5
+        bl drv_spawn0
+        ld r1, drv_c999
+        bl cbt_damage_enemy
+        st r0, drv_d_killed
+        lea r4, st_items
+        mov r3, MAX_ITEMS
+        mov r2, 0
+drv_d_lp:
+        ldr r0, r4, I_PART
+        cmp r0, PART_NONE
+        brz drv_d_next
+        add r2, r2, 1
+        bl prt_info
+        ldr r0, r0, P_TIER
+        st r0, drv_d_tier
+drv_d_next:
+        add r4, r4, ITEM_SIZE
+        sub r3, r3, 1
+        brp drv_d_lp
+        st r2, drv_d_items
+
+; ---- E: Hatch Warden falls -> hatch unseals ---------------------------------------
+        bl drv_reset
+        mov r0, 1
+        st r0, st_depth
+        bl drv_seal
+        ld r0, drv_stairs_rk
+        st r0, drv_e_rk0
+        mov r0, DRV_SX
+        mov r1, DRV_SY
+        bl drv_player_at
+        bl ply_stairs
+        st r0, drv_e_pr0
+        ld r0, st_climb
+        st r0, drv_e_climb0
+        mov r0, EN_HATCH
+        mov r1, 30
+        mov r2, 5
+        bl drv_spawn0
+        ld r1, drv_c999
+        bl cbt_damage_enemy
+        ld r0, st_hatch
+        st r0, drv_e_hatch
+        bl drv_rk_stairs
+        st r0, drv_e_rk1
+        bl ply_stairs
+        st r0, drv_e_pr1
+        ld r0, st_climb
+        st r0, drv_e_climb1
+
+; ---- F: both gate switches unseal the hatch --------------------------------------
+        bl drv_reset
+        mov r0, 0
+        st r0, st_climb
+        bl drv_seal
+        mov r0, DRV_SX
+        mov r1, DRV_SY
+        bl drv_player_at
+        bl ply_stairs
+        ld r0, st_climb
+        st r0, drv_f_climb0
+        mov r0, 3
+        mov r1, 3
+        bl drv_player_at
+        bl ply_bay_start
+        st r0, drv_f_pr1
+        ld r0, st_hatch
+        st r0, drv_f_hatch1
+        ld r0, drv_c_sw1
+        lea r1, st_rmap
+        add r0, r0, r1
+        ldr r0, r0, 0
+        st r0, drv_f_rk1
+        bl ply_bay_start        ; already thrown
+        st r0, drv_f_pr2
+        ld r0, st_hatch
+        st r0, drv_f_hatch2
+        mov r0, 5
+        mov r1, 3
+        bl drv_player_at
+        bl ply_bay_start
+        ld r0, st_hatch
+        st r0, drv_f_hatch3
+        bl drv_rk_stairs
+        st r0, drv_f_rk3
+        mov r0, DRV_SX
+        mov r1, DRV_SY
+        bl drv_player_at
+        bl ply_stairs
+        st r0, drv_f_pr3
+        ld r0, st_climb
+        st r0, drv_f_climb3
+
+; ---- G: generated depth-1 floors ---------------------------------------------------
+        mov r0, 0
+        st r0, drv_g_i
+drv_g_seed:
+        ld r0, drv_g_i
+        mov r1, 20
+        cmp r0, r1
+        brlt drv_g_one
+        br drv_g_d2
+drv_g_one:
+        mov r1, 37
+        mul r0, r1
+        add r0, r0, 5
+        srand r0
+        mov r0, 1
+        bl dun_generate
+        ld r0, st_hatch
+        cmp r0, SWITCH_COUNT
+        brnz drv_g_bad
+        bl drv_rk_stairs
+        mov r1, RK_HATCH
+        cmp r0, r1
+        brnz drv_g_bad
+        ld r0, st_stairs_x
+        ld r1, st_stairs_y
+        bl dun_room_of
+        st r0, drv_g_sroom
+        lea r2, st_fixtures     ; bay room (record 0), -1 if none
+        ldr r1, r2, F_Y
+        ldr r0, r2, F_X
+        bl dun_room_of
+        ldr r1, r2, F_TYPE
+        cmp r1, FX_BAY
+        bre drv_g_bay
+        mov r0, -1
+drv_g_bay:
+        st r0, drv_g_broom
+        mov r0, -2
+        st r0, drv_g_prev
+        lea r4, st_fixtures
+        add r4, r4, FIX_SIZE
+        mov r3, SWITCH_COUNT
+drv_g_sw:
+        ldr r0, r4, F_TYPE
+        cmp r0, FX_SWITCH
+        brnz drv_g_bad
+        ldr r0, r4, F_CHARGES
+        cmp r0, 1
+        brnz drv_g_bad
+        ldr r0, r4, F_X
+        ldr r1, r4, F_Y
+        bl dun_get
+        cmp r0, T_FIXTURE
+        brnz drv_g_bad
+        ldr r0, r4, F_Y
+        sll r0, MAP_SHIFT
+        ldr r1, r4, F_X
+        or r0, r1
+        lea r1, st_rmap
+        add r0, r0, r1
+        ldr r0, r0, 0
+        mov r1, RK_SWITCH
+        cmp r0, r1
+        brnz drv_g_bad
+        ldr r0, r4, F_X
+        ldr r1, r4, F_Y
+        bl dun_room_of
+        cmp r0, 0
+        brn drv_g_bad
+        ld r1, st_start_room
+        cmp r0, r1
+        bre drv_g_bad
+        ld r1, drv_g_sroom
+        cmp r0, r1
+        bre drv_g_bad
+        ld r1, drv_g_broom
+        cmp r0, r1
+        bre drv_g_bad
+        ld r1, drv_g_prev
+        cmp r0, r1
+        bre drv_g_bad
+        st r0, drv_g_prev
+        add r4, r4, FIX_SIZE
+        sub r3, r3, 1
+        brp drv_g_sw
+        mov r0, 2               ; a depth-2 floor: no switches, open stairs
+        bl dun_generate
+        ld r0, st_hatch
+        cmp r0, 0
+        brnz drv_g_bad
+        bl drv_rk_stairs
+        cmp r0, T_STAIRS
+        brnz drv_g_bad
+        ld r0, drv_g_ok
+        add r0, r0, 1
+        st r0, drv_g_ok
+        br drv_g_next
+drv_g_bad:
+        ld r0, drv_g_badn
+        add r0, r0, 1
+        st r0, drv_g_badn
+drv_g_next:
+        ld r0, drv_g_i
+        add r0, r0, 1
+        st r0, drv_g_i
+        mov r0, 1
+        sleep r0                ; one frame per floor (step budget)
+        br drv_g_seed
+drv_g_d2:
+        bl drv_present
+        halt
+
+; ---- render scene ('r') ------------------------------------------------------------
+drv_render:
+        mov r0, 1
+        st r0, st_depth
+        bl drv_seal
+        mov r0, 3               ; throw switch 1 (record 1)
+        mov r1, 3
+        bl dun_fix_at
+        mov r1, 0
+        str r1, r0, F_CHARGES
+        mov r0, 3
+        mov r1, 3
+        mov r2, T_FIXTURE
+        bl dun_set
+        mov r0, 6
+        mov r1, 8
+        bl drv_player_at
+        mov r0, EN_KILN
+        mov r1, 3
+        mov r2, 8
+        bl drv_spawn0
+        bl act_think            ; marks (6,8)
+        bl fov_update
+        bl drv_present
+        halt
+
+; ---- helpers -----------------------------------------------------------------------
+drv_c999:       .word 999
+drv_c_sw1:      .word 3*MAP_W+3       ; map index of switch 1 (3,3)
+
+; open floor x 1..40, y 1..20 (rest rock), render kinds, new map version
+drv_open_map:
+        push lr
+        lea r0, st_map
+        mov r1, 0
+drv_om_lp:
+        mov r2, r1
+        srl r2, MAP_SHIFT       ; y
+        mov r3, MAP_XMASK
+        and r3, r3, r1          ; x
+        mov r4, T_ROCK
+        cmp r2, 1
+        brlt drv_om_put
+        mov r0, 20
+        cmp r2, r0
+        brgt drv_om_put
+        cmp r3, 1
+        brlt drv_om_put
+        mov r0, 40
+        cmp r3, r0
+        brgt drv_om_put
+        mov r4, T_FLOOR
+drv_om_put:
+        lea r0, st_map
+        add r0, r0, r1
+        str r4, r0, 0
+        add r1, r1, 1
+        ld r0, drv_c_msize
+        cmp r1, r0
+        brlt drv_om_lp
+        ld r0, st_map_ver
+        add r0, r0, 1
+        st r0, st_map_ver
+        bl dun_rk_all
+        pop lr
+        ret
+drv_c_msize:    .word MAP_SIZE
+
+; depth-1 seal: stairs at (DRV_SX, DRV_SY), switches (3,3) and (5,3), st_hatch = 2,
+; render kinds; drv_stairs_rk = its render kind
+drv_seal:
+        push lr
+        lea r0, st_fixtures
+        mov r1, MAX_FIXTURES*FIX_SIZE
+        mov r2, FX_NONE
+drv_sl_clr:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_sl_clr
+        lea r0, st_fixtures
+        add r0, r0, FIX_SIZE
+        mov r1, 3
+        str r1, r0, F_X
+        str r1, r0, F_Y
+        mov r1, FX_SWITCH
+        str r1, r0, F_TYPE
+        mov r1, 1
+        str r1, r0, F_CHARGES
+        add r0, r0, FIX_SIZE
+        mov r1, 5
+        str r1, r0, F_X
+        mov r1, 3
+        str r1, r0, F_Y
+        mov r1, FX_SWITCH
+        str r1, r0, F_TYPE
+        mov r1, 1
+        str r1, r0, F_CHARGES
+        mov r0, 3
+        mov r1, 3
+        mov r2, T_FIXTURE
+        bl dun_set
+        mov r0, 5
+        mov r1, 3
+        mov r2, T_FIXTURE
+        bl dun_set
+        mov r0, DRV_SX
+        st r0, st_stairs_x
+        mov r1, DRV_SY
+        st r1, st_stairs_y
+        mov r2, T_STAIRS
+        mov r0, SWITCH_COUNT
+        st r0, st_hatch
+        mov r0, DRV_SX
+        bl dun_set
+        bl drv_rk_stairs
+        st r0, drv_stairs_rk
+        pop lr
+        ret
+
+; r0 = st_rmap at the stairs
+drv_rk_stairs:
+        push r1
+        ld r0, st_stairs_y
+        sll r0, MAP_SHIFT
+        ld r1, st_stairs_x
+        or r0, r1
+        lea r1, st_rmap
+        add r0, r0, r1
+        ldr r0, r0, 0
+        pop r1
+        ret
+
+; player to (r0, r1), FOV refreshed
+drv_player_at:
+        push lr
+        st r0, st_px
+        st r1, st_py
+        bl fov_update
+        pop lr
+        ret
+
+; act_spawn(r0 type, r1 x, r2 y) with E_NEXT = st_time = 0 -> r0 = index, r4 = record
+drv_spawn0:
+        push lr
+        push r1
+        mov r1, 0
+        st r1, st_time
+        pop r1
+        bl act_spawn
+        mov r4, r0
+        sll r4, ENEMY_SHIFT
+        lea r1, st_enemies
+        add r4, r4, r1
+        mov r1, 0
+        str r1, r4, E_NEXT
+        pop lr
+        ret
+
+; free every robot, full loadout and core again
+drv_reset:
+        push lr
+        bl act_clear
+        bl prt_init
+        mov r0, CORE_MAX
+        st r0, st_core_hp
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        pop lr
+        ret
+
+; r0 = st_core_hp + every attached part's S_HP
+drv_total:
+        push r1
+        push r2
+        push r3
+        ld r0, st_core_hp
+        lea r1, st_slots
+        mov r2, NUM_SLOTS
+drv_tt_lp:
+        ldr r3, r1, S_HP
+        add r0, r0, r3
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brp drv_tt_lp
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+drv_present:
+        push lr
+        bl ren_draw
+        bl ui_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        pop lr
+        ret
+
+; ---- results ------------------------------------------------------------------------
+drv_a_strike:   .word -1
+drv_a_sx:       .word -1
+drv_a_sy:       .word -1
+drv_a_next:     .word -1
+drv_a_state:    .word -1
+drv_a_tot0:     .word 0
+drv_a_miss_loss: .word -1
+drv_a_strike2:  .word -1
+drv_a_hit_ok:   .word -1
+drv_b_phase:    .word -1
+drv_b_next:     .word -1
+drv_c_phase:    .word -1
+drv_c_adds:     .word -1
+drv_c_earlyn:   .word 0         ; Flits due before the Warden's action time
+drv_h_next:     .word -1
+drv_d_killed:   .word -1
+drv_d_items:    .word -1
+drv_d_tier:     .word -1
+drv_stairs_rk:  .word -1
+drv_e_rk0:      .word -1
+drv_e_pr0:      .word -1
+drv_e_climb0:   .word -1
+drv_e_hatch:    .word -1
+drv_e_rk1:      .word -1
+drv_e_pr1:      .word -1
+drv_e_climb1:   .word -1
+drv_f_climb0:   .word -1
+drv_f_pr1:      .word -1
+drv_f_hatch1:   .word -1
+drv_f_rk1:      .word -1
+drv_f_pr2:      .word -1
+drv_f_hatch2:   .word -1
+drv_f_hatch3:   .word -1
+drv_f_rk3:      .word -1
+drv_f_pr3:      .word -1
+drv_f_climb3:   .word -1
+drv_g_i:        .word 0
+drv_g_ok:       .word 0
+drv_g_badn:     .word 0
+drv_g_sroom:    .word 0
+drv_g_broom:    .word 0
+drv_g_prev:     .word 0

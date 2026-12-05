@@ -17,7 +17,9 @@
           "drv_bad_safe": 0,
           "drv_bad_dup": 0,
           "drv_bad_guard": 0,
-          "drv_guards_all": 16
+          "drv_guards_all": 16,
+          "drv_guardians": 2,
+          "drv_bad_guardian": 0
         }
       }
     },
@@ -37,7 +39,9 @@
           "drv_bad_safe": 0,
           "drv_bad_dup": 0,
           "drv_bad_guard": 0,
-          "drv_guards_all": 14
+          "drv_guards_all": 14,
+          "drv_guardians": 2,
+          "drv_bad_guardian": 0
         }
       }
     },
@@ -57,7 +61,9 @@
           "drv_bad_safe": 0,
           "drv_bad_dup": 0,
           "drv_bad_guard": 0,
-          "drv_guards_all": 11
+          "drv_guards_all": 11,
+          "drv_guardians": 2,
+          "drv_bad_guardian": 0
         }
       }
     },
@@ -77,7 +83,9 @@
           "drv_bad_safe": 0,
           "drv_bad_dup": 0,
           "drv_bad_guard": 0,
-          "drv_guards_all": 14
+          "drv_guards_all": 11,
+          "drv_guardians": 2,
+          "drv_bad_guardian": 0
         }
       }
     }

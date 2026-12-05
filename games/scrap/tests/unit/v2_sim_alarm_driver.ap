@@ -883,6 +883,8 @@ drv_mdm_es:
         ret
 
 ; Stub cbt_* so Watcher sighting test doesn't damage player and ui.ap links
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         push r0
         ld r0, drv_cbt_calls

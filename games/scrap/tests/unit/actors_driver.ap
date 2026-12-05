@@ -1218,6 +1218,8 @@ drv_reset_cbt:
 
 ; ---- Local stubs for combat & ui ------------------------------------
 
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         push r0
         push r1

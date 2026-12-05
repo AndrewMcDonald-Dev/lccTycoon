@@ -12,7 +12,8 @@
 ;;                   every room, T_DOOR at DOOR_PCT of room exits, T_RUBBLE sprinkled); writes st_rooms/st_room_count; puts T_STAIRS in a room far from st_start_room; sets st_px/st_py inside
 ;;                   st_start_room, st_stairs_x/y. Every floor tile reachable from the start. Deterministic for a given rand seed. Depth may tune size/density.
 ;;                   Then clears st_fixtures and places one FX_BAY (BAY_CHARGES) as T_FIXTURE at the center of the first room that is neither st_start_room
-;;                   nor the stairs room (no RNG; a floor with fewer than 3 rooms gets none). Then stamps st_specials (defs.ap SK_*) into rooms that are not the start, stairs or bay room:
+;;                   nor the stairs room (no RNG; a floor with fewer than 3 rooms gets none). Depth 1 only: one FX_SWITCH (charges 1) at the interior top-left corner (RM_X, RM_Y)
+;;                   of each of the last SWITCH_COUNT rooms (highest index first) that are not the start, stairs or bay room; st_hatch = switches placed (0 on every other depth). Then stamps st_specials (defs.ap SK_*) into rooms that are not the start, stairs or bay room:
 ;;                   record 0 = a random dead-end room (exactly one walkable tile on its wall ring) as SK_VAULT (that tile becomes T_DOOR) or SK_SNARE; record 1 = a random
 ;;                   other room as SK_PILLARS (T_WALL pillars mirrored about the center, edge ring left clear), SK_SCRAPYARD (rubble) or SK_TURRETS (RM_W >= 5); SK_NONE when no room
 ;;                   fits. Uses the RNG after the rubble; at START_DEPTH both records stay SK_NONE and no RNG is used. Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
@@ -1324,9 +1325,70 @@ dun_prub_next:
         pop lr
         ret
 
+dun_place_fixtures:
+        push lr
+        bl dun_place_bay
+        bl dun_place_switches
+        pop lr
+        ret
+
+; Depth 1: gate switches into fixture records 1..SWITCH_COUNT and st_hatch = their count;
+; st_hatch = 0 elsewhere (dun_generate contract). No RNG.
+dun_place_switches:
+        mov r0, 0
+        st r0, st_hatch
+        ld r0, dun_depth
+        cmp r0, 1
+        brne dun_psw_ret
+        ld r3, st_room_count
+dun_psw_lp:
+        sub r3, r3, 1
+        brn dun_psw_ret
+        ld r0, st_hatch
+        cmp r0, SWITCH_COUNT
+        bre dun_psw_ret
+        ld r1, st_start_room
+        cmp r3, r1
+        bre dun_psw_lp
+        ld r1, dun_best_r
+        cmp r3, r1
+        bre dun_psw_lp
+        ld r1, dun_sp_bay
+        cmp r3, r1
+        bre dun_psw_lp
+        add r0, r0, 1           ; record 1 + st_hatch (record 0 = the bay)
+        mov r1, FIX_SIZE
+        mul r0, r1
+        lea r2, st_fixtures
+        add r2, r2, r0
+        mov r4, r3
+        sll r4, ROOM_SHIFT
+        lea r1, st_rooms
+        add r4, r4, r1
+        ldr r0, r4, RM_X
+        ldr r1, r4, RM_Y
+        str r0, r2, F_X
+        str r1, r2, F_Y
+        mov r4, FX_SWITCH
+        str r4, r2, F_TYPE
+        mov r4, 1
+        str r4, r2, F_CHARGES
+        sll r1, MAP_SHIFT
+        or r1, r0
+        lea r2, st_map
+        add r2, r2, r1
+        mov r4, T_FIXTURE
+        str r4, r2, 0
+        ld r0, st_hatch
+        add r0, r0, 1
+        st r0, st_hatch
+        br dun_psw_lp
+dun_psw_ret:
+        ret
+
 ; Clear st_fixtures; put one service bay at the center of the first room that is
 ; neither the start room nor the stairs room (dun_best_r). No RNG.
-dun_place_fixtures:
+dun_place_bay:
         mov r0, -1
         st r0, dun_sp_bay
         lea r0, st_fixtures
@@ -1791,6 +1853,8 @@ dun_rk_at:
         brz dun_rka_floor
         cmp r2, T_FIXTURE
         brz dun_rka_fix
+        cmp r2, T_STAIRS
+        brz dun_rka_stairs
 dun_rka_put:
         ld r1, dun_p_rmap6
         add r1, r1, r0
@@ -1928,7 +1992,16 @@ dun_rka_floor:
         add r2, r2, r3
         br dun_rka_put
 
-        ; fixture: RK_FIX_SPENT once its record has no charges left
+        ; stairs: RK_HATCH while the depth-1 hatch is sealed
+dun_rka_stairs:
+        ld r3, st_hatch
+        cmp r3, 0
+        brz dun_rka_put
+        mov r2, RK_HATCH
+        br dun_rka_put
+
+        ; fixture: RK_FIX_SPENT once its record has no charges left; a gate switch
+        ; is RK_SWITCH, then RK_SWITCH_ON once thrown
 dun_rka_fix:
         push r0
         mov r1, r0
@@ -1940,7 +2013,16 @@ dun_rka_fix:
         pop r0
         cmp r3, 0
         brz dun_rka_put
+        ldr r4, r3, F_TYPE
         ldr r3, r3, F_CHARGES
+        cmp r4, FX_SWITCH
+        brnz dun_rka_bay
+        mov r2, RK_SWITCH
+        cmp r3, 0
+        brnz dun_rka_put
+        mov r2, RK_SWITCH_ON
+        br dun_rka_put
+dun_rka_bay:
         cmp r3, 0
         brnz dun_rka_put
         mov r2, RK_FIX_SPENT

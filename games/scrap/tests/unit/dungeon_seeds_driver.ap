@@ -439,7 +439,7 @@ drv_fail_bfs:       .word 99
 drv_fail_rf:        .word 99
 drv_total_doors:    .word 0
 drv_total_rubble:   .word 0
-drv_total_fix:      .word 0             ; T_FIXTURE tiles over all seeds (one per floor)
+drv_total_fix:      .word 0             ; T_FIXTURE tiles over all seeds (one bay per floor + SWITCH_COUNT gate switches per depth-1 floor)
 drv_fail_fix:       .word 0
 drv_has_doors:      .word 99
 drv_has_rubble:     .word 99

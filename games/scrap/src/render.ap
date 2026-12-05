@@ -12,6 +12,7 @@
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
+;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE)
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG;
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
@@ -222,9 +223,59 @@ ren_en_next:
         mov r2, 0               ; r2 == 0 -> skip FOV visibility check
         bl ren_vis_addr
         cmp r0, 0
-        brz ren_target
+        brz ren_strikes
         ld r2, ren_c_player
         str r2, r0, 0
+
+        ; ---- Layer 4b: guardian strike zones -------------------------
+ren_strikes:
+        push r4
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+ren_sk_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz ren_sk_next
+        ldr r0, r4, E_STRIKE
+        cmp r0, 0
+        brz ren_sk_next
+        mov r1, -GUARD_RADIUS   ; dy
+ren_sk_y:
+        mov r0, -GUARD_RADIUS   ; dx
+ren_sk_x:
+        push r0
+        push r1
+        ldr r2, r4, E_SX
+        add r0, r0, r2
+        ldr r2, r4, E_SY
+        add r1, r1, r2
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_sk_skip
+        ldr r2, r0, 0
+        ld r1, ren_m_nobg
+        and r2, r2, r1
+        ld r1, ren_bg_strike
+        or r2, r1
+        str r2, r0, 0
+ren_sk_skip:
+        pop r1
+        pop r0
+        add r0, r0, 1
+        cmp r0, GUARD_RADIUS
+        brlt ren_sk_x
+        bre ren_sk_x
+        add r1, r1, 1
+        cmp r1, GUARD_RADIUS
+        brlt ren_sk_y
+        bre ren_sk_y
+ren_sk_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        sub r3, r3, 1
+        brp ren_sk_lp
+        pop r4
 
         ; ---- Layer 5: target / look highlight -----------------------
 ren_target:
@@ -612,9 +663,9 @@ ren_tbl_slag:
         .word 249|FG_RED                ; vis RK 24 floor accent A ∙ slag bead
         .word 248|FG_GRAY               ; vis RK 25 floor accent B ° cinder
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
@@ -644,9 +695,9 @@ ren_tbl_slag:
         .word 249|A_MEMORY              ; mem RK 24 floor accent A ∙ slag bead
         .word 248|A_MEMORY              ; mem RK 25 floor accent B ° cinder
         .word GL_BAY|A_MEMORY            ; mem RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; mem RK 27 unused
-        .word G_SPACE                   ; mem RK 28 unused
-        .word G_SPACE                   ; mem RK 29 unused
+        .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
+        .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word G_SPACE                   ; mem RK 30 unused
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
@@ -676,9 +727,9 @@ ren_tbl_slag:
         .word 249|FG_RED                ; vis RK 24 floor accent A ∙ slag bead
         .word 248|FG_GRAY               ; vis RK 25 floor accent B ° cinder
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
 
@@ -744,9 +795,9 @@ ren_tbl_conduit:
         .word ':'|FG_WHITE              ; vis RK 24 floor accent A : grating
         .word 249|FG_CYAN               ; vis RK 25 floor accent B ∙ cable stud
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
@@ -776,9 +827,9 @@ ren_tbl_conduit:
         .word ':'|A_MEMORY              ; mem RK 24 floor accent A : grating
         .word 249|A_MEMORY              ; mem RK 25 floor accent B ∙ cable stud
         .word GL_BAY|A_MEMORY            ; mem RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; mem RK 27 unused
-        .word G_SPACE                   ; mem RK 28 unused
-        .word G_SPACE                   ; mem RK 29 unused
+        .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
+        .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word G_SPACE                   ; mem RK 30 unused
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
@@ -808,9 +859,9 @@ ren_tbl_conduit:
         .word ':'|FG_WHITE              ; vis RK 24 floor accent A : grating
         .word 249|FG_CYAN               ; vis RK 25 floor accent B ∙ cable stud
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
 
@@ -876,9 +927,9 @@ ren_tbl_intake:
         .word 249|FG_GRAY               ; vis RK 24 floor accent A ∙ grit
         .word '"'|FG_GREEN              ; vis RK 25 floor accent B " moss tuft
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
@@ -908,9 +959,9 @@ ren_tbl_intake:
         .word 249|A_MEMORY              ; mem RK 24 floor accent A ∙ grit
         .word '"'|A_MEMORY              ; mem RK 25 floor accent B " moss tuft
         .word GL_BAY|A_MEMORY            ; mem RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; mem RK 27 unused
-        .word G_SPACE                   ; mem RK 28 unused
-        .word G_SPACE                   ; mem RK 29 unused
+        .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
+        .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word G_SPACE                   ; mem RK 30 unused
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
@@ -940,9 +991,9 @@ ren_tbl_intake:
         .word 249|FG_GRAY               ; vis RK 24 floor accent A ∙ grit
         .word '"'|FG_GREEN              ; vis RK 25 floor accent B " moss tuft
         .word GL_BAY|A_BAY_SPENT         ; vis RK 26 RK_FIX_SPENT
-        .word G_SPACE                   ; vis RK 27 unused
-        .word G_SPACE                   ; vis RK 28 unused
-        .word G_SPACE                   ; vis RK 29 unused
+        .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
+        .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
+        .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word G_SPACE                   ; vis RK 30 unused
         .word G_SPACE                   ; vis RK 31 unused
 
@@ -950,5 +1001,6 @@ ren_k_rmap_off: .word MAP_SIZE    ; st_rmap - st_fov (defs invariant 4)
 ren_c_player:   .word GL_PLAYER|A_PLAYER
 ren_m_nobg:     .word 0x0FFF
 ren_bg_armed:   .word A_ARMED_BG
+ren_bg_strike:  .word A_STRIKE_BG
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY

@@ -10,6 +10,9 @@
 ; (G = 2 per SK_TURRETS, 1 per SK_VAULT / SK_SNARE / SK_SCRAPYARD): each must be the record's type
 ; (EN_WATCHER / EN_SAPPER / EN_TINKER) inside that record's room on a walkable tile; they skip the
 ; hostile count, depth band, T_FLOOR and SPAWN_SAFE checks (never two on one tile still holds).
+; Guardians (#20) spawn right after them: on depth GUARD_DEPTH an EN_KILN and on depth 1 an
+; EN_HATCH must hold pool index G, on T_FLOOR or T_RUBBLE at Chebyshev distance 1 from the
+; stairs (drv_guardians counts them; drv_bad_guardian counts violations).
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -29,6 +32,8 @@ drv_main:
         st r0, drv_floors_ok
         st r0, drv_bad_guard
         st r0, drv_guards_all
+        st r0, drv_guardians
+        st r0, drv_bad_guardian
 
         mov r0, 10
         st r0, drv_depth
@@ -77,6 +82,21 @@ drv_g_next:
         add r0, r0, r1
         st r0, drv_guards_all
 
+        ; Guardian pool index (right after the special guards) on depths GUARD_DEPTH and 1
+        mov r1, -1
+        mov r2, EN_KILN
+        ld r0, drv_depth
+        cmp r0, GUARD_DEPTH
+        bre drv_gd_set
+        mov r2, EN_HATCH
+        cmp r0, 1
+        brnz drv_gd_st
+drv_gd_set:
+        ld r1, drv_guards
+drv_gd_st:
+        st r1, drv_gd_idx
+        st r2, drv_gd_type
+
         ; Inspect all spawned enemies
         mov r0, 0
         st r0, drv_cnt_host
@@ -101,6 +121,9 @@ drv_e_chk:
         ld r2, drv_guards
         cmp r1, r2
         brlt drv_e_guard
+        ld r2, drv_gd_idx
+        cmp r1, r2
+        bre drv_e_guardian
 
         ; Count tinker vs hostile & verify depth range
         cmp r0, EN_TINKER
@@ -191,6 +214,35 @@ drv_e_gbad:
         ld r0, drv_bad_guard
         add r0, r0, 1
         st r0, drv_bad_guard
+        br drv_e_dup
+drv_e_guardian:
+        ; guardian: expected type, T_FLOOR/T_RUBBLE next to the stairs
+        ld r1, drv_gd_type
+        cmp r0, r1
+        brnz drv_e_gdbad
+        ld r0, drv_guardians
+        add r0, r0, 1
+        st r0, drv_guardians
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        st r0, drv_ex
+        st r1, drv_ey
+        ld r2, st_stairs_x
+        ld r3, st_stairs_y
+        bl dun_dist
+        cmp r0, 1
+        brnz drv_e_gdbad
+        ld r0, drv_ex
+        ld r1, drv_ey
+        bl dun_get
+        cmp r0, T_FLOOR
+        bre drv_e_dup
+        cmp r0, T_RUBBLE
+        bre drv_e_dup
+drv_e_gdbad:
+        ld r0, drv_bad_guardian
+        add r0, r0, 1
+        st r0, drv_bad_guardian
 drv_e_dup:
         ; 4. Unique tile: act_at(ex, ey) must equal drv_i
         ld r0, drv_ex
@@ -260,6 +312,8 @@ drv_g_add:
         ret
 
 ; Stubs required by actors.ap
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         ret
 ui_msg:
@@ -289,6 +343,10 @@ drv_bad_dup:    .word 0
 drv_bad_guard:  .word 0
 drv_guards:     .word 0         ; guards expected on this floor
 drv_guards_all: .word 0         ; guards over all floors
+drv_gd_idx:     .word -1        ; pool index of this floor's guardian, -1 none
+drv_gd_type:    .word 0
+drv_guardians:  .word 0         ; guardians found over all floors (2 per run: depths 6 and 1)
+drv_bad_guardian: .word 0
 drv_g_type:     .zero MAX_SPECIALS*2 ; at most 2 guards per record
 drv_g_room:     .zero MAX_SPECIALS*2
 

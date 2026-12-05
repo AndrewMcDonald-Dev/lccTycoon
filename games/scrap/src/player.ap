@@ -48,9 +48,10 @@
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
 ;; ply_target        r0=dir        -> -        st_target = act_next_visible(st_target, dir); no visible enemy → message, back to MODE_MAP
 ;; ply_fire          ()            -> r0=PR_*  cbt_player_fire(st_target); >0 fired → MODE_MAP, TIME_FIRE; -1 → "Not enough energy.", 0 → "Nothing can fire.", leave the current mode as-is, PR_NONE
-;; ply_stairs        ()            -> r0=PR_*  on T_STAIRS at depth 1 → st_climb = 1, TIME_STAIRS; deeper → MODE_DECK, PR_NONE; not on stairs → message, PR_NONE
+;; ply_stairs        ()            -> r0=PR_*  on T_STAIRS at depth 1 → sealed (st_hatch > 0): message, PR_NONE; else st_climb = 1, TIME_STAIRS; deeper → MODE_DECK, PR_NONE; not on stairs → message, PR_NONE
 ;; ply_deck          r0=0|1        -> r0=PR_ACTED  st_route = ROUTE_SUPPLY (0) / ROUTE_RELAY (1), st_climb = 1, TIME_STAIRS
-;; ply_bay_start     ()            -> r0=PR_NONE  charged FX_BAY under the player, a damaged attached part and a carried part → MODE_BAY_SLOT; else message
+;; ply_bay_start     ()            -> r0=PR_NONE  charged FX_BAY under the player, a damaged attached part and a carried part → MODE_BAY_SLOT; else message.
+;;                   FX_SWITCH under the player: not yet thrown → F_CHARGES = 0, dun_set refresh, message, act_hatch_open(0), TIME_WAIT, PR_ACTED; thrown → message, PR_NONE
 ;; ply_bay_slot      r0=slot       -> r0=PR_NONE  damaged attached part → st_bay_slot = slot, MODE_BAY_PART; empty / undamaged → message (MODE_MAP)
 ;; ply_bay_part      r0=inv index  -> r0=PR_*  prt_bay_repair(st_bay_slot, inv); repaired → bay F_CHARGES - 1 (dun_set refreshes its look), message, TIME_BAY;
 ;;                   empty entry → message, PR_NONE
@@ -1262,10 +1263,15 @@ ply_mv_item:
         bl dun_fix_at
         cmp r0, 0
         brz ply_mv_item2
+        ldr r1, r0, F_TYPE
         ldr r0, r0, F_CHARGES
         cmp r0, 0
         brz ply_mv_spend
         lea r0, ply_s_bay_here
+        cmp r1, FX_SWITCH
+        brnz ply_mv_fixmsg
+        lea r0, ply_s_sw_here
+ply_mv_fixmsg:
         bl ui_msg
         br ply_mv_spend
 ply_mv_item2:
@@ -1637,6 +1643,13 @@ ply_stairs:
         ld r0, st_depth
         cmp r0, 1
         brp ply_st_fork         ; depth 2+: ask for the next deck first
+        ld r0, st_hatch         ; depth 1: the hatch must be unsealed
+        cmp r0, 0
+        brz ply_st_climb
+        lea r0, ply_s_sealed
+        bl ply_fail_msg
+        br ply_st_ret
+ply_st_climb:
         mov r0, 1
         str r0, r2, PLY_ST_CLIMB
         mov r0, TIME_STAIRS
@@ -1682,6 +1695,8 @@ ply_bay_start:
         cmp r0, 0
         brz ply_bs_none
         ldr r1, r0, F_TYPE
+        cmp r1, FX_SWITCH
+        bre ply_bs_switch
         cmp r1, FX_BAY
         brnz ply_bs_none
         ldr r1, r0, F_CHARGES
@@ -1723,6 +1738,36 @@ ply_bs_ok:
         st r0, st_mode
         mov r0, PR_NONE
         br ply_bs_ret
+ply_bs_switch:
+        ldr r1, r0, F_CHARGES
+        cmp r1, 0
+        brz ply_bs_thrown
+        mov r1, 0
+        str r1, r0, F_CHARGES
+        ld r0, st_px
+        ld r1, st_py
+        mov r2, T_FIXTURE
+        bl dun_set              ; refresh its render kind (thrown look)
+        lea r0, ply_s_sw_thrown
+        bl ui_msg
+        mov r0, 0
+        bl act_hatch_open
+        ld r0, st_hatch         ; still sealed: say how many are left
+        cmp r0, 0
+        brz ply_bs_sw_act
+        lea r0, ply_s_sw_left1
+        bl ui_msg_add
+        ld r0, st_hatch
+        bl ui_msg_addn
+        lea r0, ply_s_sw_left2
+        bl ui_msg_add
+ply_bs_sw_act:
+        mov r0, TIME_WAIT
+        bl ply_act
+        br ply_bs_ret
+ply_bs_thrown:
+        lea r0, ply_s_sw_done
+        br ply_bs_fail
 ply_bs_none:
         lea r0, ply_s_nobay
         br ply_bs_fail
@@ -1943,6 +1988,13 @@ ply_s_goto_no_path: .string "No known path there."
 ; service bay
 ply_s_bay_here:     .string "Service bay here (1 use). Press a to repair a part."
 ply_s_nobay:        .string "No service bay here."
+; gate switches / sealed hatch (depth 1)
+ply_s_sealed:       .string "Hatch sealed. Destroy Hatch Warden or throw both switches."
+ply_s_sw_here:      .string "Gate switch here (hatch lock). Press a to throw."
+ply_s_sw_thrown:    .string "Gate switch thrown."
+ply_s_sw_left1:     .string " "
+ply_s_sw_left2:     .string " more to unseal hatch."
+ply_s_sw_done:      .string "Gate switch already thrown."
 ply_s_bay_spent:    .string "This service bay is spent."
 ply_s_bay_nodmg:    .string "No attached part needs repair."
 ply_s_bay_feed:     .string "No carried part to sacrifice."

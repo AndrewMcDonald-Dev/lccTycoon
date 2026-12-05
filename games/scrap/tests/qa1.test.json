@@ -37,9 +37,9 @@
       }
     },
     {
-      "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, dies to a Watcher; death screen shows cause and score",
+      "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, stands in the Kiln Warden's strike zones and is destroyed by it; death screen shows cause and score",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b y F*2 y*2 b y h*2 y h*4 g e1 j <lt> 2 b*3 y*2 h g e1 n*2 j*2 n l*4 F*2 l*3 F*10 n*2 u*2 n*2 u n u n*2 l*7 F*5 l g e1 u*2 g e2 n <lt> 1 u n u l*5 u n l n*2 F*12 l*2 F*3 l n u g e3 F*6 u n*3 u j u F*4 u g e4 b*2 F*3 b j n*2 F n*2 j <lt> 2 h b y b*2 h F*2 h*3 b h b j*4 b h*4 F*5 y*3 k*8 y*2 b y*2 h*3 g e4 b*4 h y h y b h b h*2 F*3 h*7 y F*2 k u*2 <lt> 1 b n j b j*11 b*2 h*5 y k*8 y*2 b*2 F j*7 F j b F*5 h*4 F b y b h b y b*2 h k F*11 j k j b j b h*11 y h y k*9 .*101 _2",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 b j*2 F*5 j n*2 b j b n j b*2 h*6 F*3 b y b h g e1 y k*3 F*12 k y F*2 y b y*2 b y b*2 y*2 h*5 y F*5 k u k*2 y k*3 y*2 h F*16 b*2 y b y*2 b g e2 n b j*2 F n l <lt> 1 l u n l n j n F*6 l*2 n F l u*2 l*3 u F*2 k*9 u l*2 F*4 l*3 u n*3 F*2 j*6 n*2 u l*2 u k*5 u l*2 F*17 l*5 <lt> 2 y k F*4 k F y*4 k y g e2 b j b h*9 F*2 y*2 F*2 b y b g e2 b y*2 b*2 h b j*4 F*5 n b n j*3 <lt> 1 u k*2 u k*7 u*2 l n u l*5 F*5 l n l*4 .*98 _3",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 500000,
@@ -48,18 +48,36 @@
           "st_core_hp": 0,
           "st_depth": 6,
           "st_depth_best": 6,
-          "st_kills": 19,
-          "st_death_cause": 4,
-          "st_turn": 482,
-          "st_stat_salvaged": 8
+          "st_kills": 20,
+          "st_death_cause": 10,
+          "st_turn": 468,
+          "st_stat_salvaged": 6
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
-            "Destroyed by: Watcher at Depth 6",
-            "FINAL SCORE:            590"
+            "Destroyed by: Kiln Warden at Depth 6",
+            "FINAL SCORE:            600"
           ]
-        }
+        },
+        "frames": [
+          {
+            "frame": 374,
+            "screen": {
+              "contains": [
+                "Kiln Warden locks a strike! Get off the red tiles!"
+              ]
+            }
+          },
+          {
+            "frame": 376,
+            "screen": {
+              "contains": [
+                "Kiln Warden hits"
+              ]
+            }
+          }
+        ]
       }
     },
     {

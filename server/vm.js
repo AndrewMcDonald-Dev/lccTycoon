@@ -16,7 +16,7 @@ const BATCH = 20000;
 const RECORD = 16;                    // PART_SIZE and ETYPE_SIZE words (games/scrap/src/defs.ap)
 const P_NAME = 1, ET_NAME = 0;
 const NUM_SLOTS = 8, SLOT_SIZE = 2;
-const PART_COUNT = 26, ETYPE_COUNT = 9;
+const PART_COUNT = 26, ETYPE_COUNT = 11;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {

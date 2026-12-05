@@ -534,6 +534,8 @@ cbt_player_melee:
         pop r1
         ret
 
+cbt_strike:                     ; guardian strike stub (#20)
+        ret
 cbt_enemy_attack:
         ret
 

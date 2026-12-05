@@ -15,7 +15,9 @@
 ;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
 ;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1).
 ;;                   Forked climb (st_route): ROUTE_SUPPLY adds SUPPLY_FOES to the hostile count; ROUTE_RELAY spawns RELAY_WATCHERS EN_WATCHERs after the EN_TINKER (same tile rule)
-;; act_spawn        r0=type r1=x r2=y   -> r0=enemy index, -1 pool full. Full hp, ES_IDLE, E_NEXT = st_time + rand(0..ET_SPEED)
+;;                   Guardians (after the specials, before the rest): EN_KILN at GUARD_DEPTH, EN_HATCH at depth 1, on the first T_FLOOR/T_RUBBLE neighbour of the stairs
+;;                   without a robot (act_dx/act_dy order, no RNG of its own)
+;; act_spawn        r0=type r1=x r2=y   -> r0=enemy index, -1 pool full. Full hp, ES_IDLE, E_FLAGS/E_ALERT/E_PHASE/E_STRIKE = 0, E_NEXT = st_time + rand(0..ET_SPEED)
 ;; act_at           r0=x r1=y           -> r0=index of the enemy on that tile, -1 none
 ;; act_run          ()                  -> -        recompute the distance field, then repeatedly let the enemy with the smallest E_NEXT < st_ply_next act (act_think; ties →
 ;;                   lower index) until none is left or st_game_state != GAME_PLAY; set st_time = st_ply_next; rebase at TIME_REBASE; while GAME_PLAY accumulate ALARM_PER_TURN per
@@ -28,6 +30,13 @@
 ;;                   adjacent unarmed → set EF_ARMED, warning (A_WARN), spend ET_ATK_TIME; adjacent armed → detonate via cbt_enemy_attack; stepping while EF_ARMED spends ET_ATK_TIME.
 ;;                   AI_RANGED: in range with LOS → attack; dist <= 2 → step away. AI_TURRET: never moves. AI_WORKER: never attacks, flees when it sees the player.
 ;;                   hp < FLEE_PCT% → ES_FLEE (not turrets/sappers). Idle: random walk. Steps open T_DOOR.
+;;                   AI_GUARDIAN (EN_KILN, EN_HATCH; DESIGN.md "Guardians"): never flees or wanders. First action at <= half ET_HP: E_PHASE = 1, phase message (A_WARN);
+;;                   EN_HATCH also calls in up to GUARD_ADDS hunting EF_REINF EN_FLITs on free neighbours. E_STRIKE set → cbt_strike, clear it, spend ET_ATK_TIME.
+;;                   Else hunting, seeing the player within ET_RANGE → mark the zone (E_SX/E_SY = player, E_STRIKE = 1, message A_WARN), spend GUARD_WINDUP (GUARD_WINDUP2 in phase 2),
+;;                   at least up to st_ply_next (the player always sees the zone before it lands); Flits act from the guardian's E_NEXT + rand(0..ET_SPEED);
+;;                   hunting otherwise → chase; idle → hold position
+;; act_hatch_open   r0=1 all / 0 one    -> -        depth-1 hatch: st_hatch = 0 (r0=1: the Hatch Warden fell) or st_hatch - 1 (r0=0: a gate switch was thrown); no-op at 0.
+;;                   On reaching 0: dun_set(stairs, T_STAIRS) refreshes its look, posts the unsealed message (A_GOOD)
 ;; act_type_info    r0=type             -> r0=address of the type record, 0 if invalid
 ;; act_name         r0=index            -> r0=name string of that enemy's type
 ;; act_kill         r0=index            -> -        free the record (combat calls it after drops)
@@ -306,6 +315,8 @@ act_sp_slot:
         mov r0, 0
         str r0, r2, E_ALERT
         str r0, r2, E_FLAGS
+        str r0, r2, E_PHASE
+        str r0, r2, E_STRIKE
         ldr r1, r4, ET_SPEED
         cmp r1, 0
         brp act_sp_rand
@@ -352,6 +363,7 @@ act_sf_dhi:
 act_sf_dok:
         st r0, act_sf_depth
         bl act_spawn_specials
+        bl act_spawn_guardian
         mov r3, 0
         mov r2, 1
 act_sf_wlp:
@@ -486,6 +498,127 @@ act_sf_done:
         pop lr
         pop r4
         pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: act_spawn_guardian () -> - : EN_KILN at GUARD_DEPTH, EN_HATCH at depth 1, on the
+; first act_open_tile neighbour of the stairs (act_dx/act_dy order). Preserves all registers.
+act_spawn_guardian:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ld r0, act_sf_depth
+        mov r4, EN_HATCH
+        cmp r0, 1
+        bre act_sg_go
+        mov r4, EN_KILN
+        cmp r0, GUARD_DEPTH
+        brne act_sg_done
+act_sg_go:
+        mov r3, 0               ; direction 0..DIR_COUNT-1
+act_sg_lp:
+        lea r2, act_dx
+        add r2, r2, r3
+        ldr r0, r2, 0
+        ld r1, st_stairs_x
+        add r0, r0, r1
+        lea r2, act_dy
+        add r2, r2, r3
+        ldr r1, r2, 0
+        ld r2, st_stairs_y
+        add r1, r1, r2
+        mov r2, r0
+        bl act_open_tile
+        cmp r0, 0
+        brz act_sg_next
+        mov r0, r4
+        mov r3, r1
+        mov r1, r2
+        mov r2, r3
+        bl act_spawn
+        br act_sg_done
+act_sg_next:
+        add r3, r3, 1
+        cmp r3, DIR_COUNT
+        brlt act_sg_lp
+act_sg_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: act_open_tile (r0=x r1=y) -> r0=1 if the tile is T_FLOOR or T_RUBBLE, holds no
+; robot and is not the player's, else 0. Preserves r1..r4.
+act_open_tile:
+        push r1
+        push r2
+        push lr
+        mov r2, r0
+        bl dun_get
+        cmp r0, T_FLOOR
+        bre act_ot_kind
+        cmp r0, T_RUBBLE
+        brne act_ot_no
+act_ot_kind:
+        mov r0, r2
+        bl act_at
+        cmp r0, 0
+        brn act_ot_nobot
+        br act_ot_no
+act_ot_nobot:
+        ld r0, st_px
+        cmp r0, r2
+        brne act_ot_yes
+        ld r0, st_py
+        cmp r0, r1
+        brne act_ot_yes
+act_ot_no:
+        mov r0, 0
+        br act_ot_ret
+act_ot_yes:
+        mov r0, 1
+act_ot_ret:
+        pop lr
+        pop r2
+        pop r1
+        ret
+
+; act_hatch_open r0=1 all / 0 one -> - (contract in the header)
+act_hatch_open:
+        push r0
+        push r1
+        push r2
+        push lr
+        ld r1, st_hatch
+        cmp r1, 0
+        brz act_ho_ret
+        sub r1, r1, 1
+        cmp r0, 0
+        brz act_ho_set
+        mov r1, 0
+act_ho_set:
+        st r1, st_hatch
+        cmp r1, 0
+        brnz act_ho_ret
+        ld r0, st_stairs_x
+        ld r1, st_stairs_y
+        mov r2, T_STAIRS
+        bl dun_set
+        lea r0, act_s_unseal
+        bl ui_msg
+        mov r0, A_GOOD>>8
+        sll r0, 8
+        bl ui_msg_attr
+act_ho_ret:
+        pop lr
         pop r2
         pop r1
         pop r0
@@ -1819,6 +1952,8 @@ act_th_seen_ok:
         bre act_th_turret_sight
         cmp r0, AI_SAPPER
         bre act_th_set_hunt
+        cmp r0, AI_GUARDIAN
+        bre act_th_set_hunt
         ldr r0, r4, E_HP
         mov r2, 100
         mul r0, r2
@@ -1860,6 +1995,8 @@ act_th_unseen:
         cmp r1, AI_TURRET
         bre act_th_decay
         cmp r1, AI_SAPPER
+        bre act_th_decay
+        cmp r1, AI_GUARDIAN
         bre act_th_decay
         ldr r0, r4, E_HP
         mov r2, 100
@@ -1905,6 +2042,8 @@ act_th_act:
         mov r0, TIME_WAIT
         st r0, act_th_cost
         ld r0, act_th_ai
+        cmp r0, AI_GUARDIAN
+        bre act_th_guard
         cmp r0, AI_TURRET
         brne act_th_mobile
         ld r0, act_th_see
@@ -1960,6 +2099,90 @@ act_th_sapper:
         bl ui_msg_attr
         ld r4, act_th_tptr
         ldr r0, r4, ET_ATK_TIME
+        st r0, act_th_cost
+        br act_th_apply_cost
+
+act_th_guard:
+        ; AI_GUARDIAN: phase 2 once at <= half hp, then land a marked strike or mark one
+        ld r4, act_th_eptr
+        ldr r0, r4, E_PHASE
+        cmp r0, 0
+        brnz act_tg_strike
+        ldr r0, r4, E_HP
+        add r0, r0, r0
+        ld r3, act_th_tptr
+        ldr r1, r3, ET_HP
+        cmp r0, r1
+        brgt act_tg_strike
+        mov r0, 1
+        str r0, r4, E_PHASE
+        ldr r0, r3, ET_NAME
+        bl ui_msg
+        lea r0, act_s_phase
+        bl ui_msg_add
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+        ld r4, act_th_eptr
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_HATCH
+        brnz act_tg_strike
+        bl act_guard_adds
+act_tg_strike:
+        ld r4, act_th_eptr
+        ldr r0, r4, E_STRIKE
+        cmp r0, 0
+        brz act_tg_mark
+        mov r0, 0
+        str r0, r4, E_STRIKE
+        ld r0, act_th_idx
+        bl cbt_strike
+        ld r4, act_th_tptr
+        ldr r0, r4, ET_ATK_TIME
+        st r0, act_th_cost
+        br act_th_apply_cost
+act_tg_mark:
+        ldr r0, r4, E_STATE
+        cmp r0, ES_HUNT
+        brne act_th_apply_cost  ; idle: hold position
+        ld r0, act_th_see
+        cmp r0, 0
+        brz act_th_chase
+        ld r3, act_th_tptr
+        ldr r1, r3, ET_RANGE
+        ld r0, act_th_dist
+        cmp r0, r1
+        brgt act_th_chase
+        ld r1, act_p_px5
+        ldr r0, r1, 0
+        str r0, r4, E_SX
+        ldr r0, r1, 1
+        str r0, r4, E_SY
+        mov r0, 1
+        str r0, r4, E_STRIKE
+        ldr r0, r3, ET_NAME
+        bl ui_msg
+        lea r0, act_s_mark
+        bl ui_msg_add
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+        ld r4, act_th_eptr
+        ldr r1, r4, E_PHASE
+        mov r0, GUARD_WINDUP
+        cmp r1, 0
+        brz act_tg_cost
+        mov r0, GUARD_WINDUP2
+act_tg_cost:
+        ldr r1, r4, E_NEXT      ; the strike never comes due before the player's next
+        add r1, r1, r0          ; action, so the marked zone is always drawn first
+        ld r2, st_ply_next
+        cmp r1, r2
+        brp act_tg_cost_st
+        bre act_tg_cost_st
+        ldr r1, r4, E_NEXT
+        sub r0, r2, r1
+act_tg_cost_st:
         st r0, act_th_cost
         br act_th_apply_cost
 
@@ -2046,6 +2269,83 @@ act_th_ret:
         pop r2
         pop r1
         pop r0
+        ret
+
+; internal: act_guard_adds () -> - : up to GUARD_ADDS EN_FLITs on act_open_tile neighbours of
+; the acting guardian (act_th_eptr, act_dx/act_dy order), hunting the player as EF_REINF
+; robots (E_ALERT = REINF_ALERT); posts act_s_adds (A_WARN) if any arrived. Clobbers r0..r4.
+act_ga_left:    .word 0
+act_ga_dir:     .word 0
+act_guard_adds:
+        push lr
+        mov r0, GUARD_ADDS
+        st r0, act_ga_left
+        mov r0, 0
+        st r0, act_ga_dir
+act_ga_lp:
+        ld r3, act_ga_dir
+        lea r2, act_dx
+        add r2, r2, r3
+        ldr r0, r2, 0
+        lea r2, act_dy
+        add r2, r2, r3
+        ldr r1, r2, 0
+        ld r4, act_th_eptr
+        ldr r2, r4, E_X
+        add r0, r0, r2
+        ldr r2, r4, E_Y
+        add r1, r1, r2
+        mov r3, r0
+        bl act_open_tile
+        cmp r0, 0
+        brz act_ga_next
+        mov r2, r1
+        mov r1, r3
+        mov r0, EN_FLIT
+        bl act_spawn
+        cmp r0, 0
+        brn act_ga_done         ; pool full
+        sll r0, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r2, r2, r0
+        ldr r0, r2, E_NEXT      ; first action counts from the guardian's action time
+        ld r4, act_th_eptr
+        ldr r1, r4, E_NEXT
+        add r0, r0, r1
+        ld r1, st_time
+        sub r0, r0, r1
+        str r0, r2, E_NEXT
+        mov r0, ES_HUNT
+        str r0, r2, E_STATE
+        mov r0, REINF_ALERT
+        str r0, r2, E_ALERT
+        mov r0, EF_REINF
+        str r0, r2, E_FLAGS
+        ld r0, st_px
+        str r0, r2, E_TX
+        ld r0, st_py
+        str r0, r2, E_TY
+        ld r0, act_ga_left
+        sub r0, r0, 1
+        st r0, act_ga_left
+        brz act_ga_done
+act_ga_next:
+        ld r0, act_ga_dir
+        add r0, r0, 1
+        st r0, act_ga_dir
+        cmp r0, DIR_COUNT
+        brlt act_ga_lp
+act_ga_done:
+        ld r0, act_ga_left
+        cmp r0, GUARD_ADDS
+        bre act_ga_ret
+        lea r0, act_s_adds
+        bl ui_msg
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+act_ga_ret:
+        pop lr
         ret
 
 ; =====================================================================
@@ -3160,6 +3460,42 @@ act_types:
         .word 8
         .word 7
 
+        ; 10: EN_KILN — depth-6 guardian (never a random spawn: ET_DLO/ET_DHI 0, weight 0)
+        .word act_n_kiln
+        .word 'K'|FG_BRED
+        .word 60
+        .word 150
+        .word 100
+        .word 5
+        .word 9
+        .word 5
+        .word 100
+        .word AI_GUARDIAN
+        .word 0
+        .word 0
+        .word act_drop_kiln
+        .word 100
+        .word 8
+        .word 0
+
+        ; 11: EN_HATCH — depth-1 guardian at the sealed hatch (no drop: the run ends upstairs)
+        .word act_n_hatch
+        .word 'H'|FG_BCYAN
+        .word 80
+        .word 150
+        .word 100
+        .word 5
+        .word 9
+        .word 6
+        .word 100
+        .word AI_GUARDIAN
+        .word 0
+        .word 0
+        .word act_drop_sapper
+        .word 0
+        .word 9
+        .word 0
+
 act_n_flit:      .string "Flit"
 act_n_scuttler:  .string "Scuttler"
 act_n_rifler:    .string "Rifler"
@@ -3169,6 +3505,12 @@ act_n_stalker:   .string "Stalker"
 act_n_tinker:    .string "Tinker"
 act_n_leech:     .string "Leech"
 act_n_sapper:    .string "Sapper"
+act_n_kiln:      .string "Kiln Warden"
+act_n_hatch:     .string "Hatch Warden"
+act_s_phase:     .string " redlines! Faster strikes!"
+act_s_mark:      .string " locks a strike! Get off the red tiles!"
+act_s_adds:      .string "Hatch Warden deploys Flits!"
+act_s_unseal:    .string "Surface hatch unsealed! Climb < to escape!"
 act_s_none:      .string "?"
 act_s_spotted:   .string " spotted."
 act_s_arm:       .string "Sapper arms its charge!"
@@ -3227,6 +3569,13 @@ act_drop_leech:
         .word PT_BARRIER
 act_drop_sapper:
         .word 0
+act_drop_kiln:                  ; tier 3 only: the guaranteed reward for beating it
+        .word 5
+        .word PT_SIEGE_TREADS
+        .word PT_SKIMMER
+        .word PT_FUSION_KNOT
+        .word PT_COIL_LANCE
+        .word PT_RAM_HAMMER
 
 ; Private BFS arrays (3 x MAP_SIZE words, budgeted in DESIGN.md). The enemy BFS
 ; and act_player_path share one queue; act_player_path calls act_bfs_release
