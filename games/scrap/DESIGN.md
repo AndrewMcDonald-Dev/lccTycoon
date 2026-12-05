@@ -215,6 +215,9 @@ the robot types are `act_types` in actors.ap.
 - **Fixtures** (appended) `st_fixtures` MAX_FIXTURES 4 × FIX_SIZE 4: F_X, F_Y, F_TYPE
   (`FX_NONE`/`FX_BAY`), F_CHARGES. Written by dungeon (`dun_generate`) and player
   (F_CHARGES); `st_bay_slot` written by player.
+- **Special rooms** (appended) `st_specials` MAX_SPECIALS 2 × SPEC_SIZE 2: SP_KIND
+  (`SK_*`), SP_ROOM (index into `st_rooms`). Written by dungeon (`dun_generate`); read
+  by actors (guards) and items (loot).
 - **Messages** `st_msg_text` MSG_COUNT 16 × MSG_LEN 64 (copied, NUL-terminated, so a
   message can contain names and numbers), `st_msg_attr[16]`, `st_msg_head`. Written only
   by `ui_msg*`.
@@ -291,8 +294,8 @@ Depth range: a type spawns on depths ET_DHI down to ET_DLO (10 = deepest, start)
 | 8 | Leech | `l` bright green | 10 | 70 | 100 | 1-3 | 1 | 70 | melee | 9-3 | 7 | 60 | 9, 10, 25 |
 | 9 | Sapper | `x` bright yellow | 8 | 60 | 100 | 4-8 (blast) | 1 | — | sapper | 8-1 | 8 | 0 | (none) |
 
-See "v2 features" below for Leech energy drain, Sapper arm/blast behavior, and floor alarm
-reinforcements. Per floor: SPAWN_BASE 4 + (11 − depth)/2 hostile robots (types eligible for the depth,
+See "v2 features" below for Leech energy drain, Sapper arm/blast behavior, floor alarm
+reinforcements, and special-room guards. Per floor: SPAWN_BASE 4 + (11 − depth)/2 hostile robots (types eligible for the depth,
 weighted by ET_WEIGHT), plus one Tinker. None spawn in the start room or within
 SPAWN_SAFE 6 tiles of the player.
 
@@ -401,11 +404,12 @@ the field valid so the next rebuild clears it in full instead of using the visit
 | other state | ~60 |
 | part catalog 26×16 + names, robot types 9×16 + names + drop lists | ~920 |
 | render depth-band tables 3 × 128 | 384 |
-| **measured total / budget.words** | **30,846 / 52000** |
+| **measured total / budget.words** | **33,523 / 52000** |
 
 WP0 skeleton: 8,510 words (7,211 of them state + display). Measured program size is
-30,846 words (28,690 on `main` before depth-band tile sets), including 785
-far-reference rewrites (+1,634 words; was 772 / +1,609, and 2,318 / +5,550 before fixing
+33,523 words (+508 words for special rooms, up from 33,015; earlier milestone: 30,846
+words after depth-band tile sets, up from 28,690 on `main`, including 785 far-reference
+rewrites / +1,634 words; was 772 / +1,609, and 2,318 / +5,550 before fixing
 `tools/lib/assemble.js`, where the upstream assembler emitted no word for an out-of-range
 instruction in pass 2, shifting later addresses and forcing needless far rewrites). In
 `actors`, `act_player_path` calls `act_bfs_release` before reusing the shared queue; the
@@ -435,7 +439,7 @@ preserved.
 | src/rng.ap | rng_ | architect | uniform random ranges from the RNG's high bits | rng_range | lcc-simulation |
 | src/dungeon.ap | dun_ | WP1 | generator, tiles, walkable/opaque, random floor, distance | dun_generate dun_get dun_set dun_rk_all dun_walkable dun_opaque dun_random_floor dun_room_of dun_dist dun_fix_at | lcc-simulation |
 | src/fov.ap | fov_ | WP2 | visibility + memory, line of sight | fov_reset fov_update fov_visible fov_known fov_los | lcc-simulation |
-| src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_free_slots | lcc-simulation |
+| src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
 | src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_bar ui_score | lcc-text-graphics |
 | src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_tile_cell | lcc-text-graphics |
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
@@ -539,6 +543,53 @@ and `1`-`4` sacrifices a carried part (`No carried part there.`). The spare is d
 chosen part regains `BAY_MULT × (1 + (RECYCLE_BASE + RECYCLE_TIER × tier) × hp / maxhp)` integrity
 (`BAY_MULT` = 2, capped at missing integrity). Costs `TIME_BAY` (150 TU), spends the bay, and logs
 `Bay repaired <Part> +<N>.` (bay messages live in `src/player.ap`).
+
+### Special rooms (`st_specials`)
+
+Depth 10 (`START_DEPTH`) has no special rooms and consumes no extra RNG, so the first floor plays
+unchanged. On depths 9–1, `dun_generate` stamps up to `MAX_SPECIALS` = 2 special rooms into
+`st_specials` (`SP_KIND` = `SK_*`, `SP_ROOM` = room index; read by `act_spawn_floor` and
+`itm_spawn_floor`), excluding the start room, the stairs room, and the service-bay room:
+
+- **Record 0 (dead end):** a room whose wall ring (corners included) has exactly one walkable tile.
+  Rolls 50/50 between `SK_VAULT` and `SK_SNARE`. Because a dead end has only one entrance, sealing
+  or guarding it can never cut off the stairs.
+- **Record 1 (open room):** an eligible room that is not a dead end. Rolls uniformly among
+  `SK_PILLARS`, `SK_SCRAPYARD`, and `SK_TURRETS`; a turret nest requires interior width
+  `RM_W ≥ 5`, otherwise the room becomes `SK_PILLARS`.
+
+Either record stays `SK_NONE` if no room qualifies. For each record, one `rng_range` picks a
+starting room and walks rooms in order (wrapping) to the first eligible one, and one more roll
+picks the kind. All special-room RNG runs after the rubble pass in `dun_generate`, so the floor
+layout up to that point is unchanged (enemy and loot rolls afterward shift). Generation stays
+deterministic from the floor seed, so versus racers on the same seed get identical special rooms.
+
+Five kinds (interior offsets from `RM_X`/`RM_Y`; center = `(RM_W/2, RM_H/2)`):
+
+- **Pillared hall (`SK_PILLARS`):** `T_WALL` pillars (drawn as isolated `#`) at every interior
+  offset with odd `x` in `1..RM_W-2` and odd `y` in `1..RM_H-2`. The interior edge ring stays
+  clear, keeping every doorway and floor tile connected. No guards or loot.
+- **Scrapyard (`SK_SCRAPYARD`):** each interior floor tile turns to `T_RUBBLE` with
+  `SCRAP_RUBBLE_PCT` (40%) chance, plus `SCRAP_PARTS_MIN..MAX` (2–3) depth-appropriate parts on
+  random interior tiles at `SCRAP_HP_MIN..MAX` (25–50%) integrity.
+- **Turret nest (`SK_TURRETS`):** two Watchers (`W`) at `(1, 1)` and `(RM_W-2, RM_H-2)`
+  cross-covering one random depth-appropriate part at the room center (`DROP_HP_MIN..100%`
+  integrity).
+- **Sealed vault (`SK_VAULT`):** turns the dead end's single opening into a closed door (`T_DOOR`)
+  if it was `T_FLOOR`; a Watcher just left of center guards a full-integrity part one tier above
+  the depth's usual best — tier 2 on depths 9–8 (deeper than `TIER2_DEPTH` = 7), tier 3 on depths
+  7–1 — chosen with `prt_random_tier` (exact `P_TIER`).
+- **Snare chamber (`SK_SNARE`):** a Sapper (`x`) at `(1, 1)` with a bait part for the depth at the
+  room center (`DROP_HP_MIN..100%` integrity).
+
+Guards spawn first in `act_spawn_floor` (before normal robots, which avoid occupied tiles), appear
+at any depth regardless of `ET_DLO..ET_DHI`, and ignore `SPAWN_SAFE`. Special loot places first in
+`itm_spawn_floor`, before the normal `LOOT_MIN..LOOT_MAX` parts. At most 3 extra robots (of
+`MAX_ENEMIES` 24) and 4 extra parts (of `MAX_ITEMS` 32) are added per floor. No new tiles, glyphs,
+UI text, or messages are introduced — rooms are recognized by their shape and contents. Cost: +508
+program words (33,015 → 33,523 of 52,000), generation only (no per-turn cost). Verified by
+`tests/unit/specials.test.json`, `tests/unit/dungeon_seeds` (full BFS reachability across 60
+floors), `actors_spawn`, and `items_seeds`.
 
 ### Equip preview
 

@@ -2,7 +2,7 @@
   "game": "items_seeds_driver.ap",
   "scenarios": [
     {
-      "name": "40 generated floors across depths 1..10: LOOT_MIN..LOOT_MAX count, walkable room floor, never on player/stairs, valid tier & 50-100% hp",
+      "name": "40 generated floors across depths 1..10: LOOT_MIN..LOOT_MAX count besides special-room loot, walkable room floor, never on player/stairs, valid tier & 50-100% hp",
       "clock": 7777,
       "frames": 50,
       "expect": {
@@ -20,7 +20,8 @@
           "drv_fail_hp": 0,
           "drv_fail_regs": 0,
           "drv_min_cnt": 3,
-          "drv_max_cnt": 5
+          "drv_max_cnt": 5,
+          "drv_nspec_all": 68
         }
       }
     }

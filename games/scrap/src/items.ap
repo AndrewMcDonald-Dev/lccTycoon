@@ -10,7 +10,9 @@
 ;; itm_at           r0=x r1=y                  -> r0=item index on that tile, -1 none
 ;; itm_remove       r0=item index              -> -        free the record
 ;; itm_spawn_floor  r0=depth                   -> -        place LOOT_MIN..LOOT_MAX random parts (prt_random_part) at 50-100% integrity on random room floor tiles
-;;                   (dun_random_floor), not on the player or stairs
+;;                   (dun_random_floor), not on the player or stairs. First places the st_specials loot (defs.ap SK_*), in record order: SK_TURRETS / SK_SNARE one
+;;                   prt_random_part at the room center (DROP_HP_MIN..100%); SK_VAULT one prt_random_tier part (tier 2 below TIER2_DEPTH, else 3) at the center, full
+;;                   integrity; SK_SCRAPYARD SCRAP_PARTS_MIN..MAX parts on random interior tiles at SCRAP_HP_MIN..MAX% (itm_place moves a part off an item-filled tile).
 ; ---------------------------------------------------------------------
 
 ; ---- local pointer pool 1 (before itm_clear..itm_place) ---------------------
@@ -313,6 +315,7 @@ itm_spawn_floor:
         mov fp, sp
         sub sp, sp, 4
         str r0, fp, -1          ; depth
+        bl itm_spawn_specials
 
         mov r0, LOOT_MIN
         mov r1, LOOT_MAX
@@ -378,6 +381,155 @@ itm_sf_done:
         pop r2
         pop r1
         pop r0
+        ret
+
+; ---- internal: special-room loot (st_specials), see itm_spawn_floor -----------
+itm_ss_depth:   .word 0
+itm_ss_rec:     .word 0         ; &st_specials record
+itm_ss_left:    .word 0
+itm_ss_room:    .word 0         ; &st_rooms record
+itm_ss_n:       .word 0         ; scrapyard parts left
+itm_ss_hp:      .word 0
+
+; itm_spawn_specials (r0=depth) -> - ; preserves all registers
+itm_spawn_specials:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        st r0, itm_ss_depth
+        lea r0, st_specials
+        st r0, itm_ss_rec
+        mov r0, MAX_SPECIALS
+        st r0, itm_ss_left
+itm_ss_lp:
+        ld r4, itm_ss_rec
+        ldr r0, r4, SP_ROOM
+        sll r0, ROOM_SHIFT
+        ld r1, itm_p_rooms
+        add r0, r0, r1
+        st r0, itm_ss_room
+        ldr r0, r4, SP_KIND
+        cmp r0, SK_SCRAPYARD
+        bre itm_ss_scrap
+        cmp r0, SK_TURRETS
+        brlt itm_ss_next        ; SK_NONE, SK_PILLARS: no loot
+        cmp r0, SK_VAULT
+        brnz itm_ss_plain
+        mov r0, 2               ; vault: one tier above the depth's best, full integrity
+        ld r1, itm_ss_depth
+        cmp r1, TIER2_DEPTH
+        brgt itm_ss_vt
+        mov r0, 3
+itm_ss_vt:
+        bl prt_random_tier
+        mov r2, r0
+        mov r3, 100
+        mov r4, 100
+        br itm_ss_center
+itm_ss_plain:
+        ld r0, itm_ss_depth
+        bl prt_random_part
+        mov r2, r0
+        mov r3, DROP_HP_MIN
+        mov r4, 100
+itm_ss_center:
+        ld r1, itm_ss_room
+        ldr r0, r1, RM_H
+        srl r0, 1
+        ldr r1, r1, RM_Y
+        add r1, r1, r0          ; y = RM_Y + RM_H/2
+        push r1
+        ld r1, itm_ss_room
+        ldr r0, r1, RM_W
+        srl r0, 1
+        ldr r1, r1, RM_X
+        add r0, r0, r1          ; x = RM_X + RM_W/2
+        pop r1
+        bl itm_ss_drop
+        br itm_ss_next
+itm_ss_scrap:
+        mov r0, SCRAP_PARTS_MIN
+        mov r1, SCRAP_PARTS_MAX
+        bl rng_range
+        st r0, itm_ss_n
+itm_ss_slp:
+        ld r0, itm_ss_depth
+        bl prt_random_part
+        mov r2, r0
+        ld r4, itm_ss_room
+        ldr r0, r4, RM_Y
+        ldr r1, r4, RM_H
+        add r1, r0, r1
+        sub r1, r1, 1
+        bl rng_range
+        mov r3, r0              ; y
+        ldr r0, r4, RM_X
+        ldr r1, r4, RM_W
+        add r1, r0, r1
+        sub r1, r1, 1
+        bl rng_range            ; x
+        mov r1, r3
+        mov r3, SCRAP_HP_MIN
+        mov r4, SCRAP_HP_MAX
+        bl itm_ss_drop
+        ld r0, itm_ss_n
+        sub r0, r0, 1
+        st r0, itm_ss_n
+        brp itm_ss_slp
+itm_ss_next:
+        ld r4, itm_ss_rec
+        add r4, r4, SPEC_SIZE
+        st r4, itm_ss_rec
+        ld r0, itm_ss_left
+        sub r0, r0, 1
+        st r0, itm_ss_left
+        brp itm_ss_lp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: itm_ss_drop r0=x r1=y r2=part r3=lo% r4=hi% -> - : itm_place with
+; integrity = rng_range(lo..hi)% of P_MAXHP (rounded half-up, >= 1). Clobbers r0..r4.
+itm_ss_drop:
+        push lr
+        push r0
+        push r1
+        mov r0, r2
+        bl prt_info
+        cmp r0, 0
+        brz itm_ssd_out
+        ldr r0, r0, P_MAXHP
+        st r0, itm_ss_hp
+        mov r0, r3
+        mov r1, r4
+        bl rng_range
+        ld r3, itm_ss_hp
+        mul r3, r0
+        mov r0, 50
+        add r3, r3, r0
+        mov r0, 100
+        div r3, r0
+        cmp r3, 1
+        brgt itm_ssd_hp
+        bre itm_ssd_hp
+        mov r3, 1
+itm_ssd_hp:
+        pop r1
+        pop r0
+        bl itm_place
+        pop lr
+        ret
+itm_ssd_out:
+        pop r1
+        pop r0
+        pop lr
         ret
 
 ; ---- internal: check (r0=x, r1=y) is valid for floor loot spawn -------------

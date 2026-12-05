@@ -1,9 +1,9 @@
 {
   "scenarios": [
     {
-      "name": "win path (clock 12, recorded autoplayer, no pokes): climbs 10 -> surface in 595 turns; win screen shows Surface and score",
+      "name": "win path (clock 12, recorded autoplayer, no pokes): climbs 10 -> surface in 660 turns; win screen shows Surface and score",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 y h*3 y h*2 F*5 h y*4 k*4 y h*7 b j b F*2 h*6 y*4 h b <lt> h g e1 y*2 h*5 y*4 k*4 y h*4 F*6 h*7 b*2 h*4 y <lt> h*5 b h*2 j*2 b h*4 F*13 h g h*3 b*2 j*2 F*3 b h*2 b*2 h*12 y*2 <lt> j*9 b F*6 h g h*6 b*2 h y k y*4 F*4 y*2 h*14 b*3 j*2 F*3 j F*3 b h*3 b*2 y k*7 F*3 k*4 y*3 F h*3 F b j*6 n*2 <lt> b h*4 y k y*5 k*2 y h*2 y h*4 b F*3 j*5 b h*4 b h*9 y*2 k*4 F k*4 <lt> k*5 F u F*6 u l*2 u l*10 u l*6 n F n j*3 n*3 l*8 u*2 k*4 y g y <lt> l*2 n l*3 n j*5 n l n*4 j*2 F*3 n F*4 l*2 n l F*9 u k g e4 k*6 u l*3 n*2 <lt> l*2 u l*2 F l*3 n F*5 l*2 n l*11 u*3 l*5 n*2 j F n l*2 F l*4 e2 l*6 u <lt> l*2 n*2 l u k*7 u*2 F*3 l*2 F*5 l F u k u l*3 u l*2 F l*4 F l*6 u F l*4 u <lt> h b h*3 y*4 k y F h*3 b j*14 b h*6 b <lt> _3",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b y F*2 y*2 b y h*2 y h*4 g e1 j <lt> b*4 j n l*6 F*2 l F*2 n*2 u*2 n*2 u n u n*2 l*4 F*2 l*2 F*2 l*2 g e1 u*2 n <lt> u*3 n*2 l*17 u k*6 u*2 n*2 u*2 n u*2 n*2 l*10 n j*3 F*2 n b n*2 j*3 <lt> l u*2 l*4 n*2 u l*5 F*3 l u n u n*2 g e1 u n*2 j*2 F*11 j*4 n*2 b j*2 g e2 k u F u l*3 u n l*4 F l n u*2 n u n*2 u l*7 F*2 l n <lt> k u k*8 F*5 y*2 b y*2 h*10 b j*2 F*5 b h*12 b y F*3 b y*2 b g e3 b y h*5 y k*5 y <lt> u*2 n l*6 n j*4 b n*3 l*2 F*7 l u*6 k*5 u n F*3 u*3 n l*3 n <lt> b y h b*2 y h F h*6 b h*5 b y h y b y h y k*2 y h y b h y b h*2 F*2 b*2 n j b j*7 b h*2 <lt> y b y h*2 b h*5 y k*2 y F*2 y b y*3 b h*6 b j b j n b n*2 j b j n b*3 F*6 y b y b h*2 b y h b y b y b*2 <lt> y F*5 k*3 F*9 k*9 F*2 y F*7 h*9 b h <lt> h*2 b h b h*3 F*2 l F*3 y*3 k*4 g e4*2 k*3 y h y*2 h*5 F b F k l*4 F*11 b F*3 b*2 F e3 F*3 b*3 y h*4 y k*4 y h*5 y*3 b y h*5 b <lt> _3",
       "maxSteps": 400000000,
       "expect": {
         "status": "frames-complete",
@@ -11,15 +11,15 @@
         "memory": {
           "st_game_state": 3,
           "st_depth_best": 0,
-          "st_kills": 22,
-          "st_turn": 595,
-          "st_core_hp": 16
+          "st_kills": 32,
+          "st_turn": 660,
+          "st_core_hp": 40
         },
         "screen": {
           "contains": [
             "SURFACE REACHED!",
             "Shallowest Depth:       Surface",
-            "FINAL SCORE:            2220"
+            "FINAL SCORE:            2320"
           ],
           "notContains": [
             "Depth 0"
@@ -41,7 +41,7 @@
     {
       "name": "after a win, play again starts a clean game at depth 10",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 y h*3 y h*2 F*5 h y*4 k*4 y h*7 b j b F*2 h*6 y*4 h b <lt> h g e1 y*2 h*5 y*4 k*4 y h*4 F*6 h*7 b*2 h*4 y <lt> h*5 b h*2 j*2 b h*4 F*13 h g h*3 b*2 j*2 F*3 b h*2 b*2 h*12 y*2 <lt> j*9 b F*6 h g h*6 b*2 h y k y*4 F*4 y*2 h*14 b*3 j*2 F*3 j F*3 b h*3 b*2 y k*7 F*3 k*4 y*3 F h*3 F b j*6 n*2 <lt> b h*4 y k y*5 k*2 y h*2 y h*4 b F*3 j*5 b h*4 b h*9 y*2 k*4 F k*4 <lt> k*5 F u F*6 u l*2 u l*10 u l*6 n F n j*3 n*3 l*8 u*2 k*4 y g y <lt> l*2 n l*3 n j*5 n l n*4 j*2 F*3 n F*4 l*2 n l F*9 u k g e4 k*6 u l*3 n*2 <lt> l*2 u l*2 F l*3 n F*5 l*2 n l*11 u*3 l*5 n*2 j F n l*2 F l*4 e2 l*6 u <lt> l*2 n*2 l u k*7 u*2 F*3 l*2 F*5 l F u k u l*3 u l*2 F l*4 F l*6 u F l*4 u <lt> h b h*3 y*4 k y F h*3 b j*14 b h*6 b <lt> _12 a _ a _2",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b y F*2 y*2 b y h*2 y h*4 g e1 j <lt> b*4 j n l*6 F*2 l F*2 n*2 u*2 n*2 u n u n*2 l*4 F*2 l*2 F*2 l*2 g e1 u*2 n <lt> u*3 n*2 l*17 u k*6 u*2 n*2 u*2 n u*2 n*2 l*10 n j*3 F*2 n b n*2 j*3 <lt> l u*2 l*4 n*2 u l*5 F*3 l u n u n*2 g e1 u n*2 j*2 F*11 j*4 n*2 b j*2 g e2 k u F u l*3 u n l*4 F l n u*2 n u n*2 u l*7 F*2 l n <lt> k u k*8 F*5 y*2 b y*2 h*10 b j*2 F*5 b h*12 b y F*3 b y*2 b g e3 b y h*5 y k*5 y <lt> u*2 n l*6 n j*4 b n*3 l*2 F*7 l u*6 k*5 u n F*3 u*3 n l*3 n <lt> b y h b*2 y h F h*6 b h*5 b y h y b y h y k*2 y h y b h y b h*2 F*2 b*2 n j b j*7 b h*2 <lt> y b y h*2 b h*5 y k*2 y F*2 y b y*3 b h*6 b j b j n b n*2 j b j n b*3 F*6 y b y b h*2 b y h b y b y b*2 <lt> y F*5 k*3 F*9 k*9 F*2 y F*7 h*9 b h <lt> h*2 b h b h*3 F*2 l F*3 y*3 k*4 g e4*2 k*3 y h y*2 h*5 F b F k l*4 F*11 b F*3 b*2 F e3 F*3 b*3 y h*4 y k*4 y h*5 y*3 b y h*5 b <lt> _12 a _ a _2",
       "maxSteps": 400000000,
       "expect": {
         "status": "frames-complete",
@@ -91,7 +91,7 @@
         },
         "frames": [
           {
-            "frame": 596,
+            "frame": 660,
             "screen": {
               "contains": [
                 "SURFACE REACHED!"

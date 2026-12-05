@@ -1,0 +1,38 @@
+{
+  "game": "specials_driver.ap",
+  "scenarios": [
+    {
+      "name": "80 floors across depths 1..10 + 8 determinism checks: depth-10 exclusion, record validity/exclusions, dead-end wall ring and vault door, pillars/turrets/scrapyard geometry, guards, loot tiers & integrity, race-seed determinism, all 5 archetypes present",
+      "clock": 1234,
+      "frames": 110,
+      "expect": {
+        "status": "halted",
+        "maxStepsPerFrame": 400000,
+        "memory": {
+          "drv_seed_i": 80,
+          "drv_det_i": 8,
+          "drv_n_d10": 8,
+          "drv_n_pillars": 34,
+          "drv_n_scrap": 18,
+          "drv_n_turrets": 20,
+          "drv_n_vault": 24,
+          "drv_n_snare": 28,
+          "drv_vault_doors": 23,
+          "drv_vault_t2": 6,
+          "drv_vault_t3": 18,
+          "drv_fail_d10": 0,
+          "drv_fail_rec": 0,
+          "drv_fail_ring": 0,
+          "drv_fail_pillars": 0,
+          "drv_fail_turret_w": 0,
+          "drv_fail_scrap_rub": 0,
+          "drv_fail_guard": 0,
+          "drv_fail_vault_loot": 0,
+          "drv_fail_other_loot": 0,
+          "drv_fail_scrap_loot": 0,
+          "drv_fail_det": 0
+        }
+      }
+    }
+  ]
+}

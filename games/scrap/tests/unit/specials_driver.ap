@@ -1,0 +1,1184 @@
+; Multi-seed unit driver for special rooms (GitHub issue #16).
+; Covers dungeon.ap (dun_place_specials), actors.ap (act_spawn_specials via
+; act_spawn_floor), items.ap (itm_spawn_specials via itm_spawn_floor), and
+; parts.ap (prt_random_tier).
+;
+; Runs SEED_COUNT (80) floors cycling depths 1..10 (one sleep per floor so
+; maxStepsPerFrame bounds each floor), then DET_COUNT (8) race-seed
+; determinism checks across depths 2..9.
+;
+; Checks:
+;   1. Depth 10: both st_specials records are SK_NONE.
+;      Depths 1..9: record 0 in {NONE, VAULT, SNARE}, record 1 in
+;      {NONE, PILLARS, SCRAPYARD, TURRETS}; valid room indices, distinct,
+;      never st_start_room, stairs room, or service-bay room.
+;   2. Wall ring (corners included): record 0 has exactly 1 walkable tile
+;      (for SK_VAULT, never T_FLOOR; count T_DOOR openings in drv_vault_doors);
+;      record 1 does not have 1 walkable ring tile (non-dead-end).
+;   3. Geometry: SK_PILLARS has T_WALL at every odd/odd interior offset in
+;      [1..RM_W-2] x [1..RM_H-2] and walkable on every other interior tile;
+;      SK_TURRETS has RM_W >= 5; SK_SCRAPYARD has >= 1 T_RUBBLE in interior.
+;   4. Guards (via act_at): SK_TURRETS has EN_WATCHER at (RM_W-2, RM_H-2) and
+;      (1, 1); SK_VAULT has EN_WATCHER at (RM_W/2-1, RM_H/2); SK_SNARE has
+;      EN_SAPPER at (1, 1).
+;   5. Loot: SK_VAULT center part has exact tier (2 if depth > TIER2_DEPTH
+;      else 3) and hp == P_MAXHP; SK_TURRETS / SK_SNARE center part exists
+;      with hp in DROP_HP_MIN..100%; SK_SCRAPYARD spawns SCRAP_PARTS_MIN..MAX
+;      parts inside or within 2 tiles of the room with hp in SCRAP_HP_MIN..MAX%
+;      (rounded half-up, >= 1).
+;   6. Determinism: regenerating a floor with the same srand seed produces
+;      identical st_specials and st_map checksum.
+;   7. Totals: all 5 archetypes (drv_n_pillars, drv_n_scrap, drv_n_turrets,
+;      drv_n_vault, drv_n_snare) and drv_vault_doors are > 0.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+        .define SEED_COUNT      80
+        .define DET_COUNT       8
+
+drv_main:
+        millis r0
+        st r0, drv_base_seed
+        mov r0, 0
+        st r0, drv_seed_i
+        st r0, drv_det_i
+        st r0, drv_n_d10
+        st r0, drv_n_pillars
+        st r0, drv_n_scrap
+        st r0, drv_n_turrets
+        st r0, drv_n_vault
+        st r0, drv_n_snare
+        st r0, drv_vault_doors
+        st r0, drv_vault_t2
+        st r0, drv_vault_t3
+        st r0, drv_fail_d10
+        st r0, drv_fail_rec
+        st r0, drv_fail_ring
+        st r0, drv_fail_pillars
+        st r0, drv_fail_turret_w
+        st r0, drv_fail_scrap_rub
+        st r0, drv_fail_guard
+        st r0, drv_fail_vault_loot
+        st r0, drv_fail_other_loot
+        st r0, drv_fail_scrap_loot
+        st r0, drv_fail_det
+
+; ---- Phase 1: 80 floors across depths 1..10 ---------------------------------
+drv_seed_loop:
+        ld r0, drv_seed_i
+        mov r1, SEED_COUNT
+        cmp r0, r1
+        brlt drv_run_one
+        br drv_det_start
+
+drv_run_one:
+        ; seed = base_seed + seed_i * 23 + 3
+        mov r1, 23
+        mul r0, r1
+        ld r1, drv_base_seed
+        add r0, r0, r1
+        add r0, r0, 3
+        srand r0
+
+        ; depth = (seed_i % 10) + 1
+        ld r0, drv_seed_i
+        mov r1, 10
+        rem r0, r1
+        add r0, r0, 1
+        st r0, drv_depth
+
+        ; Generate real floor + actors + items
+        bl dun_generate
+        bl act_clear
+        mov r0, 0
+        st r0, st_time
+        ld r0, drv_depth
+        bl act_spawn_floor
+        bl itm_clear
+        ld r0, drv_depth
+        bl itm_spawn_floor
+
+        ; Cache st_specials[0..1]
+        lea r4, st_specials
+        ldr r0, r4, SP_KIND
+        st r0, drv_k0
+        ldr r0, r4, SP_ROOM
+        st r0, drv_r0
+        ldr r0, r4, SPEC_SIZE+SP_KIND
+        st r0, drv_k1
+        ldr r0, r4, SPEC_SIZE+SP_ROOM
+        st r0, drv_r1
+
+        ; Check 1a: depth 10 must have both records SK_NONE
+        ld r0, drv_depth
+        cmp r0, START_DEPTH
+        brnz drv_chk_rec
+        ld r0, drv_n_d10
+        add r0, r0, 1
+        st r0, drv_n_d10
+        ld r0, drv_k0
+        cmp r0, SK_NONE
+        brnz drv_bad_d10
+        ld r0, drv_k1
+        cmp r0, SK_NONE
+        brz drv_floor_next
+drv_bad_d10:
+        ld r0, drv_fail_d10
+        add r0, r0, 1
+        st r0, drv_fail_d10
+        br drv_floor_next
+
+        ; Check 1b: depths 1..9 record kinds, room validity, exclusions, distinctness
+drv_chk_rec:
+        ; Find stairs room
+        ld r0, st_stairs_x
+        ld r1, st_stairs_y
+        bl dun_room_of
+        st r0, drv_stairs_rm
+
+        ; Find service-bay room (st_fixtures[0])
+        lea r4, st_fixtures
+        ldr r0, r4, F_TYPE
+        cmp r0, FX_NONE
+        brz drv_no_bay
+        ldr r0, r4, F_X
+        ldr r1, r4, F_Y
+        bl dun_room_of
+        st r0, drv_bay_rm
+        br drv_chk_k0
+drv_no_bay:
+        mov r0, -1
+        st r0, drv_bay_rm
+
+drv_chk_k0:
+        ld r0, drv_k0
+        cmp r0, SK_NONE
+        bre drv_chk_k1
+        cmp r0, SK_VAULT
+        bre drv_chk_r0
+        cmp r0, SK_SNARE
+        bre drv_chk_r0
+        ld r0, drv_fail_rec
+        add r0, r0, 1
+        st r0, drv_fail_rec
+        br drv_chk_k1
+drv_chk_r0:
+        ld r0, drv_r0
+        bl drv_room_eligible
+        cmp r0, 0
+        brnz drv_chk_k1
+        ld r0, drv_fail_rec
+        add r0, r0, 1
+        st r0, drv_fail_rec
+
+drv_chk_k1:
+        ld r0, drv_k1
+        cmp r0, SK_NONE
+        bre drv_chk_distinct
+        cmp r0, SK_PILLARS
+        bre drv_chk_r1
+        cmp r0, SK_SCRAPYARD
+        bre drv_chk_r1
+        cmp r0, SK_TURRETS
+        bre drv_chk_r1
+        ld r0, drv_fail_rec
+        add r0, r0, 1
+        st r0, drv_fail_rec
+        br drv_chk_distinct
+drv_chk_r1:
+        ld r0, drv_r1
+        bl drv_room_eligible
+        cmp r0, 0
+        brnz drv_chk_distinct
+        ld r0, drv_fail_rec
+        add r0, r0, 1
+        st r0, drv_fail_rec
+
+drv_chk_distinct:
+        ld r0, drv_k0
+        cmp r0, SK_NONE
+        bre drv_chk_rec0_details
+        ld r0, drv_k1
+        cmp r0, SK_NONE
+        bre drv_chk_rec0_details
+        ld r0, drv_r0
+        ld r1, drv_r1
+        cmp r0, r1
+        brnz drv_chk_rec0_details
+        ld r0, drv_fail_rec
+        add r0, r0, 1
+        st r0, drv_fail_rec
+
+        ; ---- Record 0 checks (ring, vault door, guards, loot, totals) -------
+drv_chk_rec0_details:
+        ld r0, drv_k0
+        cmp r0, SK_NONE
+        bre drv_chk_rec1_details
+
+        ; Check 2a: record 0 has exactly 1 walkable ring tile
+        ld r0, drv_r0
+        bl drv_ring_scan
+        ld r0, drv_ring_cnt
+        cmp r0, 1
+        bre drv_r0_ring_ok
+        ld r0, drv_fail_ring
+        add r0, r0, 1
+        st r0, drv_fail_ring
+        br drv_r0_kind
+drv_r0_ring_ok:
+        ld r0, drv_k0
+        cmp r0, SK_VAULT
+        brnz drv_r0_kind
+        ; For SK_VAULT, single opening must not remain T_FLOOR; count T_DOOR
+        ld r0, drv_ring_ox
+        ld r1, drv_ring_oy
+        bl dun_get
+        cmp r0, T_FLOOR
+        brnz drv_vdoor_chk
+        ld r0, drv_fail_ring
+        add r0, r0, 1
+        st r0, drv_fail_ring
+        br drv_r0_kind
+drv_vdoor_chk:
+        cmp r0, T_DOOR
+        brnz drv_r0_kind
+        ld r0, drv_vault_doors
+        add r0, r0, 1
+        st r0, drv_vault_doors
+
+drv_r0_kind:
+        ld r0, drv_r0
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        st r4, drv_rptr
+
+        ld r0, drv_k0
+        cmp r0, SK_VAULT
+        bre drv_do_vault
+        cmp r0, SK_SNARE
+        bre drv_do_snare
+        br drv_chk_rec1_details
+
+drv_do_vault:
+        ld r0, drv_n_vault
+        add r0, r0, 1
+        st r0, drv_n_vault
+
+        ; Check 4: SK_VAULT guard EN_WATCHER at (RM_X + RM_W/2 - 1, RM_Y + RM_H/2)
+        ld r4, drv_rptr
+        ldr r0, r4, RM_W
+        srl r0, 1
+        ldr r1, r4, RM_X
+        add r0, r0, r1
+        sub r0, r0, 1
+        ldr r1, r4, RM_H
+        srl r1, 1
+        ldr r2, r4, RM_Y
+        add r1, r1, r2
+        mov r2, EN_WATCHER
+        bl drv_check_guard
+
+        ; Check 5: SK_VAULT loot at center (RM_X + RM_W/2, RM_Y + RM_H/2)
+        ld r4, drv_rptr
+        ldr r0, r4, RM_W
+        srl r0, 1
+        ldr r1, r4, RM_X
+        add r0, r0, r1
+        ldr r1, r4, RM_H
+        srl r1, 1
+        ldr r2, r4, RM_Y
+        add r1, r1, r2
+        bl itm_at
+        cmp r0, 0
+        brn drv_bad_vloot
+        sll r0, ITEM_SHIFT
+        lea r4, st_items
+        add r4, r4, r0
+        ldr r2, r4, I_HP
+        st r2, drv_tmp_hp
+        ldr r0, r4, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz drv_bad_vloot
+        ; Expected tier: 2 if depth > TIER2_DEPTH, else 3
+        mov r1, 2
+        ld r2, drv_depth
+        cmp r2, TIER2_DEPTH
+        brgt drv_vt_t2
+        mov r1, 3
+        ld r2, drv_vault_t3
+        add r2, r2, 1
+        st r2, drv_vault_t3
+        br drv_vt_cmp
+drv_vt_t2:
+        ld r2, drv_vault_t2
+        add r2, r2, 1
+        st r2, drv_vault_t2
+drv_vt_cmp:
+        ldr r2, r0, P_TIER
+        cmp r2, r1
+        brnz drv_bad_vloot
+        ldr r2, r0, P_MAXHP
+        ld r1, drv_tmp_hp
+        cmp r1, r2
+        bre drv_chk_rec1_details
+drv_bad_vloot:
+        ld r0, drv_fail_vault_loot
+        add r0, r0, 1
+        st r0, drv_fail_vault_loot
+        br drv_chk_rec1_details
+
+drv_do_snare:
+        ld r0, drv_n_snare
+        add r0, r0, 1
+        st r0, drv_n_snare
+
+        ; Check 4: SK_SNARE guard EN_SAPPER at (RM_X + 1, RM_Y + 1)
+        ld r4, drv_rptr
+        ldr r0, r4, RM_X
+        add r0, r0, 1
+        ldr r1, r4, RM_Y
+        add r1, r1, 1
+        mov r2, EN_SAPPER
+        bl drv_check_guard
+
+        ; Check 5: SK_SNARE bait part at center (RM_X + RM_W/2, RM_Y + RM_H/2)
+        ld r0, drv_r0
+        bl drv_check_center_drop
+        br drv_chk_rec1_details
+
+        ; ---- Record 1 checks (ring, geometry, guards, loot, totals) ---------
+drv_chk_rec1_details:
+        ld r0, drv_k1
+        cmp r0, SK_NONE
+        bre drv_floor_next
+
+        ; Check 2b: record 1 must NOT be a dead-end room (ring walkable != 1)
+        ld r0, drv_r1
+        bl drv_ring_scan
+        ld r0, drv_ring_cnt
+        cmp r0, 1
+        brnz drv_r1_kind
+        ld r0, drv_fail_ring
+        add r0, r0, 1
+        st r0, drv_fail_ring
+
+drv_r1_kind:
+        ld r0, drv_r1
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        st r4, drv_rptr
+
+        ld r0, drv_k1
+        cmp r0, SK_PILLARS
+        bre drv_do_pillars
+        cmp r0, SK_SCRAPYARD
+        bre drv_do_scrap
+        cmp r0, SK_TURRETS
+        bre drv_do_turrets
+        br drv_floor_next
+
+drv_do_pillars:
+        ld r0, drv_n_pillars
+        add r0, r0, 1
+        st r0, drv_n_pillars
+        ld r0, drv_r1
+        bl drv_check_pillars
+        br drv_floor_next
+
+drv_do_turrets:
+        ld r0, drv_n_turrets
+        add r0, r0, 1
+        st r0, drv_n_turrets
+
+        ; Check 3: SK_TURRETS requires RM_W >= 5
+        ld r4, drv_rptr
+        ldr r0, r4, RM_W
+        cmp r0, 5
+        brgt drv_tur_guards
+        bre drv_tur_guards
+        ld r0, drv_fail_turret_w
+        add r0, r0, 1
+        st r0, drv_fail_turret_w
+
+drv_tur_guards:
+        ; Check 4: EN_WATCHER at (RM_W-2, RM_H-2) and (1, 1)
+        ld r4, drv_rptr
+        ldr r0, r4, RM_X
+        ldr r1, r4, RM_W
+        add r0, r0, r1
+        sub r0, r0, 2
+        ldr r1, r4, RM_Y
+        ldr r2, r4, RM_H
+        add r1, r1, r2
+        sub r1, r1, 2
+        mov r2, EN_WATCHER
+        bl drv_check_guard
+
+        ld r4, drv_rptr
+        ldr r0, r4, RM_X
+        add r0, r0, 1
+        ldr r1, r4, RM_Y
+        add r1, r1, 1
+        mov r2, EN_WATCHER
+        bl drv_check_guard
+
+        ; Check 5: SK_TURRETS part at center
+        ld r0, drv_r1
+        bl drv_check_center_drop
+        br drv_floor_next
+
+drv_do_scrap:
+        ld r0, drv_n_scrap
+        add r0, r0, 1
+        st r0, drv_n_scrap
+
+        ; Check 3: at least one T_RUBBLE in interior
+        ld r0, drv_r1
+        bl drv_check_scrap_rubble
+
+        ; Check 5a: on the full itm_spawn_floor result, at least SCRAP_PARTS_MIN
+        ; matching scrapyard items exist inside/within 2 tiles of the room
+        mov r0, 0
+        st r0, drv_sc_cnt
+        mov r0, 0
+        st r0, drv_sc_i
+drv_sc_fl_lp:
+        ld r0, drv_sc_i
+        mov r1, MAX_ITEMS
+        cmp r0, r1
+        brlt drv_sc_fl_body
+        br drv_sc_fl_chk
+drv_sc_fl_body:
+        ld r1, drv_r1
+        bl drv_check_scrap_item
+        cmp r0, 0
+        brz drv_sc_fl_next
+        ld r0, drv_sc_cnt
+        add r0, r0, 1
+        st r0, drv_sc_cnt
+drv_sc_fl_next:
+        ld r0, drv_sc_i
+        add r0, r0, 1
+        st r0, drv_sc_i
+        br drv_sc_fl_lp
+drv_sc_fl_chk:
+        ld r0, drv_sc_cnt
+        cmp r0, SCRAP_PARTS_MIN
+        brgt drv_sc_exact
+        bre drv_sc_exact
+        ld r0, drv_fail_scrap_loot
+        add r0, r0, 1
+        st r0, drv_fail_scrap_loot
+
+drv_sc_exact:
+        ; Check 5b: isolate itm_spawn_specials on this same floor so normal floor
+        ; loot cannot mask/collide; every scrapyard slot must pass and exact count
+        ; must be in SCRAP_PARTS_MIN..SCRAP_PARTS_MAX
+        bl itm_clear
+        ld r0, drv_depth
+        bl itm_spawn_specials
+        ; Record 0 uses slot 0 iff SK_VAULT or SK_SNARE
+        mov r0, 0
+        ld r1, drv_k0
+        cmp r1, SK_NONE
+        bre drv_sc_start_set
+        mov r0, 1
+drv_sc_start_set:
+        st r0, drv_sc_i
+        mov r0, 0
+        st r0, drv_sc_cnt
+drv_sc_sp_lp:
+        ld r0, drv_sc_i
+        mov r1, MAX_ITEMS
+        cmp r0, r1
+        brlt drv_sc_sp_body
+        br drv_sc_sp_chk
+drv_sc_sp_body:
+        mov r1, r0
+        sll r1, ITEM_SHIFT
+        lea r4, st_items
+        add r4, r4, r1
+        ldr r2, r4, I_PART
+        cmp r2, PART_NONE
+        brz drv_sc_sp_next
+        ld r1, drv_sc_cnt
+        add r1, r1, 1
+        st r1, drv_sc_cnt
+        ld r1, drv_r1
+        bl drv_check_scrap_item
+        cmp r0, 0
+        brnz drv_sc_sp_next
+        ld r0, drv_fail_scrap_loot
+        add r0, r0, 1
+        st r0, drv_fail_scrap_loot
+drv_sc_sp_next:
+        ld r0, drv_sc_i
+        add r0, r0, 1
+        st r0, drv_sc_i
+        br drv_sc_sp_lp
+drv_sc_sp_chk:
+        ld r0, drv_sc_cnt
+        cmp r0, SCRAP_PARTS_MIN
+        brlt drv_sc_sp_bad
+        cmp r0, SCRAP_PARTS_MAX
+        brgt drv_sc_sp_bad
+        br drv_floor_next
+drv_sc_sp_bad:
+        ld r0, drv_fail_scrap_loot
+        add r0, r0, 1
+        st r0, drv_fail_scrap_loot
+
+drv_floor_next:
+        ; One sleep per floor so maxStepsPerFrame bounds each floor
+        mov r0, 1
+        sleep r0
+        ld r0, drv_seed_i
+        add r0, r0, 1
+        st r0, drv_seed_i
+        br drv_seed_loop
+
+; ---- Phase 2: Determinism (race-seed parity) --------------------------------
+drv_det_start:
+        ld r0, drv_det_i
+        mov r1, DET_COUNT
+        cmp r0, r1
+        brlt drv_det_one
+        halt
+
+drv_det_one:
+        ; seed = base_seed + det_i * 53 + 11, depth = det_i + 2 (depths 2..9)
+        mov r1, 53
+        mul r0, r1
+        ld r1, drv_base_seed
+        add r0, r0, r1
+        add r0, r0, 11
+        st r0, drv_det_seed
+        ld r1, drv_det_i
+        add r1, r1, 2
+        st r1, drv_det_depth
+
+        ; Pass 1
+        srand r0
+        mov r0, r1
+        bl dun_generate
+        lea r2, st_specials
+        lea r3, drv_det_sp
+        ldr r0, r2, 0
+        str r0, r3, 0
+        ldr r0, r2, 1
+        str r0, r3, 1
+        ldr r0, r2, 2
+        str r0, r3, 2
+        ldr r0, r2, 3
+        str r0, r3, 3
+        bl drv_map_checksum
+        st r0, drv_det_csum
+        mov r0, 1
+        sleep r0
+
+        ; Pass 2: regenerate with the exact same seed and depth
+        ld r0, drv_det_seed
+        srand r0
+        ld r0, drv_det_depth
+        bl dun_generate
+        lea r2, st_specials
+        lea r3, drv_det_sp
+        mov r1, MAX_SPECIALS*SPEC_SIZE
+drv_det_cmp_sp:
+        ldr r0, r2, 0
+        ldr r4, r3, 0
+        cmp r4, r0
+        brnz drv_det_fail
+        add r2, r2, 1
+        add r3, r3, 1
+        sub r1, r1, 1
+        brp drv_det_cmp_sp
+        bl drv_map_checksum
+        ld r1, drv_det_csum
+        cmp r0, r1
+        bre drv_det_next
+drv_det_fail:
+        ld r0, drv_fail_det
+        add r0, r0, 1
+        st r0, drv_fail_det
+
+drv_det_next:
+        mov r0, 1
+        sleep r0
+        ld r0, drv_det_i
+        add r0, r0, 1
+        st r0, drv_det_i
+        br drv_det_start
+
+; =====================================================================
+; Helper routines
+; =====================================================================
+
+; drv_room_eligible (r0=room idx) -> r0=1 if valid and not start/stairs/bay, else 0
+drv_room_eligible:
+        push r1
+        cmp r0, 0
+        brn drv_re_no
+        ld r1, st_room_count
+        cmp r0, r1
+        brgt drv_re_no
+        bre drv_re_no
+        ld r1, st_start_room
+        cmp r0, r1
+        bre drv_re_no
+        ld r1, drv_stairs_rm
+        cmp r0, r1
+        bre drv_re_no
+        ld r1, drv_bay_rm
+        cmp r0, r1
+        bre drv_re_no
+        mov r0, 1
+        pop r1
+        ret
+drv_re_no:
+        mov r0, 0
+        pop r1
+        ret
+
+; drv_ring_scan (r0=room idx) -> drv_ring_cnt, drv_ring_ox, drv_ring_oy
+; Visits every tile on the wall ring (including all 4 corners) exactly once.
+drv_ring_scan:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        ldr r0, r4, RM_X
+        sub r0, r0, 1
+        st r0, drv_rs_x0        ; RM_X - 1
+        ldr r1, r4, RM_W
+        add r0, r0, r1
+        add r0, r0, 1
+        st r0, drv_rs_x1        ; RM_X + RM_W
+        ldr r0, r4, RM_Y
+        sub r0, r0, 1
+        st r0, drv_rs_y0        ; RM_Y - 1
+        ldr r1, r4, RM_H
+        add r0, r0, r1
+        add r0, r0, 1
+        st r0, drv_rs_y1        ; RM_Y + RM_H
+        mov r0, 0
+        st r0, drv_ring_cnt
+
+        ; Top edge: y = y0, x = x0..x1
+        ld r2, drv_rs_x0
+        ld r3, drv_rs_x1
+        ld r1, drv_rs_y0
+drv_rs_top:
+        mov r0, r2
+        bl drv_rs_probe
+        add r2, r2, 1
+        cmp r2, r3
+        brlt drv_rs_top
+        bre drv_rs_top
+
+        ; Bottom edge: y = y1, x = x0..x1
+        ld r2, drv_rs_x0
+        ld r3, drv_rs_x1
+        ld r1, drv_rs_y1
+drv_rs_bot:
+        mov r0, r2
+        bl drv_rs_probe
+        add r2, r2, 1
+        cmp r2, r3
+        brlt drv_rs_bot
+        bre drv_rs_bot
+
+        ; Left edge: x = x0, y = (y0+1)..(y1-1)
+        ld r2, drv_rs_y0
+        add r2, r2, 1
+        ld r3, drv_rs_y1
+        sub r3, r3, 1
+        ld r4, drv_rs_x0
+drv_rs_left:
+        cmp r2, r3
+        brgt drv_rs_right_init
+        mov r0, r4
+        mov r1, r2
+        bl drv_rs_probe
+        add r2, r2, 1
+        br drv_rs_left
+
+        ; Right edge: x = x1, y = (y0+1)..(y1-1)
+drv_rs_right_init:
+        ld r2, drv_rs_y0
+        add r2, r2, 1
+        ld r3, drv_rs_y1
+        sub r3, r3, 1
+        ld r4, drv_rs_x1
+drv_rs_right:
+        cmp r2, r3
+        brgt drv_rs_done
+        mov r0, r4
+        mov r1, r2
+        bl drv_rs_probe
+        add r2, r2, 1
+        br drv_rs_right
+
+drv_rs_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: probe ring tile (r0=x, r1=y); preserves r1..r4
+drv_rs_probe:
+        push r0
+        push r2
+        push lr
+        st r0, drv_rs_tx
+        bl dun_walkable
+        cmp r0, 0
+        brz drv_rsp_done
+        ld r0, drv_rs_tx
+        st r0, drv_ring_ox
+        st r1, drv_ring_oy
+        ld r2, drv_ring_cnt
+        add r2, r2, 1
+        st r2, drv_ring_cnt
+drv_rsp_done:
+        pop lr
+        pop r2
+        pop r0
+        ret
+
+; drv_check_pillars (r0=room idx): odd/odd interior offsets in [1..RM_W-2] x [1..RM_H-2]
+; must be T_WALL; every other interior tile must be walkable.
+drv_check_pillars:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        ldr r0, r4, RM_X
+        st r0, drv_cp_rx
+        ldr r0, r4, RM_Y
+        st r0, drv_cp_ry
+        ldr r0, r4, RM_W
+        st r0, drv_cp_rw
+        ldr r0, r4, RM_H
+        st r0, drv_cp_rh
+
+        mov r2, 0               ; dy = 0..RM_H-1
+drv_cp_ylp:
+        ld r0, drv_cp_rh
+        cmp r2, r0
+        brlt drv_cp_xinit
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+drv_cp_xinit:
+        mov r3, 0               ; dx = 0..RM_W-1
+drv_cp_xlp:
+        ld r0, drv_cp_rw
+        cmp r3, r0
+        brlt drv_cp_cell
+        add r2, r2, 1
+        br drv_cp_ylp
+drv_cp_cell:
+        ; Determine whether (dx=r3, dy=r2) should be a pillar
+        and r0, r3, 1
+        brz drv_cp_expect_walk
+        and r0, r2, 1
+        brz drv_cp_expect_walk
+        ld r0, drv_cp_rw
+        sub r0, r0, 1
+        cmp r3, r0
+        brgt drv_cp_expect_walk
+        bre drv_cp_expect_walk
+        ld r0, drv_cp_rh
+        sub r0, r0, 1
+        cmp r2, r0
+        brgt drv_cp_expect_walk
+        bre drv_cp_expect_walk
+        ; Expect T_WALL
+        ld r0, drv_cp_rx
+        add r0, r0, r3
+        ld r1, drv_cp_ry
+        add r1, r1, r2
+        bl dun_get
+        cmp r0, T_WALL
+        bre drv_cp_next
+        ld r0, drv_fail_pillars
+        add r0, r0, 1
+        st r0, drv_fail_pillars
+        br drv_cp_next
+drv_cp_expect_walk:
+        ld r0, drv_cp_rx
+        add r0, r0, r3
+        ld r1, drv_cp_ry
+        add r1, r1, r2
+        bl dun_walkable
+        cmp r0, 0
+        brnz drv_cp_next
+        ld r0, drv_fail_pillars
+        add r0, r0, 1
+        st r0, drv_fail_pillars
+drv_cp_next:
+        add r3, r3, 1
+        br drv_cp_xlp
+
+; drv_check_scrap_rubble (r0=room idx): require >= 1 T_RUBBLE in interior
+drv_check_scrap_rubble:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        ldr r0, r4, RM_X
+        st r0, drv_cp_rx
+        ldr r0, r4, RM_Y
+        st r0, drv_cp_ry
+        ldr r0, r4, RM_W
+        st r0, drv_cp_rw
+        ldr r0, r4, RM_H
+        st r0, drv_cp_rh
+        mov r4, 0               ; rubble count
+        mov r2, 0
+drv_csr_ylp:
+        ld r0, drv_cp_rh
+        cmp r2, r0
+        brlt drv_csr_xinit
+        cmp r4, 0
+        brp drv_csr_done
+        ld r0, drv_fail_scrap_rub
+        add r0, r0, 1
+        st r0, drv_fail_scrap_rub
+drv_csr_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+drv_csr_xinit:
+        mov r3, 0
+drv_csr_xlp:
+        ld r0, drv_cp_rw
+        cmp r3, r0
+        brlt drv_csr_cell
+        add r2, r2, 1
+        br drv_csr_ylp
+drv_csr_cell:
+        ld r0, drv_cp_rx
+        add r0, r0, r3
+        ld r1, drv_cp_ry
+        add r1, r1, r2
+        bl dun_get
+        cmp r0, T_RUBBLE
+        brnz drv_csr_next
+        add r4, r4, 1
+drv_csr_next:
+        add r3, r3, 1
+        br drv_csr_xlp
+
+; drv_check_guard (r0=x, r1=y, r2=expected E_TYPE): verifies act_at and E_TYPE
+drv_check_guard:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        bl act_at
+        cmp r0, 0
+        brn drv_cg_bad
+        sll r0, ENEMY_SHIFT
+        lea r3, st_enemies
+        add r3, r3, r0
+        ldr r0, r3, E_TYPE
+        cmp r0, r2
+        bre drv_cg_done
+drv_cg_bad:
+        ld r0, drv_fail_guard
+        add r0, r0, 1
+        st r0, drv_fail_guard
+drv_cg_done:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; drv_check_center_drop (r0=room idx): verifies part at center (RM_X+RM_W/2, RM_Y+RM_H/2)
+; with valid part id and hp in DROP_HP_MIN..100% (rounded half-up, >= 1)
+drv_check_center_drop:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        sll r0, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r0
+        ldr r0, r4, RM_W
+        srl r0, 1
+        ldr r1, r4, RM_X
+        add r0, r0, r1
+        ldr r1, r4, RM_H
+        srl r1, 1
+        ldr r2, r4, RM_Y
+        add r1, r1, r2
+        bl itm_at
+        cmp r0, 0
+        brn drv_ccd_bad
+        sll r0, ITEM_SHIFT
+        lea r4, st_items
+        add r4, r4, r0
+        ldr r2, r4, I_HP
+        st r2, drv_tmp_hp
+        ldr r0, r4, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz drv_ccd_bad
+        ldr r3, r0, P_MAXHP
+        mov r0, r3
+        mov r1, DROP_HP_MIN
+        bl drv_hp_pct           ; r0 = hp_lo
+        ld r1, drv_tmp_hp
+        cmp r1, r0
+        brlt drv_ccd_bad
+        cmp r1, r3
+        brgt drv_ccd_bad
+        br drv_ccd_done
+drv_ccd_bad:
+        ld r0, drv_fail_other_loot
+        add r0, r0, 1
+        st r0, drv_fail_other_loot
+drv_ccd_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; drv_hp_pct (r0=maxhp, r1=pct) -> r0 = max(1, (maxhp * pct + 50) / 100)
+drv_hp_pct:
+        push r1
+        mul r0, r1
+        mov r1, 50
+        add r0, r0, r1
+        mov r1, 100
+        div r0, r1
+        cmp r0, 1
+        brgt drv_hpp_ok
+        bre drv_hpp_ok
+        mov r0, 1
+drv_hpp_ok:
+        pop r1
+        ret
+
+; drv_check_scrap_item (r0=item_idx, r1=room_idx) -> r0=1 if valid scrapyard item, else 0
+drv_check_scrap_item:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        sll r0, ITEM_SHIFT
+        lea r3, st_items
+        add r3, r3, r0          ; r3 = &st_items[item_idx]
+        ldr r0, r3, I_PART
+        cmp r0, PART_NONE
+        brz drv_csi_no
+
+        sll r1, ROOM_SHIFT
+        lea r4, st_rooms
+        add r4, r4, r1          ; r4 = &st_rooms[room_idx]
+
+        ; Bounds: RM_X - 2 <= I_X <= RM_X + RM_W + 1
+        ldr r0, r3, I_X
+        ldr r1, r4, RM_X
+        sub r1, r1, 2
+        cmp r0, r1
+        brlt drv_csi_no
+        ldr r1, r4, RM_X
+        ldr r2, r4, RM_W
+        add r1, r1, r2
+        add r1, r1, 1
+        cmp r0, r1
+        brgt drv_csi_no
+
+        ; Bounds: RM_Y - 2 <= I_Y <= RM_Y + RM_H + 1
+        ldr r1, r3, I_Y
+        ldr r2, r4, RM_Y
+        sub r2, r2, 2
+        cmp r1, r2
+        brlt drv_csi_no
+        ldr r2, r4, RM_Y
+        ldr r4, r4, RM_H
+        add r2, r2, r4
+        add r2, r2, 1
+        cmp r1, r2
+        brgt drv_csi_no
+
+        ; Walkable tile
+        bl dun_walkable
+        cmp r0, 0
+        brz drv_csi_no
+
+        ; Valid part and hp in SCRAP_HP_MIN..SCRAP_HP_MAX% (rounded half-up, >= 1)
+        ldr r0, r3, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz drv_csi_no
+        ldr r4, r0, P_MAXHP     ; maxhp
+        ldr r2, r3, I_HP        ; actual hp
+        mov r0, r4
+        mov r1, SCRAP_HP_MIN
+        bl drv_hp_pct           ; r0 = hp_lo
+        cmp r2, r0
+        brlt drv_csi_no
+        mov r0, r4
+        mov r1, SCRAP_HP_MAX
+        bl drv_hp_pct           ; r0 = hp_hi
+        cmp r2, r0
+        brgt drv_csi_no
+
+        mov r0, 1
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+drv_csi_no:
+        mov r0, 0
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; drv_map_checksum () -> r0 = order-sensitive 16-bit checksum of st_map
+drv_map_checksum:
+        push r1
+        push r2
+        push r3
+        push r4
+        mov r0, 17
+        lea r1, st_map
+        ld r2, drv_k_mapsize
+        mov r4, 31
+drv_mc_lp:
+        mul r0, r4
+        ldr r3, r1, 0
+        add r0, r0, r3
+        xor r0, r2
+        add r1, r1, 1
+        sub r2, r2, 1
+        brp drv_mc_lp
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ---- Stubs required by included modules -------------------------------------
+cbt_enemy_attack:
+ui_msg:
+ui_msg_add:
+ui_msg_attr:
+        ret
+
+; ---- Data & result cells ----------------------------------------------------
+drv_k_mapsize:      .word MAP_SIZE
+drv_base_seed:      .word 0
+drv_seed_i:         .word 0
+drv_depth:          .word 0
+drv_k0:             .word 0
+drv_r0:             .word 0
+drv_k1:             .word 0
+drv_r1:             .word 0
+drv_stairs_rm:      .word 0
+drv_bay_rm:         .word 0
+drv_rptr:           .word 0
+drv_tmp_hp:         .word 0
+drv_sc_i:           .word 0
+drv_sc_cnt:         .word 0
+
+drv_rs_x0:          .word 0
+drv_rs_x1:          .word 0
+drv_rs_y0:          .word 0
+drv_rs_y1:          .word 0
+drv_rs_tx:          .word 0
+drv_ring_cnt:       .word 0
+drv_ring_ox:        .word 0
+drv_ring_oy:        .word 0
+
+drv_cp_rx:          .word 0
+drv_cp_ry:          .word 0
+drv_cp_rw:          .word 0
+drv_cp_rh:          .word 0
+
+drv_det_i:          .word 0
+drv_det_seed:       .word 0
+drv_det_depth:      .word 0
+drv_det_csum:       .word 0
+drv_det_sp:         .zero MAX_SPECIALS*SPEC_SIZE
+
+; Totals
+drv_n_d10:          .word 0
+drv_n_pillars:      .word 0
+drv_n_scrap:        .word 0
+drv_n_turrets:      .word 0
+drv_n_vault:        .word 0
+drv_n_snare:        .word 0
+drv_vault_doors:    .word 0
+drv_vault_t2:       .word 0
+drv_vault_t3:       .word 0
+
+; Failure counters (initialized to 99 so an incomplete run cannot pass)
+drv_fail_d10:       .word 99
+drv_fail_rec:       .word 99
+drv_fail_ring:      .word 99
+drv_fail_pillars:   .word 99
+drv_fail_turret_w:  .word 99
+drv_fail_scrap_rub: .word 99
+drv_fail_guard:     .word 99
+drv_fail_vault_loot: .word 99
+drv_fail_other_loot: .word 99
+drv_fail_scrap_loot: .word 99
+drv_fail_det:       .word 99
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"

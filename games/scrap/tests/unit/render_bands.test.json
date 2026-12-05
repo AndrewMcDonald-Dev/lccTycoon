@@ -28,13 +28,13 @@
         "screen": {
           "lines": {
             "4": "░░░│··∙··:······│░░░░░░░░░├────┐·┌───┘░░░░░░░░░░░░░░░░░░░░░░░░░░",
-            "9": "░░░└─────┬+┬────┘░░░░░░░░░░░░░░│·│░░░░░│·······,······:···∙····│"
+            "9": "░░░└─────┬+┬────┘░░░░░░░░░░░░░░│·│░░░░░│·······,··+···:···∙····│"
           }
         },
         "colors": {
           "lines": {
             "4": "KKKcKKcKKwKKKKKKcKKKKKKKKKccccccKcccccKKKKKKKKKKKKKKKKKKKKKKKKKK",
-            "9": "KKKcccccccyccccccKKKKKKKKKKKKKKcKcKKKKKcKKKKKKKKKKKKKKwKKKcKKKKc"
+            "9": "KKKcccccccyccccccKKKKKKKKKKKKKKcKcKKKKKcKKKKKKKKKKyKKKwKKKcKKKKc"
           }
         }
       }

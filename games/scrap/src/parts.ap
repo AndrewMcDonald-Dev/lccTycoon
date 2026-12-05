@@ -40,6 +40,7 @@
 ;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot)
 ;; prt_spend_energy r0=amount        -> r0=1 deducted, 0 not enough energy (nothing deducted)
 ;; prt_random_part  r0=depth         -> r0=random part id with P_TIER allowed at that depth (TIER2_DEPTH/TIER3_DEPTH)
+;; prt_random_tier  r0=tier 1..3      -> r0=random part id with exactly that P_TIER (one rng_range, like prt_random_part)
 ;; prt_free_slots   ()               -> r0=number of empty loadout slots 0..NUM_SLOTS
 ; ---------------------------------------------------------------------
 
@@ -1387,7 +1388,17 @@ prt_se_fail:
         pop r1
         ret
 
-; ---- random part allowed at depth -------------------------------------------
+; ---- random part allowed at depth / of one tier -------------------------------
+prt_rp_exact:   .word 0         ; 1 = count only P_TIER == r1 (prt_random_tier)
+prt_random_tier:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r1, r0
+        mov r0, 1
+        br prt_rp_mode
 prt_random_part:
         push r1
         push r2
@@ -1409,6 +1420,9 @@ prt_rp_t3:
 prt_rp_t2:
         mov r1, 2
 prt_rp_count:
+        mov r0, 0
+prt_rp_mode:
+        st r0, prt_rp_exact
         ; pass 1: count eligible parts (P_TIER <= r1), bounded by PART_COUNT
         mov r2, 0
         mov r3, PART_COUNT
@@ -1417,6 +1431,11 @@ prt_rp_lp1:
         ldr r0, r4, P_TIER
         cmp r0, r1
         brgt prt_rp_n1
+        bre prt_rp_c1
+        ld r0, prt_rp_exact
+        cmp r0, 0
+        brnz prt_rp_n1
+prt_rp_c1:
         add r2, r2, 1
 prt_rp_n1:
         mov r0, PART_SIZE
@@ -1439,6 +1458,11 @@ prt_rp_lp2:
         ldr r0, r4, P_TIER
         cmp r0, r1
         brgt prt_rp_n2
+        bre prt_rp_c2
+        ld r0, prt_rp_exact
+        cmp r0, 0
+        brnz prt_rp_n2
+prt_rp_c2:
         sub r2, r2, 1
         brz prt_rp_found
 prt_rp_n2:
