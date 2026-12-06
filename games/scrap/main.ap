@@ -26,99 +26,49 @@
         .include "video_defs.ap"
         .include "src/defs.ap"
 
-main_start:
-        clear
-        mov r0, 0
-        cursor r0
-        millis r0
-        st r0, st_seed
-        srand r0
-        lea r0, st_screen
-        bl video_bind
-main_title:
-        mov r0, GAME_TITLE
-        st r0, st_game_state
-        bl ui_title             ; r0 = 1 start, 0 quit (runs its own frames)
-        cmp r0, 0
-        brz main_quit
-        bl main_new_game
-
-main_loop:
-        bl ply_handle           ; r0 = PR_NONE / PR_ACTED / PR_QUIT
-        cmp r0, PR_QUIT
-        brz main_quit
-        cmp r0, PR_ACTED
-        brnz main_render
-        bl main_turn
-        bl ply_auto_finish
-        ld r0, st_game_state
-        cmp r0, GAME_WON
-        brnz main_render
-        ld r0, st_frame
-        add r0, r0, 1
-        st r0, st_frame
-        br main_end
-main_render:
-        bl ren_draw
-        bl ui_draw
-        bl ren_note_seen        ; items the finished frame shows are remembered
-        bl video_present
-        ld r0, st_frame
-        add r0, r0, 1
-        st r0, st_frame
-        mov r0, FRAME_MS
-        sleep r0
-        ld r0, st_game_state
-        cmp r0, GAME_PLAY
-        brz main_loop
-main_end:
-        bl ui_end_screen        ; dead or won: r0 = 1 play again, 0 quit
-        ld r1, st_race          ; versus race: one run per race, back to the server's lobby
-        cmp r1, 0
-        brnz main_quit
-        cmp r0, 0
-        brnz main_title
-main_quit:
-        clear
-        mov r0, 1
-        cursor r0
-        halt
-
 ; ---- new game ---------------------------------------------------------------
 main_new_game:
         push r0
+        push r1
+        push r2
         push lr
+        lea r1, st_auto
+        lea r2, st_game_state
         mov r0, ROUTE_STANDARD
-        st r0, st_route
+        str r0, r1, ST2_ROUTE
         mov r0, 0               ; race: same starting loadout for every racer
         bl main_race_seed
         mov r0, START_DEPTH
-        st r0, st_depth
-        st r0, st_depth_best
+        str r0, r2, 3           ; st_depth
+        str r0, r2, 4           ; st_depth_best
         mov r0, 0
-        st r0, st_turn
-        st r0, st_time
-        st r0, st_ply_next
-        st r0, st_kills
-        st r0, st_climb
-        st r0, st_death_cause
-        st r0, st_stat_salvaged
-        st r0, st_stat_lost
-        st r0, st_stat_recycled
+        str r0, r2, 5           ; st_turn
+        str r0, r2, 6           ; st_time
+        str r0, r2, 14          ; st_ply_next
+        str r0, r2, 7           ; st_kills
+        str r0, r2, 9           ; st_climb
+        str r0, r2, 10          ; st_death_cause
+        str r0, r1, ST2_STAT_SALVAGED
+        str r0, r1, ST2_STAT_LOST
+        str r0, r1, ST2_STAT_RECYCLED
         mov r0, MODE_MAP
-        st r0, st_mode
+        str r0, r2, 2           ; st_mode
         mov r0, -1
-        st r0, st_target
+        str r0, r2, 8           ; st_target
         bl ui_init
         bl prt_init
         bl act_init
         bl ply_init
         bl main_new_floor
         mov r0, GAME_PLAY
-        st r0, st_game_state
+        str r0, r2, 0           ; st_game_state
+        mov r0, 1
+        str r0, r1, ST2_DIRTY
         lea r0, main_s_welcome
         bl ui_msg
         pop lr
+        pop r2
+        pop r1
         pop r0
         ret
 
@@ -304,26 +254,94 @@ main_turn_ret:
         pop r0
         ret
 
-main_s_welcome: .string "Core online. Depth 10. Climb to the surface."
-main_s_climb:   .string "You climb to depth "
-main_s_supply:  .string ", Supply Deck."
-main_s_relay:   .string ", Relay Deck."
-main_s_reinf1:  .string "Core reinforced (+"
-main_s_reinf2:  .string ")."
 main_a_good:    .word A_GOOD
 
-; ---- modules (state first; the rest ordered to minimize far references) --------
+; Placed right before src/state.ap so main_start/main_loop reach all 54 scalars via near ld/st
+main_start:
+        clear
+        mov r0, 0
+        cursor r0
+        millis r0
+        st r0, st_seed
+        srand r0
+        lea r0, st_screen
+        bl video_bind
+main_title:
+        mov r0, GAME_TITLE
+        st r0, st_game_state
+        bl ui_title             ; r0 = 1 start, 0 quit (runs its own frames)
+        cmp r0, 0
+        brz main_quit
+        bl main_new_game
+
+main_loop:
+        bl ply_handle           ; r0 = PR_NONE / PR_ACTED / PR_QUIT
+        cmp r0, PR_QUIT
+        brz main_quit
+        cmp r0, PR_ACTED
+        brnz main_render
+        mov r0, 1
+        st r0, st_dirty
+        bl main_turn
+        bl ply_auto_finish
+        ld r0, st_game_state
+        cmp r0, GAME_WON
+        brnz main_render
+        ld r0, st_frame
+        add r0, r0, 1
+        st r0, st_frame
+        br main_end
+main_render:
+        ld r0, st_dirty
+        cmp r0, 0
+        brz main_present
+        mov r0, 0
+        st r0, st_dirty
+        bl ren_draw
+        bl ui_draw
+        bl ren_note_seen        ; items the finished frame shows are remembered
+main_present:
+        bl video_present
+        ld r0, st_frame
+        add r0, r0, 1
+        st r0, st_frame
+        mov r0, FRAME_MS
+        sleep r0
+        ld r0, st_game_state
+        cmp r0, GAME_PLAY
+        brz main_loop
+main_end:
+        bl ui_end_screen        ; dead or won: r0 = 1 play again, 0 quit
+        ld r1, st_race          ; versus race: one run per race, back to the server's lobby
+        cmp r1, 0
+        brnz main_quit
+        cmp r0, 0
+        brnz main_title
+main_quit:
+        clear
+        mov r0, 1
+        cursor r0
+        halt
+
+; ---- modules (state scalars immediately after main code so main.ap reaches all via near ld/st) ----
         .include "src/state.ap"
+
+main_s_welcome: .pstring "Core online. Depth 10. Climb to the surface."
+main_s_climb:   .pstring "You climb to depth "
+main_s_supply:  .pstring ", Supply Deck."
+main_s_relay:   .pstring ", Relay Deck."
+main_s_reinf1:  .pstring "Core reinforced (+"
+main_s_reinf2:  .pstring ")."
+
+        .include "src/render.ap"
         .include "src/fov.ap"
-        .include "src/player.ap"
         .include "src/dungeon.ap"
         .include "src/rng.ap"
         .include "src/items.ap"
         .include "src/parts.ap"
-        .include "src/render.ap"
-        .include "src/actors.ap"
         .include "src/combat.ap"
+        .include "src/player.ap"
         .include "src/ui.ap"
-; ---- stdlib ---------------------------------------------------------------------
         .include "video.ap"
         .include "util.ap"
+        .include "src/actors.ap"

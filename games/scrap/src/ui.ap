@@ -98,6 +98,7 @@ ui_msg:
         push r2
         push r3
         push r4
+        push lr
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         add r1, r1, 1
@@ -111,18 +112,8 @@ ui_msg:
         lea r2, st_msg_text
         add r2, r2, r1
         mov r3, MSG_LEN-1
-ui_msg_cp:
-        ldr r4, r0, 0
-        cmp r4, 0
-        brz ui_msg_end
-        str r4, r2, 0
-        add r0, r0, 1
-        add r2, r2, 1
-        sub r3, r3, 1
-        brp ui_msg_cp
-ui_msg_end:
-        mov r4, 0
-        str r4, r2, 0
+        bl ui_msg_copy
+        pop lr
         pop r4
         pop r3
         pop r2
@@ -136,6 +127,7 @@ ui_msg_add:
         push r2
         push r3
         push r4
+        push lr
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         and r1, r1, MSG_COUNT-1
@@ -146,28 +138,63 @@ ui_msg_add:
 ui_msg_add_scan:
         ldr r4, r2, 0
         cmp r4, 0
-        brz ui_msg_add_cp
+        brz ui_msg_add_go
         add r2, r2, 1
         sub r3, r3, 1
         brp ui_msg_add_scan
-        br ui_msg_add_end
-ui_msg_add_cp:
-        ldr r4, r0, 0
-        cmp r4, 0
-        brz ui_msg_add_end
-        str r4, r2, 0
-        add r0, r0, 1
-        add r2, r2, 1
-        sub r3, r3, 1
-        brp ui_msg_add_cp
-ui_msg_add_end:
-        mov r4, 0
-        str r4, r2, 0
+ui_msg_add_go:
+        bl ui_msg_copy
+        pop lr
         pop r4
         pop r3
         pop r2
         pop r1
         pop r0
+        ret
+
+; Internal: copy NUL-terminated .string or packed .pstring from r0 into r2
+; (up to r3 chars, always NUL-terminated). Auto-detects .pstring by high byte != 0.
+ui_msg_copy:
+        cmp r3, 0
+        brp ui_mc_chk
+        br ui_mc_end
+ui_mc_chk:
+        ldr r4, r0, 0
+        cmp r4, 0
+        brz ui_mc_end
+        mov r1, r4
+        srl r1, 8
+        brnz ui_mc_plp
+ui_mc_slp:
+        ldr r4, r0, 0
+        cmp r4, 0
+        brz ui_mc_end
+        str r4, r2, 0
+        add r0, r0, 1
+        add r2, r2, 1
+        sub r3, r3, 1
+        brp ui_mc_slp
+        br ui_mc_end
+ui_mc_plp:
+        ldr r4, r0, 0
+        mov r1, r4
+        srl r1, 8
+        brz ui_mc_end
+        str r1, r2, 0
+        add r2, r2, 1
+        sub r3, r3, 1
+        brz ui_mc_end
+        sll r4, 8
+        brz ui_mc_end
+        srl r4, 8
+        str r4, r2, 0
+        add r2, r2, 1
+        add r0, r0, 1
+        sub r3, r3, 1
+        brp ui_mc_plp
+ui_mc_end:
+        mov r4, 0
+        str r4, r2, 0
         ret
 
 ui_msg_addn:
@@ -596,7 +623,7 @@ ui_draw_alarm:
 ui_da_draw:
         sll r3, 8
         lea r2, ui_s_alarm
-        bl ui_put_str
+        bl ui_put_pstr
         mov r2, ALARM_MAX
         cmp r1, r2
         brlt ui_da_scale
@@ -1098,6 +1125,9 @@ ui_deq_next:
         ret
 
 ; ---- ui_eq_deltas (r0=dst, r1=end ptr, r2=1 to print "no change" when all are 0)
+; Compact ui_pv_tbl rows (2 words each):
+;   word 0: (c0 << 8) | c1   (1-char labels have c1 == 0)
+;   word 1: PV_idx | (flags << 8)
 ui_eq_deltas:
         push r0
         push r1
@@ -1120,14 +1150,17 @@ ui_eq_deltas:
         str r0, fp, -6          ; printed count
 ui_eqd_lp:
         ldr r4, fp, -3
-        ldr r0, r4, 0           ; PV index
+        ldr r3, r4, 1           ; PV_idx | (flags << 8)
+        mov r0, r3
+        sll r0, 8
+        srl r0, 8               ; r0 = PV_idx
+        srl r3, 8               ; r3 = flags
         lea r1, ui_pv_buf
         add r1, r1, r0
         ldr r2, r1, 0           ; v
         cmp r2, 0
         brz ui_eqd_next
         ; good = (v > 0) xor LOW; attr
-        ldr r3, r4, 3           ; flags
         mov r1, 0
         cmp r2, 0
         brn ui_eqd_neg
@@ -1148,9 +1181,13 @@ ui_eqd_attr:
         not r2, r2
         add r2, r2, 1
 ui_eqd_mag:
-        ; width = label len + 1 sign (+ digits (+2 for ".5")), +1 gap if not first
-        ldr r1, r4, 2
-        add r1, r1, 1
+        ; width = label len (1 or 2) + 1 sign (+ digits (+2 for ".5")), +1 gap if not first
+        mov r1, 2               ; 1 char + sign
+        ldr r0, r4, 0           ; (c0 << 8) | c1
+        sll r0, 8
+        brz ui_eqd_len1
+        add r1, r1, 1           ; 2-char label
+ui_eqd_len1:
         and r0, r3, UI_PVF_SIGN
         brnz ui_eqd_wgap
         and r0, r3, UI_PVF_HALF
@@ -1181,22 +1218,34 @@ ui_eqd_fit:
         ldr r0, fp, -1
         cmp r1, r0
         brgt ui_eqd_done        ; next one would pass the edge: stop
-        ; draw: [gap] label sign [number[.5]]
+        ; draw: [gap] label (1-2 chars) sign [number[.5]]
         ldr r0, fp, -5
         ldr r1, fp, -6
         cmp r1, 0
         brz ui_eqd_lbl
         add r0, r0, 1
 ui_eqd_lbl:
-        push r2
-        ldr r2, r4, 1
-        ldr r3, fp, -7
-        bl ui_put_str
-        pop r2
-        ldr r1, r4, 0
+        ldr r3, fp, -7          ; attr
+        ldr r1, r4, 0           ; (c0 << 8) | c1
+        push r1
+        srl r1, 8
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        pop r1
+        sll r1, 8
+        brz ui_eqd_l1done
+        srl r1, 8
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+ui_eqd_l1done:
+        ldr r1, r4, 1
+        sll r1, 8
+        srl r1, 8               ; PV_idx
         lea r4, ui_pv_buf
         add r4, r4, r1
-        ldr r4, r4, 0           ; v again, for its sign
+        ldr r4, r4, 0           ; v again, for its sign (and odd bit)
         mov r1, '+'
         cmp r4, 0
         brp ui_eqd_sign
@@ -1205,22 +1254,28 @@ ui_eqd_sign:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
-        ldr r4, fp, -3
-        ldr r1, r4, 3
+        ldr r1, fp, -3
+        ldr r1, r1, 1
+        srl r1, 8               ; flags
+        push r1
         and r1, r1, UI_PVF_SIGN
-        brnz ui_eqd_drawn
+        brnz ui_eqd_drawn_pop
         bl ui_put_num           ; r2 = magnitude (halved for UI_PVF_HALF)
-        ldr r1, r4, 3
+        pop r1
         and r1, r1, UI_PVF_HALF
         brz ui_eqd_drawn
-        ldr r1, r4, 0
-        lea r2, ui_pv_buf
-        add r2, r2, r1
-        ldr r2, r2, 0
-        and r2, r2, 1           ; odd (two's complement keeps the low bit)
+        and r4, r4, 1           ; odd (two's complement keeps the low bit)
         brz ui_eqd_drawn
-        lea r2, ui_s_eq_half
-        bl ui_put_str
+        mov r1, '.'
+        or r1, r3
+        str r1, r0, 0
+        mov r1, '5'
+        or r1, r3
+        str r1, r0, 1
+        add r0, r0, 2
+        br ui_eqd_drawn
+ui_eqd_drawn_pop:
+        pop r1
 ui_eqd_drawn:
         str r0, fp, -5
         ldr r0, fp, -6
@@ -1228,7 +1283,7 @@ ui_eqd_drawn:
         str r0, fp, -6
 ui_eqd_next:
         ldr r0, fp, -3
-        add r0, r0, 4
+        add r0, r0, 2
         str r0, fp, -3
         ldr r0, fp, -4
         sub r0, r0, 1
@@ -1256,6 +1311,451 @@ ui_eqd_out:
         pop r1
         pop r0
         ret
+
+; =====================================================================
+; Private fast drawing & formatting helpers (placed mid-module so all
+; ui.ap callers reach them with direct 1-word bl)
+; =====================================================================
+
+; ui_cell_addr (r0=row, r1=col -> r0=cell_ptr in st_cells, or 0 if OOB)
+ui_cell_addr:
+        push r2
+        cmp r0, 0
+        brn ui_ca_oob
+        mov r2, SCR_ROWS
+        cmp r0, r2
+        brlt ui_ca_rok
+        br ui_ca_oob
+ui_ca_rok:
+        cmp r1, 0
+        brn ui_ca_oob
+        mov r2, SCR_COLS
+        cmp r1, r2
+        brlt ui_ca_cok
+ui_ca_oob:
+        mov r0, 0
+        pop r2
+        ret
+ui_ca_cok:
+        mul r0, r2
+        add r0, r0, r1
+        lea r2, st_cells
+        add r0, r0, r2
+        pop r2
+        ret
+
+; ui_fast_fill (r0=row, r1=col, r2=h, r3=w, r4=cell) -> -
+ui_fast_fill:
+        push r0
+        push lr
+        cmp r2, 0
+        brp ui_ff_hok
+        br ui_ff_ret
+ui_ff_hok:
+        cmp r3, 0
+        brp ui_ff_wok
+        br ui_ff_ret
+ui_ff_wok:
+        bl ui_cell_addr
+        cmp r0, 0
+        brz ui_ff_ret
+        bl ui_fill_ptr
+ui_ff_ret:
+        pop lr
+        pop r0
+        ret
+
+; ui_fill_run (r0=dst_ptr, r1=count, r4=cell -> r0=dst_ptr+count)
+; Unrolled x15 + computed-jump tail (0..14). Preserves r1..r4.
+ui_fill_run:
+        cmp r1, 0
+        brp ui_fr_go
+        ret
+ui_fr_go:
+        push r1
+        push r3
+        lea r3, ui_ff_tail_end
+        sub r1, r1, 14
+        brp ui_fr_15
+        br ui_fr_tail
+ui_fr_15:
+        str r4, r0, 0
+        str r4, r0, 1
+        str r4, r0, 2
+        str r4, r0, 3
+        str r4, r0, 4
+        str r4, r0, 5
+        str r4, r0, 6
+        str r4, r0, 7
+        str r4, r0, 8
+        str r4, r0, 9
+        str r4, r0, 10
+        str r4, r0, 11
+        str r4, r0, 12
+        str r4, r0, 13
+        str r4, r0, 14
+        add r0, r0, 15
+        sub r1, r1, 15
+        brp ui_fr_15
+ui_fr_tail:
+        add r1, r1, 14          ; remaining 0..14
+        sub r3, r3, r1
+        jmp r3, 0
+        str r4, r0, 13
+        str r4, r0, 12
+        str r4, r0, 11
+        str r4, r0, 10
+        str r4, r0, 9
+        str r4, r0, 8
+        str r4, r0, 7
+        str r4, r0, 6
+        str r4, r0, 5
+        str r4, r0, 4
+        str r4, r0, 3
+        str r4, r0, 2
+        str r4, r0, 1
+        str r4, r0, 0
+ui_ff_tail_end:
+        add r0, r0, r1
+        pop r3
+        pop r1
+        ret
+
+; ui_fill_ptr (r0=dst_ptr, r2=h, r3=w, r4=cell) -> -  (preserves r0..r4)
+ui_fill_ptr:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        mov r1, r3              ; r1 = w
+        mov r3, SCR_COLS
+        sub r3, r3, r1          ; r3 = stride = SCR_COLS - w
+ui_ff_row:
+        bl ui_fill_run          ; r0 += w
+        add r0, r0, r3          ; r0 += stride
+        sub r2, r2, 1
+        brp ui_ff_row
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_put_str (r0=dst_ptr, r2=str, r3=attr -> r0=next_dst_ptr), 4x unrolled
+ui_put_str:
+        push r2
+        push r4
+ui_ps_lp:
+        ldr r4, r2, 0
+        cmp r4, 0
+        brz ui_ps_d0
+        or r4, r3
+        str r4, r0, 0
+        ldr r4, r2, 1
+        cmp r4, 0
+        brz ui_ps_d1
+        or r4, r3
+        str r4, r0, 1
+        ldr r4, r2, 2
+        cmp r4, 0
+        brz ui_ps_d2
+        or r4, r3
+        str r4, r0, 2
+        ldr r4, r2, 3
+        cmp r4, 0
+        brz ui_ps_d3
+        or r4, r3
+        str r4, r0, 3
+        add r0, r0, 4
+        add r2, r2, 4
+        br ui_ps_lp
+ui_ps_d3:
+        add r0, r0, 1
+ui_ps_d2:
+        add r0, r0, 1
+ui_ps_d1:
+        add r0, r0, 1
+ui_ps_d0:
+        pop r4
+        pop r2
+        ret
+
+; ui_put_str_n (r0=dst_ptr, r2=str, r3=attr, r4=maxlen -> r0=next_dst_ptr)
+; 4x unrolled for maxlen >= 4.
+ui_put_str_n:
+        push r1
+        push r2
+        push r4
+        mov r1, r4
+        sub r1, r1, 3           ; > 0 iff remaining >= 4
+        brp ui_psn_4
+        br ui_psn_tail
+ui_psn_4:
+        ldr r4, r2, 0
+        cmp r4, 0
+        brz ui_psn_d0
+        or r4, r3
+        str r4, r0, 0
+        ldr r4, r2, 1
+        cmp r4, 0
+        brz ui_psn_d1
+        or r4, r3
+        str r4, r0, 1
+        ldr r4, r2, 2
+        cmp r4, 0
+        brz ui_psn_d2
+        or r4, r3
+        str r4, r0, 2
+        ldr r4, r2, 3
+        cmp r4, 0
+        brz ui_psn_d3
+        or r4, r3
+        str r4, r0, 3
+        add r0, r0, 4
+        add r2, r2, 4
+        sub r1, r1, 4
+        brp ui_psn_4
+ui_psn_tail:
+        add r1, r1, 3           ; remaining 0..3
+        brp ui_psn_lp
+        br ui_psn_d0
+ui_psn_lp:
+        ldr r4, r2, 0
+        cmp r4, 0
+        brz ui_psn_d0
+        or r4, r3
+        str r4, r0, 0
+        add r0, r0, 1
+        add r2, r2, 1
+        sub r1, r1, 1
+        brp ui_psn_lp
+        br ui_psn_d0
+ui_psn_d3:
+        add r0, r0, 1
+ui_psn_d2:
+        add r0, r0, 1
+ui_psn_d1:
+        add r0, r0, 1
+ui_psn_d0:
+        pop r4
+        pop r2
+        pop r1
+        ret
+
+; ui_put_pstr (r0=dst_ptr, r2=packed_str, r3=attr -> r0=next_dst_ptr)
+; 2x unrolled (4 chars/iter). Packed words: (c0 << 8) | c1, NUL terminates.
+ui_put_pstr:
+        push r1
+        push r2
+        push r4
+        push fp
+        mov fp, 255
+ui_pps_lp:
+        ldr r1, r2, 0
+        mov r4, r1
+        srl r4, 8
+        brz ui_pps_d0
+        or r4, r3
+        str r4, r0, 0
+        and r1, r1, fp
+        brz ui_pps_d1
+        or r1, r3
+        str r1, r0, 1
+        ldr r1, r2, 1
+        mov r4, r1
+        srl r4, 8
+        brz ui_pps_d2
+        or r4, r3
+        str r4, r0, 2
+        and r1, r1, fp
+        brz ui_pps_d3
+        or r1, r3
+        str r1, r0, 3
+        add r0, r0, 4
+        add r2, r2, 2
+        br ui_pps_lp
+ui_pps_d3:
+        add r0, r0, 1
+ui_pps_d2:
+        add r0, r0, 1
+ui_pps_d1:
+        add r0, r0, 1
+ui_pps_d0:
+        pop fp
+        pop r4
+        pop r2
+        pop r1
+        ret
+
+; ui_put_num (r0=dst_ptr, r2=val, r3=attr -> r0=next_dst_ptr)
+ui_put_num:
+        push r1
+        push r2
+        push r4
+        push lr
+        cmp r2, 0
+        brn ui_pn_slow
+        cmp r2, 10
+        brlt ui_pn_1d
+        mov r1, 100
+        cmp r2, r1
+        brlt ui_pn_2d
+ui_pn_slow:
+        push r0
+        mov r0, r2
+        bl ui_fmt_num
+        mov r2, r0
+        pop r0
+        bl ui_put_str
+        br ui_pn_done
+ui_pn_1d:
+        mov r1, '0'
+        add r1, r1, r2
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        br ui_pn_done
+ui_pn_2d:
+        mov r1, 10
+        mov r4, r2
+        div r4, r1              ; tens
+        rem r2, r1              ; ones
+        mov r1, '0'
+        add r4, r4, r1
+        or r4, r3
+        str r4, r0, 0
+        add r2, r2, r1
+        or r2, r3
+        str r2, r0, 1
+        add r0, r0, 2
+ui_pn_done:
+        pop lr
+        pop r4
+        pop r2
+        pop r1
+        ret
+
+; ui_fmt_num (r0=signed int) -> r0=ptr to NUL-terminated string in ui_numbuf
+ui_fmt_num:
+        push r1
+        push r2
+        push r3
+        push r4
+        mov r1, 1
+        sll r1, 15              ; -32768 (0x8000)
+        cmp r0, r1
+        brnz ui_fn_normal
+        lea r0, ui_s_min_i16
+        br ui_fn_ret
+ui_fn_normal:
+        lea r4, ui_numend
+        mov r3, 0
+        cmp r0, 0
+        brn ui_fn_neg
+        br ui_fn_loop_init
+ui_fn_neg:
+        mov r3, 1
+        not r0, r0
+        add r0, r0, 1
+ui_fn_loop_init:
+        mov r2, 10
+ui_fn_dig:
+        mov r1, r0
+        rem r1, r2
+        push r2
+        mov r2, '0'
+        add r1, r1, r2
+        pop r2
+        sub r4, r4, 1
+        str r1, r4, 0
+        div r0, r2
+        cmp r0, 0
+        brnz ui_fn_dig
+        cmp r3, 0
+        brz ui_fn_out
+        sub r4, r4, 1
+        mov r1, '-'
+        str r1, r4, 0
+ui_fn_out:
+        mov r0, r4
+ui_fn_ret:
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ui_draw_ptbl (r4=table ptr of ((attr_idx<<12)|cell_offset, pstr_ptr), ended by -1)
+ui_draw_ptbl:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r1, st_cells
+ui_dpt_lp:
+        ldr r0, r4, 0
+        add r2, r0, 1           ; 0xFFFF (-1) sentinel wraps to 0
+        brz ui_dpt_done
+        mov r3, r0
+        srl r3, 12              ; palette index 0..10
+        lea r2, ui_ptbl_attrs
+        add r2, r2, r3
+        ldr r3, r2, 0
+        sll r0, 4
+        srl r0, 4               ; cell_offset (0..2999)
+        add r0, r0, r1
+        ldr r2, r4, 1
+        bl ui_put_pstr
+        add r4, r4, 2
+        br ui_dpt_lp
+ui_dpt_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_draw_ctbl (r4=table ptr of (cell_offset, cell), ended by -1)
+ui_draw_ctbl:
+        push r0
+        push r1
+        push r2
+        push r4
+        lea r1, st_cells
+ui_dct_lp:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn ui_dct_done
+        add r0, r0, r1
+        ldr r2, r4, 1
+        str r2, r0, 0
+        add r4, r4, 2
+        br ui_dct_lp
+ui_dct_done:
+        pop r4
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+ui_ptbl_attrs:
+        .word A_TEXT            ; 0 (UIA_TEXT)
+        .word A_LABEL           ; 1 (UIA_LABEL)
+        .word A_TITLE           ; 2 (UIA_TITLE)
+        .word A_DIM             ; 3 (UIA_DIM)
+        .word A_GOOD            ; 4 (UIA_GOOD)
+        .word A_BAD             ; 5 (UIA_BAD)
+        .word A_TIER1           ; 6 (UIA_TIER1)
+        .word A_TIER2           ; 7 (UIA_TIER2)
+        .word A_TIER3           ; 8 (UIA_TIER3)
+        .word FG_BWHITE         ; 9 (UIA_BWHITE)
+        .word FG_BLACK|BG_BYELLOW ; 10 (UIA_PROMPT)
 
 ; ---- helper: ui_kind_char (r0=PK_*) -> r0='P'|'E'|'W'|'U'|'?' -------
 ui_kind_char:
@@ -1305,11 +1805,11 @@ ui_put_part_stat:
         cmp r1, UT_SALVAGE
         brnz ui_dps_done
         lea r2, ui_s_drop_bonus
-        bl ui_put_str
+        bl ui_put_pstr
         br ui_dps_pct
 ui_dps_target:
         lea r2, ui_s_plus
-        bl ui_put_str
+        bl ui_put_pstr
 ui_dps_pct:
         ldr r2, r4, P_U_VALUE
         bl ui_put_num
@@ -1320,7 +1820,7 @@ ui_dps_pct:
         br ui_dps_done
 ui_dps_shield:
         lea r2, ui_s_absorb
-        bl ui_put_str
+        bl ui_put_pstr
         ldr r2, r4, P_U_VALUE
         bl ui_put_num
         br ui_dps_done
@@ -1392,7 +1892,7 @@ ui_dps_weng:
         cmp r2, WFX_STUN
         brnz ui_dps_done
         lea r2, ui_s_stun
-        bl ui_put_str
+        bl ui_put_pstr
 ui_dps_done:
         pop lr
         pop r4
@@ -2361,12 +2861,7 @@ ui_dhr_ok:
         lea r2, ui_help_tbl
         add r2, r2, r1
         ldr r2, r2, 0
-        cmp r1, MODE_RECYCLE    ; new help text is stored unpacked
-        brz ui_dhr_recycle
         bl ui_put_pstr
-        br ui_dhr_done
-ui_dhr_recycle:
-        bl ui_put_str
 ui_dhr_done:
         pop lr
         pop r4
@@ -2785,15 +3280,15 @@ ui_end_kills:
         mov r3, A_TEXT>>8
         sll r3, 8
         lea r2, ui_se_salvaged
-        bl ui_put_str
+        bl ui_put_pstr
         ld r2, st_stat_salvaged
         bl ui_put_num
         lea r2, ui_se_lost
-        bl ui_put_str
+        bl ui_put_pstr
         ld r2, st_stat_lost
         bl ui_put_num
         lea r2, ui_se_recycled
-        bl ui_put_str
+        bl ui_put_pstr
         ld r2, st_stat_recycled
         bl ui_put_num
 
@@ -2834,428 +3329,8 @@ ui_end_out:
         ret
 
 ; =====================================================================
-; Private fast drawing & formatting helpers
+; Private box & banner helpers (title/end screens)
 ; =====================================================================
-
-; ui_cell_addr (r0=row, r1=col -> r0=cell_ptr in st_cells, or 0 if OOB)
-ui_cell_addr:
-        push r2
-        cmp r0, 0
-        brn ui_ca_oob
-        mov r2, SCR_ROWS
-        cmp r0, r2
-        brlt ui_ca_rok
-        br ui_ca_oob
-ui_ca_rok:
-        cmp r1, 0
-        brn ui_ca_oob
-        mov r2, SCR_COLS
-        cmp r1, r2
-        brlt ui_ca_cok
-ui_ca_oob:
-        mov r0, 0
-        pop r2
-        ret
-ui_ca_cok:
-        mul r0, r2
-        add r0, r0, r1
-        lea r2, st_cells
-        add r0, r0, r2
-        pop r2
-        ret
-
-; ui_fast_fill (r0=row, r1=col, r2=h, r3=w, r4=cell) -> -
-ui_fast_fill:
-        push r0
-        push lr
-        cmp r2, 0
-        brp ui_ff_hok
-        br ui_ff_ret
-ui_ff_hok:
-        cmp r3, 0
-        brp ui_ff_wok
-        br ui_ff_ret
-ui_ff_wok:
-        bl ui_cell_addr
-        cmp r0, 0
-        brz ui_ff_ret
-        bl ui_fill_ptr
-ui_ff_ret:
-        pop lr
-        pop r0
-        ret
-
-; ui_fill_run (r0=dst_ptr, r1=count, r4=cell -> r0=dst_ptr+count)
-; Unrolled x15 + computed-jump tail (0..14). Preserves r1..r4.
-ui_fill_run:
-        cmp r1, 0
-        brp ui_fr_go
-        ret
-ui_fr_go:
-        push r1
-        push r3
-        lea r3, ui_ff_tail_end
-        sub r1, r1, 14
-        brp ui_fr_15
-        br ui_fr_tail
-ui_fr_15:
-        str r4, r0, 0
-        str r4, r0, 1
-        str r4, r0, 2
-        str r4, r0, 3
-        str r4, r0, 4
-        str r4, r0, 5
-        str r4, r0, 6
-        str r4, r0, 7
-        str r4, r0, 8
-        str r4, r0, 9
-        str r4, r0, 10
-        str r4, r0, 11
-        str r4, r0, 12
-        str r4, r0, 13
-        str r4, r0, 14
-        add r0, r0, 15
-        sub r1, r1, 15
-        brp ui_fr_15
-ui_fr_tail:
-        add r1, r1, 14          ; remaining 0..14
-        sub r3, r3, r1
-        jmp r3, 0
-        str r4, r0, 13
-        str r4, r0, 12
-        str r4, r0, 11
-        str r4, r0, 10
-        str r4, r0, 9
-        str r4, r0, 8
-        str r4, r0, 7
-        str r4, r0, 6
-        str r4, r0, 5
-        str r4, r0, 4
-        str r4, r0, 3
-        str r4, r0, 2
-        str r4, r0, 1
-        str r4, r0, 0
-ui_ff_tail_end:
-        add r0, r0, r1
-        pop r3
-        pop r1
-        ret
-
-; ui_fill_ptr (r0=dst_ptr, r2=h, r3=w, r4=cell) -> -  (preserves r0..r4)
-ui_fill_ptr:
-        push r0
-        push r1
-        push r2
-        push r3
-        push lr
-        mov r1, r3              ; r1 = w
-        mov r3, SCR_COLS
-        sub r3, r3, r1          ; r3 = stride = SCR_COLS - w
-ui_ff_row:
-        bl ui_fill_run          ; r0 += w
-        add r0, r0, r3          ; r0 += stride
-        sub r2, r2, 1
-        brp ui_ff_row
-        pop lr
-        pop r3
-        pop r2
-        pop r1
-        pop r0
-        ret
-
-; ui_put_str (r0=dst_ptr, r2=str, r3=attr -> r0=next_dst_ptr), 4x unrolled
-ui_put_str:
-        push r2
-        push r4
-ui_ps_lp:
-        ldr r4, r2, 0
-        cmp r4, 0
-        brz ui_ps_d0
-        or r4, r3
-        str r4, r0, 0
-        ldr r4, r2, 1
-        cmp r4, 0
-        brz ui_ps_d1
-        or r4, r3
-        str r4, r0, 1
-        ldr r4, r2, 2
-        cmp r4, 0
-        brz ui_ps_d2
-        or r4, r3
-        str r4, r0, 2
-        ldr r4, r2, 3
-        cmp r4, 0
-        brz ui_ps_d3
-        or r4, r3
-        str r4, r0, 3
-        add r0, r0, 4
-        add r2, r2, 4
-        br ui_ps_lp
-ui_ps_d3:
-        add r0, r0, 1
-ui_ps_d2:
-        add r0, r0, 1
-ui_ps_d1:
-        add r0, r0, 1
-ui_ps_d0:
-        pop r4
-        pop r2
-        ret
-
-; ui_put_str_n (r0=dst_ptr, r2=str, r3=attr, r4=maxlen -> r0=next_dst_ptr)
-; 4x unrolled for maxlen >= 4.
-ui_put_str_n:
-        push r1
-        push r2
-        push r4
-        mov r1, r4
-        sub r1, r1, 3           ; > 0 iff remaining >= 4
-        brp ui_psn_4
-        br ui_psn_tail
-ui_psn_4:
-        ldr r4, r2, 0
-        cmp r4, 0
-        brz ui_psn_d0
-        or r4, r3
-        str r4, r0, 0
-        ldr r4, r2, 1
-        cmp r4, 0
-        brz ui_psn_d1
-        or r4, r3
-        str r4, r0, 1
-        ldr r4, r2, 2
-        cmp r4, 0
-        brz ui_psn_d2
-        or r4, r3
-        str r4, r0, 2
-        ldr r4, r2, 3
-        cmp r4, 0
-        brz ui_psn_d3
-        or r4, r3
-        str r4, r0, 3
-        add r0, r0, 4
-        add r2, r2, 4
-        sub r1, r1, 4
-        brp ui_psn_4
-ui_psn_tail:
-        add r1, r1, 3           ; remaining 0..3
-        brp ui_psn_lp
-        br ui_psn_d0
-ui_psn_lp:
-        ldr r4, r2, 0
-        cmp r4, 0
-        brz ui_psn_d0
-        or r4, r3
-        str r4, r0, 0
-        add r0, r0, 1
-        add r2, r2, 1
-        sub r1, r1, 1
-        brp ui_psn_lp
-        br ui_psn_d0
-ui_psn_d3:
-        add r0, r0, 1
-ui_psn_d2:
-        add r0, r0, 1
-ui_psn_d1:
-        add r0, r0, 1
-ui_psn_d0:
-        pop r4
-        pop r2
-        pop r1
-        ret
-
-; ui_put_pstr (r0=dst_ptr, r2=packed_str, r3=attr -> r0=next_dst_ptr)
-; 2x unrolled (4 chars/iter). Packed words: (c0 << 8) | c1, NUL terminates.
-ui_put_pstr:
-        push r1
-        push r2
-        push r4
-ui_pps_lp:
-        ldr r1, r2, 0
-        mov r4, r1
-        srl r4, 8
-        brz ui_pps_d0
-        or r4, r3
-        str r4, r0, 0
-        sll r1, 8
-        brz ui_pps_d1
-        srl r1, 8
-        or r1, r3
-        str r1, r0, 1
-        ldr r1, r2, 1
-        mov r4, r1
-        srl r4, 8
-        brz ui_pps_d2
-        or r4, r3
-        str r4, r0, 2
-        sll r1, 8
-        brz ui_pps_d3
-        srl r1, 8
-        or r1, r3
-        str r1, r0, 3
-        add r0, r0, 4
-        add r2, r2, 2
-        br ui_pps_lp
-ui_pps_d3:
-        add r0, r0, 1
-ui_pps_d2:
-        add r0, r0, 1
-ui_pps_d1:
-        add r0, r0, 1
-ui_pps_d0:
-        pop r4
-        pop r2
-        pop r1
-        ret
-
-; ui_put_num (r0=dst_ptr, r2=val, r3=attr -> r0=next_dst_ptr)
-ui_put_num:
-        push r1
-        push r2
-        push r4
-        push lr
-        cmp r2, 0
-        brn ui_pn_slow
-        cmp r2, 10
-        brlt ui_pn_1d
-        mov r1, 100
-        cmp r2, r1
-        brlt ui_pn_2d
-ui_pn_slow:
-        push r0
-        mov r0, r2
-        bl ui_fmt_num
-        mov r2, r0
-        pop r0
-        bl ui_put_str
-        br ui_pn_done
-ui_pn_1d:
-        mov r1, '0'
-        add r1, r1, r2
-        or r1, r3
-        str r1, r0, 0
-        add r0, r0, 1
-        br ui_pn_done
-ui_pn_2d:
-        mov r1, 10
-        mov r4, r2
-        div r4, r1              ; tens
-        rem r2, r1              ; ones
-        mov r1, '0'
-        add r4, r4, r1
-        or r4, r3
-        str r4, r0, 0
-        add r2, r2, r1
-        or r2, r3
-        str r2, r0, 1
-        add r0, r0, 2
-ui_pn_done:
-        pop lr
-        pop r4
-        pop r2
-        pop r1
-        ret
-
-; ui_fmt_num (r0=signed int) -> r0=ptr to NUL-terminated string in ui_numbuf
-ui_fmt_num:
-        push r1
-        push r2
-        push r3
-        push r4
-        mov r1, 1
-        sll r1, 15              ; -32768 (0x8000)
-        cmp r0, r1
-        brnz ui_fn_normal
-        lea r0, ui_s_min_i16
-        br ui_fn_ret
-ui_fn_normal:
-        lea r4, ui_numend
-        mov r3, 0
-        cmp r0, 0
-        brn ui_fn_neg
-        br ui_fn_loop_init
-ui_fn_neg:
-        mov r3, 1
-        not r0, r0
-        add r0, r0, 1
-ui_fn_loop_init:
-        mov r2, 10
-ui_fn_dig:
-        mov r1, r0
-        rem r1, r2
-        push r2
-        mov r2, '0'
-        add r1, r1, r2
-        pop r2
-        sub r4, r4, 1
-        str r1, r4, 0
-        div r0, r2
-        cmp r0, 0
-        brnz ui_fn_dig
-        cmp r3, 0
-        brz ui_fn_out
-        sub r4, r4, 1
-        mov r1, '-'
-        str r1, r4, 0
-ui_fn_out:
-        mov r0, r4
-ui_fn_ret:
-        pop r4
-        pop r3
-        pop r2
-        pop r1
-        ret
-
-; ui_draw_ptbl (r4=table ptr of (cell_offset, attr, pstr_ptr), ended by -1)
-ui_draw_ptbl:
-        push r0
-        push r1
-        push r2
-        push r3
-        push r4
-        push lr
-        lea r1, st_cells
-ui_dpt_lp:
-        ldr r0, r4, 0
-        cmp r0, 0
-        brn ui_dpt_done
-        add r0, r0, r1
-        ldr r3, r4, 1
-        ldr r2, r4, 2
-        bl ui_put_pstr
-        add r4, r4, 3
-        br ui_dpt_lp
-ui_dpt_done:
-        pop lr
-        pop r4
-        pop r3
-        pop r2
-        pop r1
-        pop r0
-        ret
-
-; ui_draw_ctbl (r4=table ptr of (cell_offset, cell), ended by -1)
-ui_draw_ctbl:
-        push r0
-        push r1
-        push r2
-        push r4
-        lea r1, st_cells
-ui_dct_lp:
-        ldr r0, r4, 0
-        cmp r0, 0
-        brn ui_dct_done
-        add r0, r0, r1
-        ldr r2, r4, 1
-        str r2, r0, 0
-        add r4, r4, 2
-        br ui_dct_lp
-ui_dct_done:
-        pop r4
-        pop r2
-        pop r1
-        pop r0
-        ret
 
 ; ui_dbox (r0=row, r1=col, r2=h, r3=w, r4=attr) -> -  double-line box
 ui_dbox:
@@ -3499,174 +3574,134 @@ ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_HATCH
         .word ui_st_switch_on
         .word ui_st_hatch
 
-; Panel static header table: (row*SCR_COLS + col, attr, pstr)
+; Palette indices for ui_draw_ptbl ((UIA_* << 12) | cell_offset)
+        .define UIA_TEXT        0
+        .define UIA_LABEL       1
+        .define UIA_TITLE       2
+        .define UIA_DIM         3
+        .define UIA_GOOD        4
+        .define UIA_BAD         5
+        .define UIA_TIER1       6
+        .define UIA_TIER2       7
+        .define UIA_TIER3       8
+        .define UIA_BWHITE      9
+        .define UIA_PROMPT      10
+
+; Panel static header table: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
 ui_panel_hdrs:
-        .word PR_TITLE*SCR_COLS+PANEL_COL+1
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(PR_TITLE*SCR_COLS+PANEL_COL+1)
         .word ui_s_title
-        .word PR_CORE*SCR_COLS+PANEL_COL+1
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(PR_CORE*SCR_COLS+PANEL_COL+1)
         .word ui_s_core
-        .word PR_ENERGY*SCR_COLS+PANEL_COL+1
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(PR_ENERGY*SCR_COLS+PANEL_COL+1)
         .word ui_s_energy
-        .word PR_STATS*SCR_COLS+PANEL_COL+1
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(PR_STATS*SCR_COLS+PANEL_COL+1)
         .word ui_s_move
-        .word PR_LOAD_HDR*SCR_COLS+PANEL_COL+1
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(PR_LOAD_HDR*SCR_COLS+PANEL_COL+1)
         .word ui_s_load
-        .word PR_INV_HDR*SCR_COLS+PANEL_COL+1
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(PR_INV_HDR*SCR_COLS+PANEL_COL+1)
         .word ui_s_inv
-        .word PR_TGT_HDR*SCR_COLS+PANEL_COL+1
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(PR_TGT_HDR*SCR_COLS+PANEL_COL+1)
         .word ui_s_tgt
         .word -1
 
-; Help overlay table: (row*SCR_COLS + col, attr, pstr)
+; Help overlay table: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
 ui_help_lines:
-        .word 0*SCR_COLS+17
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(0*SCR_COLS+17)
         .word ui_sh_title
-        .word 1*SCR_COLS+5
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(1*SCR_COLS+5)
         .word ui_sh_l1
-        .word 2*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(2*SCR_COLS+5)
         .word ui_sh_l2
-        .word 3*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(3*SCR_COLS+5)
         .word ui_sh_l3
-        .word 4*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(4*SCR_COLS+5)
         .word ui_sh_l4
-        .word 5*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(5*SCR_COLS+5)
         .word ui_sh_l5
-        .word 6*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(6*SCR_COLS+5)
         .word ui_sh_l5b
-        .word 8*SCR_COLS+5
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(8*SCR_COLS+5)
         .word ui_sh_l6
-        .word 9*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(9*SCR_COLS+5)
         .word ui_sh_l7
-        .word 10*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(10*SCR_COLS+5)
         .word ui_sh_l8
-        .word 11*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(11*SCR_COLS+5)
         .word ui_sh_l9
-        .word 12*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(12*SCR_COLS+5)
         .word ui_sh_recycle
-        .word 13*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(13*SCR_COLS+5)
         .word ui_sh_bay
-        .word 15*SCR_COLS+5
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(15*SCR_COLS+5)
         .word ui_sh_l11
-        .word 16*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+5)
         .word ui_sh_l12
-        .word 17*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(17*SCR_COLS+5)
         .word ui_sh_l13
-        .word 18*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+5)
         .word ui_sh_l14
-        .word 19*SCR_COLS+5
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+5)
         .word ui_sh_l14b
-        .word 20*SCR_COLS+5
-        .word A_DIM
+        .word (UIA_DIM<<12)|(20*SCR_COLS+5)
         .word ui_sh_l15
-        .word 21*SCR_COLS+5
-        .word A_DIM
+        .word (UIA_DIM<<12)|(21*SCR_COLS+5)
         .word ui_sh_l16
-        .word 22*SCR_COLS+5
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
         .word ui_sh_l17
         .word -1
 
-; Title screen text table: (row*SCR_COLS + col, attr, pstr)
+; Title screen text table: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
 ui_title_texts:
-        .word 1*SCR_COLS+36
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(1*SCR_COLS+36)
         .word ui_st_frame_hdr
-        .word 10*SCR_COLS+23
-        .word FG_BWHITE
+        .word (UIA_BWHITE<<12)|(10*SCR_COLS+23)
         .word ui_st_sub
-        .word 12*SCR_COLS+14
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(12*SCR_COLS+14)
         .word ui_st_pitch1
-        .word 13*SCR_COLS+17
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(13*SCR_COLS+17)
         .word ui_st_pitch2
-        .word 14*SCR_COLS+12
-        .word A_DIM
+        .word (UIA_DIM<<12)|(14*SCR_COLS+12)
         .word ui_st_pitch3
-        .word 16*SCR_COLS+16
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(16*SCR_COLS+16)
         .word ui_st_schem_hdr
-        .word 17*SCR_COLS+17
-        .word A_DIM
+        .word (UIA_DIM<<12)|(17*SCR_COLS+17)
         .word ui_st_schem1
-        .word 18*SCR_COLS+17
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(18*SCR_COLS+17)
         .word ui_st_schem2
-        .word 19*SCR_COLS+17
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(19*SCR_COLS+17)
         .word ui_st_schem3
-        .word 20*SCR_COLS+17
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(20*SCR_COLS+17)
         .word ui_st_schem4
-        .word 21*SCR_COLS+17
-        .word A_GOOD
+        .word (UIA_GOOD<<12)|(21*SCR_COLS+17)
         .word ui_st_schem5
-        .word 16*SCR_COLS+46
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(16*SCR_COLS+46)
         .word ui_st_leg_hdr
-        .word 17*SCR_COLS+49
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(17*SCR_COLS+49)
         .word ui_st_leg_you
-        .word 17*SCR_COLS+68
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(17*SCR_COLS+68)
         .word ui_st_leg_st
-        .word 18*SCR_COLS+49
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+49)
         .word ui_st_leg_prop
-        .word 18*SCR_COLS+68
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+68)
         .word ui_st_leg_pow
-        .word 19*SCR_COLS+49
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+49)
         .word ui_st_leg_weap
-        .word 19*SCR_COLS+68
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+68)
         .word ui_st_leg_util
-        .word 20*SCR_COLS+47
-        .word A_TIER1
+        .word (UIA_TIER1<<12)|(20*SCR_COLS+47)
         .word ui_st_leg_t1
-        .word 20*SCR_COLS+55
-        .word A_TIER2
+        .word (UIA_TIER2<<12)|(20*SCR_COLS+55)
         .word ui_st_leg_t2
-        .word 20*SCR_COLS+63
-        .word A_TIER3
+        .word (UIA_TIER3<<12)|(20*SCR_COLS+63)
         .word ui_st_leg_t3
-        .word 21*SCR_COLS+47
-        .word A_BAD
+        .word (UIA_BAD<<12)|(21*SCR_COLS+47)
         .word ui_st_leg_en
-        .word 21*SCR_COLS+66
-        .word A_DIM
+        .word (UIA_DIM<<12)|(21*SCR_COLS+66)
         .word ui_st_leg_en2
-        .word 25*SCR_COLS+30
-        .word FG_BLACK|BG_BYELLOW
+        .word (UIA_PROMPT<<12)|(25*SCR_COLS+30)
         .word ui_s_start
-        .word 27*SCR_COLS+12
-        .word A_DIM
+        .word (UIA_DIM<<12)|(27*SCR_COLS+12)
         .word ui_st_keys
         .word -1
 
@@ -3696,46 +3731,35 @@ ui_title_cells:
         .word GL_UTIL|A_TIER3
         .word -1
 
-; End screen text tables: (row*SCR_COLS + col, attr, pstr)
+; End screen text tables: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
 ui_end_dead_tbl:
-        .word 5*SCR_COLS+36
-        .word A_BAD
+        .word (UIA_BAD<<12)|(5*SCR_COLS+36)
         .word ui_se_dead_hdr
-        .word 7*SCR_COLS+23
-        .word A_DIM
+        .word (UIA_DIM<<12)|(7*SCR_COLS+23)
         .word ui_se_dead_sub
         .word -1
 
 ui_end_won_tbl:
-        .word 5*SCR_COLS+35
-        .word A_GOOD
+        .word (UIA_GOOD<<12)|(5*SCR_COLS+35)
         .word ui_se_won_hdr
-        .word 7*SCR_COLS+19
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(7*SCR_COLS+19)
         .word ui_se_won_sub
-        .word 9*SCR_COLS+32
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(9*SCR_COLS+32)
         .word ui_se_escaped
         .word -1
 
 ui_end_sum_tbl:
-        .word 12*SCR_COLS+44
-        .word A_LABEL
+        .word (UIA_LABEL<<12)|(12*SCR_COLS+44)
         .word ui_se_sum_hdr
-        .word 14*SCR_COLS+28
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+28)
         .word ui_se_best
-        .word 15*SCR_COLS+28
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(15*SCR_COLS+28)
         .word ui_se_kills
-        .word 16*SCR_COLS+28
-        .word A_TEXT
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+28)
         .word ui_se_turns
-        .word 18*SCR_COLS+28
-        .word A_TITLE
+        .word (UIA_TITLE<<12)|(18*SCR_COLS+28)
         .word ui_se_score
-        .word 23*SCR_COLS+27
-        .word FG_BLACK|BG_BYELLOW
+        .word (UIA_PROMPT<<12)|(23*SCR_COLS+27)
         .word ui_se_prompt
         .word -1
 
@@ -3803,13 +3827,13 @@ ui_s_help_look:   .pstring "LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f
 ui_s_help_log:    .pstring "LOG: press any key to close"
 ui_s_help_toggle: .pstring "WEAPONS: 1-3 toggle hold-fire on weapon slot   Esc cancel"
 ui_s_help_close:  .pstring "CLOSE: direction (hjkl/yubn/arrows) to close door   Esc cancel"
-ui_s_help_recycle: .string "RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"
+ui_s_help_recycle: .pstring "RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"
 ui_s_help_bay_slot: .pstring "SERVICE BAY (1/2): 1-8 pick damaged part to repair   Esc cancel"
 ui_s_help_deck:   .pstring "NEXT DECK: 1 Supply (more parts, more robots)   2 Relay (stairs marked, more Watchers)   Esc stay"
 ui_s_deck_supply: .pstring "SUPPLY"
 ui_s_deck_relay:  .pstring "RELAY"
 ui_s_help_bay_part: .pstring "SERVICE BAY (2/2): 1-4 sacrifice carried part to repair it   Esc cancel"
-ui_s_alarm:        .string "Alarm "
+ui_s_alarm:        .pstring "Alarm "
 ui_c_alarm_empty:  .word G_LIGHT|A_DIM
 ui_s_title:       .pstring "SCRAPCORE"
 ui_s_depth:       .pstring "Depth "
@@ -3867,10 +3891,10 @@ ui_s_sp_mel:      .pstring " mel"
 ui_s_sp_e:        .pstring " e"
 ui_s_splus:       .pstring "s+"
 ui_s_rep:         .pstring "rep"
-ui_s_plus:        .string "+"
-ui_s_stun:        .string " S"
-ui_s_absorb:      .string "abs "
-ui_s_drop_bonus:  .string "drop +"
+ui_s_plus:        .pstring "+"
+ui_s_stun:        .pstring " S"
+ui_s_absorb:      .pstring "abs "
+ui_s_drop_bonus:  .pstring "drop +"
 ui_sh_title:      .pstring " SCRAPCORE - CONTROLS & GUIDE "
 ui_sh_l1:         .pstring "MOVEMENT & WORLD"
 ui_sh_l2:         .pstring "  hjkl/yubn/arrows   Move or melee bump (8-way)"
@@ -3930,86 +3954,43 @@ ui_se_best:       .pstring "Shallowest Depth:"
 ui_se_kills:      .pstring "Score Kills:     "
 ui_se_turns:      .pstring "Turns Taken:     "
 ui_se_score:      .pstring "FINAL SCORE:     "
-ui_se_salvaged:   .string "Parts: picked up "
-ui_se_lost:       .string ", lost "
-ui_se_recycled:   .string ", recycled "
+ui_se_salvaged:   .pstring "Parts: picked up "
+ui_se_lost:       .pstring ", lost "
+ui_se_recycled:   .pstring ", recycled "
 ui_se_prompt:     .pstring "  Press any key to play again  |  Q to quit  "
 
-; MODE_EQUIP preview: scratch for prt_preview and the delta table
-; (PV index, label .string, label length, UI_PVF_* flags), drawn in this order
+; MODE_EQUIP preview: scratch for prt_preview and compact delta table
+; (2 words/entry: (c0<<8)|c1 label, PV_idx|(UI_PVF_*<<8)), drawn in this order
 ui_pv_buf:      .zero PV_COUNT
 ui_pv_tbl:
-        .word PV_DMG
-        .word ui_s_pv_dmg
-        .word 1
-        .word UI_PVF_HALF
+        .word ('d'<<8)
+        .word PV_DMG|(UI_PVF_HALF<<8)
+        .word ('r'<<8)
         .word PV_RNG
-        .word ui_s_pv_rng
-        .word 1
-        .word 0
-        .word PV_NRG
-        .word ui_s_pv_nrg
-        .word 1
-        .word UI_PVF_LOW
+        .word ('e'<<8)
+        .word PV_NRG|(UI_PVF_LOW<<8)
+        .word ('a'<<8)
         .word PV_ACC
-        .word ui_s_pv_acc
-        .word 1
-        .word 0
-        .word PV_MOVE
-        .word ui_s_pv_move
-        .word 2
-        .word UI_PVF_LOW
+        .word ('m'<<8)|'v'
+        .word PV_MOVE|(UI_PVF_LOW<<8)
+        .word ('e'<<8)|'v'
         .word PV_EVADE
-        .word ui_s_pv_evade
-        .word 2
-        .word 0
+        .word ('r'<<8)|'g'
         .word PV_REGEN
-        .word ui_s_pv_regen
-        .word 2
-        .word 0
+        .word ('e'<<8)|'n'
         .word PV_ECAP
-        .word ui_s_pv_ecap
-        .word 2
-        .word 0
+        .word ('s'<<8)|'i'
         .word PV_SIGHT
-        .word ui_s_pv_sight
-        .word 2
-        .word 0
+        .word ('a'<<8)|'i'
         .word PV_AIM
-        .word ui_s_pv_aim
-        .word 2
-        .word 0
+        .word ('a'<<8)|'r'
         .word PV_ARMOR
-        .word ui_s_pv_armor
-        .word 2
-        .word 0
+        .word ('s'<<8)|'h'
         .word PV_SHIELD
-        .word ui_s_pv_shield
-        .word 2
-        .word 0
+        .word ('s'<<8)|'v'
         .word PV_SALV
-        .word ui_s_pv_salv
-        .word 2
-        .word 0
-        .word PV_REPAIR
-        .word ui_s_pv_repair
-        .word 2
-        .word UI_PVF_SIGN
-ui_s_pv_dmg:    .string "d"
-ui_s_pv_rng:    .string "r"
-ui_s_pv_nrg:    .string "e"
-ui_s_pv_acc:    .string "a"
-ui_s_pv_move:   .string "mv"
-ui_s_pv_evade:  .string "ev"
-ui_s_pv_regen:  .string "rg"
-ui_s_pv_ecap:   .string "en"
-ui_s_pv_sight:  .string "si"
-ui_s_pv_aim:    .string "ai"
-ui_s_pv_armor:  .string "ar"
-ui_s_pv_shield: .string "sh"
-ui_s_pv_salv:   .string "sv"
-ui_s_pv_repair: .string "rp"
-ui_s_eq_half:   .string ".5"
+        .word ('r'<<8)|'p'
+        .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
 ui_s_eq_same:   .pstring "same stats"

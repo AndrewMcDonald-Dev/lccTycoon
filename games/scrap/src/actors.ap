@@ -65,13 +65,16 @@ act_c_pool_words: .word MAX_ENEMIES*ENEMY_SIZE
 
 act_init:
         push r0
+        push r1
         push lr
         bl act_clear
+        lea r1, st_auto
         mov r0, 0
-        st r0, st_alarm
-        st r0, st_alarm_acc
-        st r0, st_alarm_waves
+        str r0, r1, ST2_ALARM
+        str r0, r1, ST2_ALARM_ACC
+        str r0, r1, ST2_ALARM_WAVES
         pop lr
+        pop r1
         pop r0
         ret
 
@@ -212,37 +215,53 @@ act_al_done:
         ret
 
 ; act_at r0=x r1=y -> r0=index of enemy on (x,y), -1 none
+; 2x unrolled using ENEMY_SIZE (16) offset6; fp holds stride 32.
 act_at:
         push r1
         push r2
         push r3
         push r4
+        push fp
         ld r2, act_p_enemies1
-        mov r3, -MAX_ENEMIES    ; -24..-1
+        mov fp, ENEMY_SIZE*2
+        mov r3, -MAX_ENEMIES    ; -24..-2 step +2
 act_at_lp:
         ldr r4, r2, E_TYPE
         cmp r4, EN_NONE
-        brz act_at_next
+        brz act_at_s1
         ldr r4, r2, E_X
         cmp r4, r0
-        brne act_at_next
+        brne act_at_s1
         ldr r4, r2, E_Y
         cmp r4, r1
-        bre act_at_found
+        bre act_at_found0
+act_at_s1:
+        ldr r4, r2, ENEMY_SIZE+E_TYPE
+        cmp r4, EN_NONE
+        brz act_at_next
+        ldr r4, r2, ENEMY_SIZE+E_X
+        cmp r4, r0
+        brne act_at_next
+        ldr r4, r2, ENEMY_SIZE+E_Y
+        cmp r4, r1
+        bre act_at_found1
 act_at_next:
-        add r2, r2, 8
-        add r2, r2, 8
-        add r3, r3, 1
+        add r2, r2, fp
+        add r3, r3, 2
         brn act_at_lp
         mov r0, -1
+        pop fp
         pop r4
         pop r3
         pop r2
         pop r1
         ret
-act_at_found:
+act_at_found1:
+        add r3, r3, 1
+act_at_found0:
         mov r0, MAX_ENEMIES
         add r0, r0, r3
+        pop fp
         pop r4
         pop r3
         pop r2
@@ -264,7 +283,6 @@ act_sf_depth:   .word 0
 act_sf_wsum:    .word 0
 act_sf_left:    .word 0
 act_sf_tile:    .word 0
-act_sf_pick_t:  .word 0
 
 ; act_spawn r0=type r1=x r2=y -> r0=enemy index, -1 invalid or pool full
 act_spawn:
@@ -347,10 +365,11 @@ act_spawn_floor:
         push r3
         push r4
         push lr
+        lea r2, st_auto
         mov r1, 0
-        st r1, st_alarm
-        st r1, st_alarm_acc
-        st r1, st_alarm_waves
+        str r1, r2, ST2_ALARM
+        str r1, r2, ST2_ALARM_ACC
+        str r1, r2, ST2_ALARM_WAVES
         cmp r0, 1
         brp act_sf_dhi
         bre act_sf_dhi
@@ -364,35 +383,12 @@ act_sf_dok:
         st r0, act_sf_depth
         bl act_spawn_specials
         bl act_spawn_guardian
-        mov r3, 0
-        mov r2, 1
-act_sf_wlp:
-        mov r0, r2
-        bl act_type_info
-        mov r4, r0
-        ldr r0, r4, ET_AI
-        cmp r0, AI_WORKER
-        bre act_sf_wnext
-        ldr r0, r4, ET_WEIGHT
+        ld r0, act_sf_depth
+        mov r1, 0               ; allow turrets
+        mov r2, 0               ; sum weights
+        bl act_pick_weighted
+        st r0, act_sf_wsum
         cmp r0, 0
-        brlt act_sf_wnext
-        brz act_sf_wnext
-        ld r1, act_sf_depth
-        ldr r0, r4, ET_DLO
-        cmp r1, r0
-        brlt act_sf_wnext
-        ldr r0, r4, ET_DHI
-        cmp r1, r0
-        brgt act_sf_wnext
-        ldr r0, r4, ET_WEIGHT
-        add r3, r3, r0
-act_sf_wnext:
-        add r2, r2, 1
-        cmp r2, ETYPE_COUNT
-        brlt act_sf_wlp
-        bre act_sf_wlp
-        st r3, act_sf_wsum
-        cmp r3, 0
         brp act_sf_cnt
         br act_sf_tinker
 act_sf_cnt:
@@ -422,45 +418,15 @@ act_sf_do_one:
         mov r0, 1
         ld r1, act_sf_wsum
         bl rng_range
-        mov r3, r0
-        mov r2, 1
-act_sf_pick_lp:
-        mov r0, r2
-        bl act_type_info
-        mov r4, r0
-        ldr r0, r4, ET_AI
-        cmp r0, AI_WORKER
-        bre act_sf_pick_next
-        ldr r0, r4, ET_WEIGHT
-        cmp r0, 0
-        brlt act_sf_pick_next
-        brz act_sf_pick_next
-        ld r1, act_sf_depth
-        ldr r0, r4, ET_DLO
-        cmp r1, r0
-        brlt act_sf_pick_next
-        ldr r0, r4, ET_DHI
-        cmp r1, r0
-        brgt act_sf_pick_next
-        ldr r0, r4, ET_WEIGHT
-        sub r3, r3, r0
-        cmp r3, 0
-        brlt act_sf_picked
-        brz act_sf_picked
-act_sf_pick_next:
-        add r2, r2, 1
-        cmp r2, ETYPE_COUNT
-        brlt act_sf_pick_lp
-        bre act_sf_pick_lp
-        mov r2, EN_SCUTTLER
-act_sf_picked:
-        st r2, act_sf_pick_t
+        mov r2, r0
+        ld r0, act_sf_depth
+        mov r1, 0               ; allow turrets
+        bl act_pick_weighted
         ld r1, act_sf_tile
-        mov r0, MAP_XMASK
-        and r1, r1, r0
-        ld r2, act_sf_tile
+        mov r2, r1
+        mov r3, MAP_XMASK
+        and r1, r1, r3
         srl r2, MAP_SHIFT
-        ld r0, act_sf_pick_t
         bl act_spawn
         br act_sf_hostile_lp
 act_sf_tinker:
@@ -1055,7 +1021,7 @@ act_bfs_inbounds:
 
         ld r2, act_bfs_border_ok
         cmp r2, 1
-        bre act_bf_lp
+        bre act_bf_enter
         cmp r2, 0
         brp act_bf_chk_border
         brz act_bf_chk_border
@@ -1126,24 +1092,26 @@ act_bf_bbot:
         brnz act_bf_bdirty
         mov r0, 1
         st r0, act_bfs_border_ok
-        br act_bf_lp
+        br act_bf_enter
 act_bf_bdirty:
         mov r0, -1
         st r0, act_bfs_border_ok
         br act_bfs_slow
 
-        ; 4. Fast zero-bounds-check 4-neighbor BFS loop (r3 = q_tail)
+        ; 4. Fast zero-bounds-check 4-neighbor BFS loop (r3 = q_tail, fp = q_head, lr = mdiff)
+act_bf_enter:
+        push fp
+        push lr
+        ld fp, act_bfs_head
+        ld lr, act_bfs_mdiff
 act_bf_lp:
-        ld r0, act_bfs_head
-        cmp r0, r3
+        cmp fp, r3
         bre act_bf_fin
-        ldr r4, r0, 0           ; r4 = p = &act_dist[idx]
-        add r0, r0, 1
-        st r0, act_bfs_head
+        ldr r4, fp, 0           ; r4 = p = &act_dist[idx]
+        add fp, fp, 1
         ldr r1, r4, 0
         add r1, r1, 1           ; r1 = nd
-        ld r2, act_bfs_mdiff
-        add r2, r4, r2          ; r2 = mp = &st_map[idx]
+        add r2, r4, lr          ; r2 = mp = &st_map[idx]
 
         ; East (+1)
         ldr r0, r4, 1
@@ -1171,13 +1139,13 @@ act_bf_w:
         add r3, r3, 1
 
 act_bf_s:
-        ; South (+MAP_W)
+        ; South (+MAP_W): only compute map ptr r2 when unvisited (act_dist == 0)
         mov r0, MAP_W
         add r4, r4, r0
-        add r2, r2, r0
         ldr r0, r4, 0
         cmp r0, 0
         brnz act_bf_n
+        add r2, r4, lr
         ldr r0, r2, 0
         and r0, r0, 5
         brz act_bf_n
@@ -1189,10 +1157,10 @@ act_bf_n:
         ; North (-MAP_W, -2*MAP_W from South)
         mov r0, -2*MAP_W
         add r4, r4, r0
-        add r2, r2, r0
         ldr r0, r4, 0
         cmp r0, 0
         brnz act_bf_lp
+        add r2, r4, lr
         ldr r0, r2, 0
         and r0, r0, 5
         brz act_bf_lp
@@ -1202,12 +1170,92 @@ act_bf_n:
         br act_bf_lp
 
 act_bf_fin:
-        st r3, act_bfs_prev_tail
+        pop lr
+        pop fp
+        ld r0, act_p_bpt3b
+        str r3, r0, 0
         pop r4
         pop r3
         pop r2
         pop r1
         pop r0
+        ret
+
+; Shared weighted enemy-type helper:
+; r0=depth, r1=no_turret (0=allow, 1=skip AI_TURRET), r2=roll (0=sum weights, >0=pick EN_*)
+; Returns r0 = weight sum (when r2==0) or picked EN_* (when r2>0). Preserves r1..r4.
+act_pick_weighted:
+        push r1
+        push r2
+        push r3
+        push r4
+        push fp
+        push lr
+        mov fp, sp
+        sub sp, sp, 3
+        str r0, fp, -1          ; depth
+        str r1, fp, -2          ; no_turret
+        str r2, fp, -3          ; roll (0 = sum mode)
+        mov r3, r2              ; accumulator (0 in sum mode, roll in pick mode)
+        mov r2, 1               ; type index 1..ETYPE_COUNT
+act_pw_lp:
+        mov r0, r2
+        bl act_type_info
+        mov r4, r0
+        ldr r0, r4, ET_AI
+        cmp r0, AI_WORKER
+        bre act_pw_next
+        ldr r1, fp, -2
+        cmp r1, 0
+        brz act_pw_wt
+        cmp r0, AI_TURRET
+        bre act_pw_next
+act_pw_wt:
+        ldr r0, r4, ET_WEIGHT
+        cmp r0, 0
+        brlt act_pw_next
+        brz act_pw_next
+        ldr r1, fp, -1
+        ldr r0, r4, ET_DLO
+        cmp r1, r0
+        brlt act_pw_next
+        ldr r0, r4, ET_DHI
+        cmp r1, r0
+        brgt act_pw_next
+        ldr r0, r4, ET_WEIGHT
+        ldr r1, fp, -3
+        cmp r1, 0
+        brnz act_pw_sub
+        add r3, r3, r0
+        br act_pw_next
+act_pw_sub:
+        sub r3, r3, r0
+        cmp r3, 0
+        brlt act_pw_found
+        brz act_pw_found
+act_pw_next:
+        add r2, r2, 1
+        cmp r2, ETYPE_COUNT
+        brlt act_pw_lp
+        bre act_pw_lp
+        ldr r1, fp, -3
+        cmp r1, 0
+        brz act_pw_sum
+        mov r0, EN_SCUTTLER
+        br act_pw_ret
+act_pw_found:
+        mov r0, r2
+        br act_pw_ret
+act_pw_sum:
+        mov r0, r3
+act_pw_ret:
+        mov sp, fp
+        pop lr
+        pop fp
+        pop r4
+        pop r3
+        pop r2
+        pop r1
         ret
 
 ; ---- local pool 3b (for act_bfs_slow) -------------------------------
@@ -1328,28 +1376,41 @@ act_run_lp:
         ld r1, act_p_pnext4
         ldr r1, r1, 0           ; best_time
         mov r0, 0               ; 0 = none found (-24..-1 when found)
+        push fp
+        mov fp, ENEMY_SIZE*2
         ld r2, act_p_enemies4
         mov r3, -MAX_ENEMIES
 act_run_scan:
         ldr r4, r2, E_TYPE
         cmp r4, EN_NONE
-        brz act_run_snext
+        brz act_run_s1
         ldr r4, r2, E_NEXT
         cmp r4, r1
-        brlt act_run_better
+        brlt act_run_b0
+act_run_s1:
+        ldr r4, r2, ENEMY_SIZE+E_TYPE
+        cmp r4, EN_NONE
+        brz act_run_snext
+        ldr r4, r2, ENEMY_SIZE+E_NEXT
+        cmp r4, r1
+        brlt act_run_b1
 act_run_snext:
-        add r2, r2, 8
-        add r2, r2, 8
-        add r3, r3, 1
+        add r2, r2, fp
+        add r3, r3, 2
         brn act_run_scan
+        pop fp
         br act_run_chk
-act_run_better:
+act_run_b0:
         mov r1, r4
         mov r0, r3
-        add r2, r2, 8
-        add r2, r2, 8
-        add r3, r3, 1
+        br act_run_s1
+act_run_b1:
+        mov r1, r4
+        add r0, r3, 1
+        add r2, r2, fp
+        add r3, r3, 2
         brn act_run_scan
+        pop fp
 act_run_chk:
         cmp r0, 0
         brz act_run_finish
@@ -1390,14 +1451,15 @@ act_run_alarm:
         ldr r0, r0, 0
         cmp r0, GAME_PLAY
         brne act_run_done
+        lea r3, st_auto
         cmp r4, 0
         brp act_run_al_add
         br act_run_al_chk
 act_run_al_add:
-        ld r0, st_alarm_acc
+        ldr r0, r3, ST2_ALARM_ACC
         add r0, r0, r4
         mov r1, TIME_TURN
-        ld r2, st_alarm
+        ldr r2, r3, ST2_ALARM
 act_run_al_lp:
         cmp r0, r1
         brlt act_run_al_st
@@ -1405,10 +1467,10 @@ act_run_al_lp:
         add r2, r2, ALARM_PER_TURN
         br act_run_al_lp
 act_run_al_st:
-        st r0, st_alarm_acc
-        st r2, st_alarm
+        str r0, r3, ST2_ALARM_ACC
+        str r2, r3, ST2_ALARM
 act_run_al_chk:
-        ld r0, st_alarm
+        ldr r0, r3, ST2_ALARM
         mov r1, ALARM_MAX
         cmp r0, r1
         brlt act_run_done
@@ -1424,22 +1486,6 @@ act_run_done:
 
 ; Internal: trigger a floor reinforcement wave when st_alarm >= ALARM_MAX.
 ; Preserves all registers.
-act_aw_depth:   .word 0
-act_aw_wsum:    .word 0
-act_aw_left:    .word 0
-act_aw_tile:    .word 0
-act_aw_pick_t:  .word 0
-act_aw_tries:   .word 0
-act_aw_ri:      .word 0
-act_aw_x0:      .word 0
-act_aw_x:       .word 0
-act_aw_xend:    .word 0
-act_aw_y:       .word 0
-act_aw_yend:    .word 0
-act_aw_chkx:    .word 0
-act_aw_chky:    .word 0
-act_aw_spawned: .word 0
-
 act_alarm_wave:
         push r0
         push r1
@@ -1456,11 +1502,12 @@ act_alarm_wave:
         st r0, act_aw_spawned
 
         ; Always bump wave count and reset alarm
-        ld r0, st_alarm_waves
+        lea r1, st_auto
+        ldr r0, r1, ST2_ALARM_WAVES
         add r0, r0, 1
-        st r0, st_alarm_waves
+        str r0, r1, ST2_ALARM_WAVES
         mov r0, ALARM_MAX-REINF_AFTER
-        st r0, st_alarm
+        str r0, r1, ST2_ALARM
 
         ; Clamp st_depth to 1..START_DEPTH
         ld r0, st_depth
@@ -1477,37 +1524,12 @@ act_aw_dok:
         st r0, act_aw_depth
 
         ; Sum ET_WEIGHT of depth-eligible mobile hostiles (no AI_WORKER, no AI_TURRET)
-        mov r3, 0
-        mov r2, 1
-act_aw_wlp:
-        mov r0, r2
-        bl act_type_info
-        mov r4, r0
-        ldr r0, r4, ET_AI
-        cmp r0, AI_WORKER
-        bre act_aw_wnext
-        cmp r0, AI_TURRET
-        bre act_aw_wnext
-        ldr r0, r4, ET_WEIGHT
+        ld r0, act_aw_depth
+        mov r1, 1               ; skip turrets
+        mov r2, 0               ; sum weights
+        bl act_pick_weighted
+        st r0, act_aw_wsum
         cmp r0, 0
-        brlt act_aw_wnext
-        brz act_aw_wnext
-        ld r1, act_aw_depth
-        ldr r0, r4, ET_DLO
-        cmp r1, r0
-        brlt act_aw_wnext
-        ldr r0, r4, ET_DHI
-        cmp r1, r0
-        brgt act_aw_wnext
-        ldr r0, r4, ET_WEIGHT
-        add r3, r3, r0
-act_aw_wnext:
-        add r2, r2, 1
-        cmp r2, ETYPE_COUNT
-        brlt act_aw_wlp
-        bre act_aw_wlp
-        st r3, act_aw_wsum
-        cmp r3, 0
         brp act_aw_go
         br act_aw_done
 
@@ -1529,47 +1551,15 @@ act_aw_do_one:
         mov r0, 1
         ld r1, act_aw_wsum
         bl rng_range
-        mov r3, r0
-        mov r2, 1
-act_aw_pick_lp:
-        mov r0, r2
-        bl act_type_info
-        mov r4, r0
-        ldr r0, r4, ET_AI
-        cmp r0, AI_WORKER
-        bre act_aw_pick_next
-        cmp r0, AI_TURRET
-        bre act_aw_pick_next
-        ldr r0, r4, ET_WEIGHT
-        cmp r0, 0
-        brlt act_aw_pick_next
-        brz act_aw_pick_next
-        ld r1, act_aw_depth
-        ldr r0, r4, ET_DLO
-        cmp r1, r0
-        brlt act_aw_pick_next
-        ldr r0, r4, ET_DHI
-        cmp r1, r0
-        brgt act_aw_pick_next
-        ldr r0, r4, ET_WEIGHT
-        sub r3, r3, r0
-        cmp r3, 0
-        brlt act_aw_picked
-        brz act_aw_picked
-act_aw_pick_next:
-        add r2, r2, 1
-        cmp r2, ETYPE_COUNT
-        brlt act_aw_pick_lp
-        bre act_aw_pick_lp
-        mov r2, EN_SCUTTLER
-act_aw_picked:
-        st r2, act_aw_pick_t
+        mov r2, r0
+        ld r0, act_aw_depth
+        mov r1, 1               ; skip turrets
+        bl act_pick_weighted
         ld r1, act_aw_tile
-        mov r0, MAP_XMASK
-        and r1, r1, r0
-        ld r2, act_aw_tile
+        mov r2, r1
+        mov r3, MAP_XMASK
+        and r1, r1, r3
         srl r2, MAP_SHIFT
-        ld r0, act_aw_pick_t
         bl act_spawn
         cmp r0, 0
         brn act_aw_done         ; pool full
@@ -1614,6 +1604,22 @@ act_aw_ret:
         pop r1
         pop r0
         ret
+
+; Placed mid-wave so act_alarm_wave, act_find_reinf_tile, and act_reinf_tile_ok all reach via near ld/st
+act_aw_depth:   .word 0
+act_aw_wsum:    .word 0
+act_aw_left:    .word 0
+act_aw_tile:    .word 0
+act_aw_tries:   .word 0
+act_aw_ri:      .word 0
+act_aw_x0:      .word 0
+act_aw_x:       .word 0
+act_aw_xend:    .word 0
+act_aw_y:       .word 0
+act_aw_yend:    .word 0
+act_aw_chkx:    .word 0
+act_aw_chky:    .word 0
+act_aw_spawned: .word 0
 
 ; Find a T_FLOOR tile >= REINF_MIN_DIST from player, not fov-visible, unoccupied.
 ; Internal: act_find_reinf_tile/act_reinf_tile_ok clobber r1-r4 and rely on act_alarm_wave saving them.
@@ -1829,15 +1835,6 @@ act_rto_yes:
 act_p_enemies5: .word st_enemies
 act_p_px5:      .word st_px         ; +0: st_px, +1: st_py
 act_p_spotted:  .word act_s_spotted
-act_th_idx:     .word 0
-act_th_eptr:    .word 0             ; +ACT_TH_EPTR
-act_th_tptr:    .word 0
-act_th_x:       .word 0             ; +ACT_TH_X
-act_th_y:       .word 0             ; +ACT_TH_Y
-act_th_dist:    .word 0             ; +ACT_TH_DIST
-act_th_see:     .word 0             ; +ACT_TH_SEE
-act_th_ai:      .word 0
-act_th_cost:    .word 0
 
 act_think:
         push r0
@@ -2055,6 +2052,17 @@ act_th_act:
         cmp r0, r1
         brgt act_th_apply_cost
         br act_th_do_attack
+
+; Placed mid-act_think so top, bottom, and act_guard_adds all reach act_th_* via near ld/st
+act_th_idx:     .word 0
+act_th_eptr:    .word 0             ; +ACT_TH_EPTR
+act_th_tptr:    .word 0
+act_th_x:       .word 0             ; +ACT_TH_X
+act_th_y:       .word 0             ; +ACT_TH_Y
+act_th_dist:    .word 0             ; +ACT_TH_DIST
+act_th_see:     .word 0             ; +ACT_TH_SEE
+act_th_ai:      .word 0
+act_th_cost:    .word 0
 
 act_th_mobile:
         ld r4, act_th_eptr
@@ -3124,7 +3132,7 @@ act_hv_ret:
 ; Each visited cell holds the first step from the player, encoded as index+1.
 ; Zero is unvisited; -1 marks the source and visible robot tiles. Walking the
 ; queue in order makes the first stairs/frontier result a shortest path.
-act_pp_first_ptr: .word act_path_first
+act_pp_first_ptr: .word 0
 act_pp_queue_ptr: .word act_path_queue
 act_pp_fov_ptr:   .word st_fov
 act_pp_map_ptr:   .word st_map
@@ -3146,16 +3154,22 @@ act_player_path:
         push lr
         st r0, act_pp_goal
         bl act_bfs_release      ; act_path_queue is act_queue
-        ld r0, act_pp_first_ptr
+        ld r2, act_pp_size      ; allocate MAP_SIZE scratch on stack (saves 1536 static words)
+        sub sp, sp, r2
+        st sp, act_pp_first_ptr
+        mov r0, sp
         mov r1, 0
-        ld r2, act_pp_size
 act_pp_clear:
         str r1, r0, 0
         str r1, r0, 1
         str r1, r0, 2
         str r1, r0, 3
-        add r0, r0, 4
-        sub r2, r2, 4
+        str r1, r0, 4
+        str r1, r0, 5
+        str r1, r0, 6
+        str r1, r0, 7
+        add r0, r0, 8
+        sub r2, r2, 8
         brp act_pp_clear
 
         ; Keep visible creatures out of the route. The mover separately
@@ -3286,6 +3300,8 @@ act_pp_found:
 act_pp_none:
         mov r0, -1
 act_pp_ret:
+        ld r1, act_pp_size
+        add sp, sp, r1
         pop lr
         pop r4
         pop r3
@@ -3507,14 +3523,14 @@ act_n_leech:     .string "Leech"
 act_n_sapper:    .string "Sapper"
 act_n_kiln:      .string "Kiln Warden"
 act_n_hatch:     .string "Hatch Warden"
-act_s_phase:     .string " redlines! Faster strikes!"
-act_s_mark:      .string " locks a strike! Get off the red tiles!"
-act_s_adds:      .string "Hatch Warden deploys Flits!"
-act_s_unseal:    .string "Surface hatch unsealed! Climb < to escape!"
+act_s_phase:     .pstring " redlines! Faster strikes!"
+act_s_mark:      .pstring " locks a strike! Get off the red tiles!"
+act_s_adds:      .pstring "Hatch Warden deploys Flits!"
+act_s_unseal:    .pstring "Surface hatch unsealed! Climb < to escape!"
 act_s_none:      .string "?"
-act_s_spotted:   .string " spotted."
-act_s_arm:       .string "Sapper arms its charge!"
-act_s_alarm:     .string "Floor alarm! Reinforcements incoming!"
+act_s_spotted:   .pstring " spotted."
+act_s_arm:       .pstring "Sapper arms its charge!"
+act_s_alarm:     .pstring "Floor alarm! Reinforcements incoming!"
 
 act_drop_flit:
         .word 4
@@ -3577,10 +3593,10 @@ act_drop_kiln:                  ; tier 3 only: the guaranteed reward for beating
         .word PT_COIL_LANCE
         .word PT_RAM_HAMMER
 
-; Private BFS arrays (3 x MAP_SIZE words, budgeted in DESIGN.md). The enemy BFS
-; and act_player_path share one queue; act_player_path calls act_bfs_release
+; Private BFS arrays (2 x MAP_SIZE words; act_player_path allocates its
+; transient first-hop scratch array on the stack). The enemy BFS and
+; act_player_path share one queue; act_player_path calls act_bfs_release
 ; before it writes there.
 act_dist:       .zero MAP_SIZE
-act_path_first: .zero MAP_SIZE
 act_queue:
 act_path_queue: .zero MAP_SIZE
