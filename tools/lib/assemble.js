@@ -287,6 +287,7 @@ class CollectingAssembler extends AssemblerPlus {
   constructor() {
     super();
     this.collected = [];
+    this.parsedIns = new Map();
     this.registerExtension(display.assemblerExtension);
     this.registerExtension(far.assemblerExtension);
   }
@@ -300,6 +301,16 @@ class CollectingAssembler extends AssemblerPlus {
   // out of range too. Keep pass 2 in step with pass 1 by emitting a placeholder.
   handleInstruction(mnemonic, operands) {
     const loc = this.locCtr;
+    if (this.pass === 1 && mnemonic) {
+      const ops = Array.isArray(operands)
+        ? operands.map(s => String(s).trim()).filter(Boolean)
+        : (operands ? String(operands).split(',').map(s => s.trim()).filter(Boolean) : []);
+      this.parsedIns.set(this.lineNum - 1, {
+        mn: mnemonic.toLowerCase(),
+        ops,
+        loc,
+      });
+    }
     const errs = this.collected.length;
     super.handleInstruction(mnemonic, operands);
     if (this.pass === 2 && this.locCtr === loc && this.collected.length > errs) {
@@ -362,31 +373,91 @@ function hintFor(message, sourceLine) {
 
 const MAX_ERRORS = 25;
 
-// Safe literal-pool / veneer anchor: an unlabeled `ret`, `halt`, or unconditional
-// `br`/`bral` whose next non-empty non-comment line starts with a label, and whose
-// following instruction is neither data nor another terminator/branch (avoids
-// label-only lines like `halt:`, inline data, and computed `jmp` tables).
+// Safe literal-pool / veneer anchor: an indented, unlabeled `ret`, `halt`, or
+// unconditional `br`/`bral` (verified via the assembler's own parsed instruction
+// stream so labels like `halt:` or column-0 `halt` never match) whose next
+// non-empty line starts with a label (or EOF for `ret`/`halt`), whose following
+// body is neither a directive nor a branch/jump/terminator, and that does not
+// lie inside any computed-jump hazard span.
 const LABEL_PREFIX_RE = /^\s*([A-Za-z_$@][\w$@]*):(.*)$/;
-const INST_RET_RE = /^(?:ret|halt)(?:\s|$)/i;
-const INST_BR_RE = /^(?:br|bral)\s+\S+/i;
+const COL0_LABEL_RE = /^([A-Za-z_$@][\w$@]*):?(?:\s|$)/;
 const NEXT_LABEL_RE = /^\s*[A-Za-z_$@][\w$@]*:/;
 const NEXT_DIRECTIVE_RE = /^\s*\./;
 const NEXT_TERM_OR_BR_RE = /^\s*(?:ret|halt|jmp|jmpr|farjump|br(?:al|z|e|nz|ne|n|p|lt|gt|c|b)?)\b/i;
+const REG_ALIAS = { r0: 'r0', r1: 'r1', r2: 'r2', r3: 'r3', r4: 'r4', r5: 'r5', r6: 'r6', r7: 'r7', fp: 'r5', sp: 'r6', lr: 'r7' };
 
-function findPoolAnchors(lines, lineAddr) {
+function normReg(tok) {
+  return tok ? (REG_ALIAS[tok.trim().toLowerCase()] || null) : null;
+}
+
+// Identify address spans that may be targeted by a computed `jmp`/`jmpr`/`blr`
+// (any register jump/call other than `ret` or a direct `ldr/ld rX; jmp rX, 0`
+// indirect pointer load). Returns null if a computed jump has no statically
+// visible `lea` target (disabling all pool/veneer anchors for full safety).
+function findComputedJumpHazards(parsedIns, symbolTable) {
+  const insList = Array.from(parsedIns.entries()).sort((a, b) => a[0] - b[0]);
+  const hazards = [];
+  for (let k = 0; k < insList.length; k++) {
+    const [, ins] = insList[k];
+    if (ins.mn !== 'jmp' && ins.mn !== 'jmpr' && ins.mn !== 'blr') continue;
+    const ops = ins.ops;
+    const baseReg = normReg(ops[0]);
+    const offStr = ops[1];
+    const offVal = offStr === undefined ? 0 : Number(offStr);
+    // `jmp r7, 0` / `jmp lr, 0` is an ordinary return (`ret`).
+    if ((ins.mn === 'jmp' || ins.mn === 'jmpr') && baseReg === 'r7' && offVal === 0) continue;
+    // Indirect `.word` table load: `ldr rX, ...` or `ld rX, ...` immediately before `jmp/jmpr/blr rX, 0`.
+    if (offVal === 0 && k > 0) {
+      const prev = insList[k - 1][1];
+      if (prev.mn === 'ldr' || prev.mn === 'ld') {
+        const prevDst = normReg(prev.ops[0]);
+        if (prevDst && prevDst === baseReg) continue;
+      }
+    }
+    // Computed jump/call: look backward up to 40 instructions for a `lea baseReg, sym`.
+    let foundTarget = false;
+    const minK = Math.max(0, k - 40);
+    for (let j = k - 1; j >= minK; j--) {
+      const p = insList[j][1];
+      if (p.mn === 'lea') {
+        const pops = p.ops;
+        if (normReg(pops[0]) === baseReg && pops[1] && Object.prototype.hasOwnProperty.call(symbolTable, pops[1])) {
+          const tAddr = symbolTable[pops[1]];
+          hazards.push([tAddr - 256, tAddr + 256]);
+          foundTarget = true;
+          break;
+        }
+      }
+    }
+    if (!foundTarget) return null; // unknown computed target: disable all pool/veneer anchors
+    hazards.push([ins.loc - 256, ins.loc + 256]);
+  }
+  return hazards;
+}
+
+function findPoolAnchors(lines, lineAddr, parsedIns, symbolTable) {
+  const hazards = findComputedJumpHazards(parsedIns, symbolTable);
+  if (hazards === null) return [];
   const anchors = [];
   for (let i = 0; i < lines.length; i++) {
     const addr = lineAddr[i];
     if (addr === undefined) continue;
-    const [code] = splitComment(lines[i]);
-    // Reject any line with a label prefix (covers `halt:` and labeled table entries like `e0: ret`).
-    if (LABEL_PREFIX_RE.test(code)) continue;
-    const trimmed = code.trim();
-    const isRet = INST_RET_RE.test(trimmed);
-    const isBr = !isRet && INST_BR_RE.test(trimmed);
+    const ins = parsedIns.get(i);
+    if (!ins) continue;
+    const isRet = ins.mn === 'ret' || ins.mn === 'halt';
+    const isBr = !isRet && (ins.mn === 'br' || ins.mn === 'bral');
     if (!isRet && !isBr) continue;
+    // Reject any line starting at column 0 or carrying a label prefix.
+    const [code] = splitComment(lines[i]);
+    if (!/^\s/.test(code) || LABEL_PREFIX_RE.test(code)) continue;
+    const anchorAddr = addr + 1;
+    let inHazard = false;
+    for (let h = 0; h < hazards.length; h++) {
+      if (anchorAddr >= hazards[h][0] && anchorAddr <= hazards[h][1]) { inHazard = true; break; }
+    }
+    if (inHazard) continue;
     // Find next non-empty, non-comment line; require a label so we never split
-    // unlabeled contiguous tables (e.g. `jmp table+k` over 1-word entries).
+    // unlabeled contiguous tables.
     let nextIdx = -1;
     let nextCode = '';
     for (let j = i + 1; j < lines.length; j++) {
@@ -394,20 +465,28 @@ function findPoolAnchors(lines, lineAddr) {
       if (nc.trim()) { nextIdx = j; nextCode = nc; break; }
     }
     if (nextIdx === -1) {
-      // End of file after ret/halt is always unreachable fall-through.
-      if (isRet) anchors.push({ idx: i, addr: addr + 1 });
+      if (isRet) anchors.push({ idx: i, addr: anchorAddr });
       continue;
     }
-    if (!NEXT_LABEL_RE.test(nextCode)) continue;
-    // Inspect the first non-label body on or after nextIdx to avoid data/branch tables.
+    if (!NEXT_LABEL_RE.test(nextCode) && !COL0_LABEL_RE.test(nextCode)) continue;
+    // Inspect the first non-label body on or after nextIdx to avoid directives/branch tables.
     let body = '';
     for (let j = nextIdx; j < lines.length; j++) {
       const [nc] = splitComment(lines[j]);
       const t = nc.trim();
       if (!t) continue;
+      if (parsedIns.has(j)) {
+        body = parsedIns.get(j).mn;
+        break;
+      }
       const lm = t.match(LABEL_PREFIX_RE);
       if (lm) {
         const rest = lm[2].trim();
+        if (rest) { body = rest; break; }
+        continue;
+      }
+      if (COL0_LABEL_RE.test(nc) && !NEXT_DIRECTIVE_RE.test(t)) {
+        const rest = nc.replace(COL0_LABEL_RE, '').trim();
         if (rest) { body = rest; break; }
         continue;
       }
@@ -415,7 +494,7 @@ function findPoolAnchors(lines, lineAddr) {
       break;
     }
     if (body && (NEXT_DIRECTIVE_RE.test(body) || NEXT_TERM_OR_BR_RE.test(body))) continue;
-    anchors.push({ idx: i, addr: addr + 1 });
+    anchors.push({ idx: i, addr: anchorAddr });
   }
   return anchors;
 }
@@ -434,7 +513,7 @@ function build(entryFile, options = {}) {
   const usedLabels = new Set();
   for (const ln of lines) {
     const [code] = splitComment(ln);
-    const lm = code.match(LABEL_PREFIX_RE);
+    const lm = code.match(LABEL_PREFIX_RE) || code.match(COL0_LABEL_RE);
     if (lm) usedLabels.add(lm[1]);
   }
   let nextPoolId = 0;
@@ -467,7 +546,7 @@ function build(entryFile, options = {}) {
           const li = entry.lineNum - 1;
           if (li >= 0 && li < lines.length && lineAddr[li] === undefined) lineAddr[li] = entry.locCtr;
         }
-        const anchors = findPoolAnchors(lines, lineAddr);
+        const anchors = findPoolAnchors(lines, lineAddr, res.asm.parsedIns, res.asm.symbolTable);
         // Existing pool entries already in lines: target -> [{ label, addr }]
         const poolsByTarget = new Map();
         for (const [plabel, target] of poolLabelTarget) {

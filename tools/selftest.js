@@ -150,6 +150,60 @@ far_fn:
 `);
     assert.strictEqual(r3.status, 'halted');
     assert.strictEqual(r3.registers[0], 42, 'computed jmp table must not be split by veneer');
+
+    // 4. Column-zero `halt` (no colon) is a label, not an instruction.
+    const r4 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+halt
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r4.status, 'halted');
+    assert.strictEqual(r4.registers[0], 42, 'column-0 bare `halt` label must not accept a pool');
+
+    // 5. Computed dispatch table where entry 1 is an ordinary instruction (`e1: mov r0, 42`).
+    const r5 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r5.status, 'halted');
+    assert.strictEqual(r5.registers[0], 42, 'computed jmp table before ordinary instruction must not be split by pool');
+
+    // 6. Same computed dispatch table with 3 far `bl` calls (veneer candidate).
+    const r6 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r6.status, 'halted');
+    assert.strictEqual(r6.registers[0], 42, 'computed jmp table before ordinary instruction must not be split by veneer');
     console.log('ok   literal pools and veneers preserve label-only halt: and computed dispatch tables');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
