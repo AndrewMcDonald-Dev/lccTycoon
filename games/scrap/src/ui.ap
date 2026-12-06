@@ -93,6 +93,7 @@ ui_init:
         pop r1
         pop r0
         ret
+        .pool
 
 ui_msg:
         push r0
@@ -216,6 +217,7 @@ ui_mc_end:
         mov r4, 0
         str r4, r2, 0
         ret
+        .pool
 
 ui_msg_addn:
         push r0
@@ -622,6 +624,7 @@ ui_draw_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- compact alarm meter at the right of the Loadout header ----------
 ; Private: clobbers r0-r4 (its one caller in ui_draw reloads them from its frame).
@@ -868,6 +871,7 @@ ui_dl_next:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- draw 4 inventory rows (r0=&st_cells[PR_INV*100+64], r1=st_game_state)
 ui_draw_inv:
@@ -1143,6 +1147,7 @@ ui_deq_next:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- ui_eq_deltas (r0=dst, r1=end ptr, r2=1 to print "no change" when all are 0)
 ; Compact ui_pv_tbl rows (2 words each):
@@ -1331,6 +1336,7 @@ ui_eqd_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; =====================================================================
 ; Private fast drawing & formatting helpers (placed mid-module so all
@@ -1462,6 +1468,7 @@ ui_ff_row:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ui_put_str (r0=dst_ptr, r2=str, r3=attr -> r0=next_dst_ptr), 4x unrolled
 ui_put_str:
@@ -1608,6 +1615,7 @@ ui_pps_d0:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ui_put_num (r0=dst_ptr, r2=val, r3=attr -> r0=next_dst_ptr)
 ui_put_num:
@@ -1740,6 +1748,7 @@ ui_dpt_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ui_draw_ctbl (r4=table ptr of (cell_offset, cell), ended by -1)
 ui_draw_ctbl:
@@ -1919,6 +1928,7 @@ ui_dps_done:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
 ; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat.
@@ -2449,6 +2459,7 @@ ui_dt_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- panel row 22 status line (r0=&st_cells[22*100+64], r1=st_game_state)
 ui_draw_status:
@@ -2583,6 +2594,7 @@ ui_tn_out:
         pop r3
         pop r1
         ret
+        .pool
 
 ; ---- item under player (r0=&st_cells[PR_HERE*100+64], r1=st_game_state)
 ui_draw_here:
@@ -2785,6 +2797,7 @@ ui_dm_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ui_msg_same (r0=str a, r1=str b -> r0=1 if equal, else 0)
 ui_msg_same:
@@ -2917,6 +2930,7 @@ ui_draw_help_overlay:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- depth banner (map row 0) while st_banner > 0 --------------------
 ; A BANNER_W-wide strip of '═' (A_LABEL) at BANNER_COL, a blank cell at each
@@ -3095,6 +3109,7 @@ ui_dlo_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; =====================================================================
 ; Title screen: ui_title () -> r0=1 start, 0 quit
@@ -3347,6 +3362,7 @@ ui_end_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; =====================================================================
 ; Private box & banner helpers (title/end screens)

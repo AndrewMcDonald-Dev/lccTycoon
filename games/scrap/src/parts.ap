@@ -105,6 +105,7 @@ prt_init_z:
         pop r1
         pop r0
         ret
+        .pool
 
 ; internal: r0=slot, r1=part id -> writes S_PART and full P_MAXHP into st_slots[slot]
 prt_set_full:
@@ -359,6 +360,7 @@ prt_rc_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- catalog queries --------------------------------------------------------
 prt_info:
@@ -560,6 +562,7 @@ prt_as_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- prt_preview (r0=inv index, r1=buf) -> r0=slot, -1 (buf untouched)
 ; buf[PV_*] = stat after attaching minus stat now. Derived stats come from a
@@ -670,6 +673,7 @@ prt_pv_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- prt_pv_derived (r0=buf, r1=+1/-1): buf[PV_MOVE+i] += r1 * derived cell i
 prt_pv_derived:
@@ -780,6 +784,7 @@ prt_pva_zero:
         pop r1
 prt_pva_ret:
         ret
+        .pool
 
 prt_detach:
         push r1
@@ -908,6 +913,7 @@ prt_recycle_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; internal: prt_inv_value (r0=inv index) -> r0 = 1 + (RECYCLE_BASE + RECYCLE_TIER*tier)*hp/maxhp,
 ; 0 for an empty entry or bad index. Flags set from r0.
@@ -1208,6 +1214,7 @@ prt_dmg_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- tick: energy regen & self-repair ---------------------------------------
 prt_tick:
@@ -1367,6 +1374,7 @@ prt_dr_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- energy spend -----------------------------------------------------------
 prt_spend_energy:
@@ -1483,6 +1491,7 @@ prt_rp_found:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- free loadout slots -----------------------------------------------------
 prt_free_slots:

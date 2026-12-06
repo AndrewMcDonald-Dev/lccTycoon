@@ -204,7 +204,106 @@ far_fn:
 `);
     assert.strictEqual(r6.status, 'halted');
     assert.strictEqual(r6.registers[0], 42, 'computed jmp table before ordinary instruction must not be split by veneer');
-    console.log('ok   literal pools and veneers preserve label-only halt: and computed dispatch tables');
+
+    // 7. `br table+1`, `jsrr r2, 1`, `.word table+1` + `ld/jmp`, `ret 1`, `jmp lr, 0` (no .pool -> never split).
+    const r7 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        br table+1
+table:
+        ret
+e1      mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r7.status, 'halted');
+    assert.strictEqual(r7.registers[0], 42, 'br table+1 must not be split when no .pool is declared');
+
+    const r8 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        lea r2, table
+        jsrr r2, 1
+        halt
+table:
+        ret
+e1:     mov r0, 42
+        ret
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r8.status, 'halted');
+    assert.strictEqual(r8.registers[0], 42, 'jsrr r2, 1 must not be split by veneer');
+
+    const r9 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        ld r2, ptr
+        jmp r2, 0
+ptr:    .word table+1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r9.status, 'halted');
+    assert.strictEqual(r9.registers[0], 42, 'ld ptr (.word table+1) + jmp must not be split');
+
+    const r10 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea lr, table
+        ret 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r10.status, 'halted');
+    assert.strictEqual(r10.registers[0], 42, 'ret 1 must not be split');
+
+    // 8. Explicit `.pool` places shared literal pools and branch veneers cleanly.
+    const fPool = path.join(tmp, 'pool.ap');
+    fs.writeFileSync(fPool, `
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea r2, far_data
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        ldr r0, r1, 0
+        halt
+        .pool
+pad:    .zero 1100
+far_fn:
+        ret
+far_data: .word 42
+`);
+    const bPool = build(fPool);
+    assert(Object.keys(bPool.symbols).some(k => k.startsWith('__farlp_')), '.pool allocates shared literal pool');
+    assert(Object.keys(bPool.symbols).some(k => k.startsWith('__farvn_')), '.pool allocates shared branch veneer');
+    const rPool = runHeadless(bPool, { maxSteps: 2000 });
+    assert.strictEqual(rPool.status, 'halted');
+    assert.strictEqual(rPool.registers[0], 42, 'explicit .pool program runs identically');
+    console.log('ok   literal pools and veneers honor explicit .pool and never split arbitrary code');
   } finally {
     fs.rmSync(tmp, { recursive: true, force: true });
   }

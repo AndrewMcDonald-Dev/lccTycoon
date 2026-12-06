@@ -79,6 +79,7 @@ ply_msg_part:
         pop lr
         pop r0
         ret
+        .pool
 
 ; ply_fail_msg (r0=pstr) -> posts message and returns r0=PR_NONE
 ply_fail_msg:
@@ -575,6 +576,7 @@ ply_k_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; Find a lowercase vi-key's (key, dx, dy) record, or zero.
 ply_vi_find:
@@ -691,6 +693,7 @@ ply_look_record:
         pop r2
         pop r1
         ret
+        .pool
 
 ; Return the visible enemy index under the cursor, or -1.
 ply_look_under:
@@ -985,6 +988,7 @@ ply_auto_valid:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ply_hostile_is_newest () -> r0=1 if the newest message is ply_s_auto_hostile, else 0
 ply_hostile_is_newest:
@@ -1100,6 +1104,7 @@ ply_run_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; Return a mask of the walkable sides at (+dy,-dx) and (-dy,+dx).
 ply_run_sides:
@@ -1214,6 +1219,7 @@ ply_rest_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- movement & bump-to-attack ----------------------------------------------
 ply_move:
@@ -1351,6 +1357,7 @@ ply_mv_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- action time cost -------------------------------------------------------
 ply_spend:
@@ -1492,6 +1499,7 @@ ply_rm_ret:
         pop lr
         pop r1
         ret
+        .pool
 
 ; ---- drop carried part at inv index onto floor ------------------------------
 ply_drop:
@@ -1613,6 +1621,7 @@ ply_choose_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ply_target:
         push r0
@@ -1729,6 +1738,7 @@ ply_deck:
         pop lr
         pop r1
         ret
+        .pool
 
 ; ---- service bay ------------------------------------------------------------
 ply_bay_start:
@@ -1863,6 +1873,7 @@ ply_bsl_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ply_bay_part:
         push r1

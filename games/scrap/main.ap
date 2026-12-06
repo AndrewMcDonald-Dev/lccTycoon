@@ -71,6 +71,7 @@ main_new_game:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- generate and populate the floor at st_depth ----------------------------
 main_new_floor:
@@ -332,6 +333,7 @@ main_s_supply:  .pstring ", Supply Deck."
 main_s_relay:   .pstring ", Relay Deck."
 main_s_reinf1:  .pstring "Core reinforced (+"
 main_s_reinf2:  .pstring ")."
+        .pool
 
         .include "src/render.ap"
         .include "src/fov.ap"

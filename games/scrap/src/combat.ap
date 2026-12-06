@@ -59,6 +59,7 @@ cbt_ep_ok:
         brz cbt_ep_bad
         pop r1
         ret
+        .pool
 
 ; r0 = number of weapon slots remaining (NUM_WEAP..1) -> nonzero if held
 cbt_held_mask:
@@ -201,6 +202,7 @@ cbt_rw_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- hit chance -------------------------------------------------------------
 ; r0 = accuracy%, r1 = distance -> r0 = clamped HIT_MIN..HIT_MAX
@@ -361,6 +363,7 @@ cbt_pf_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- player melee / core ram ------------------------------------------------
 ; r0 = enemy index -> -
@@ -487,6 +490,7 @@ cbt_pm_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- shared player-hit message helpers --------------------------------------
 ; cbt_post_player_hit (r0=subj_str, r1=slot, r2=rolled, r3=snap_ptr, r4=drain)
@@ -616,6 +620,7 @@ cbt_pph_attr:
         pop r1
         pop r0
         ret
+        .pool
 
 ; cbt_post_part_dest (r0=destroyed_pid): if > 0 posts "<part> destroyed!" in A_BAD
 cbt_post_part_dest:
@@ -1065,6 +1070,7 @@ cbt_bl_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- guardian strike ----------------------------------------------------------
 ; cbt_strike r0=enemy index -> -
@@ -1180,6 +1186,7 @@ cbt_sk_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- damage enemy & handle destruction / drops ------------------------------
 ; r0 = enemy index, r1 = damage -> r0 = 1 destroyed, 0 still alive

@@ -72,6 +72,7 @@ dun_get_out:
         pop r2
         pop r1
         ret
+        .pool
 
 dun_set:
         push r1
@@ -188,6 +189,7 @@ dun_opaq_no:
         pop r2
         pop r1
         ret
+        .pool
 
 dun_dist:
         push r1
@@ -440,6 +442,7 @@ dun_gen_d_ok:
         pop r1
         pop r0
         ret
+        .pool
 
 ; Fill st_map with T_ROCK (8x unrolled; MAP_SIZE is always a multiple of 8 per
 ; defs.ap invariant 5) and reset st_room_count = 0.
@@ -742,6 +745,7 @@ dun_cr_next:
         brp dun_cr_next
         pop lr
         ret
+        .pool
 
 ; Fill rectangle in st_map: r0=x, r1=y, r2=w, r3=h, r4=tile.
 dun_fill_rect:
@@ -884,6 +888,7 @@ dun_cp_vfirst:
         bl dun_carve_h
         pop lr
         ret
+        .pool
 
 dun_carve_h:
         push lr
@@ -1103,6 +1108,7 @@ dun_pd_next_room:
         brp dun_pd_room
         pop lr
         ret
+        .pool
 
 dun_try_door_h:
         push lr
@@ -1295,6 +1301,7 @@ dun_pe_put:
         str r0, r1, 0
         pop lr
         ret
+        .pool
 
 ; Sprinkle T_RUBBLE over RUBBLE_PCT of T_FLOOR tiles (never on the player's tile).
 dun_place_rubble:
@@ -1516,6 +1523,7 @@ dun_ps_nopil:
 dun_ps_done:
         pop lr
         ret
+        .pool
 
 ; internal: dun_sp_pick (r0=1 dead ends / 0 others) -> r0=room index or -1, r4=&st_rooms[r0].
 ; Starts at a random room and walks the rooms in order (wrapping), skipping the start,
@@ -1719,6 +1727,7 @@ dun_sps_next:
         brp dun_sps_row
         pop lr
         ret
+        .pool
 
 dun_fix_at:
         push r2
@@ -1865,6 +1874,7 @@ dun_rka_put:
         pop r2
         pop r1
         ret
+        .pool
 
         ; join mask over in-map neighbors (r1 = &st_map[idx], r2 = mask)
 dun_rka_wall:
@@ -2044,3 +2054,4 @@ dun_rkj_no:
         mov r4, 0
         cmp r4, 0
         ret
+        .pool

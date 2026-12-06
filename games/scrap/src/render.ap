@@ -401,6 +401,7 @@ ren_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- ren_note_seen () -> - ------------------------------------------
 ; Seen = actually on screen this frame: the item is on the player's tile (Here
@@ -554,6 +555,7 @@ ren_tc_ld:
         pop lr
         pop r2
         ret
+        .pool
 
 ; ---- internal: ren_band () -> r0 = st_depth's 128-word band table ------
 ren_band:

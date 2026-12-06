@@ -77,6 +77,7 @@ act_init:
         pop r1
         pop r0
         ret
+        .pool
 
 act_clear:
         push r0
@@ -213,6 +214,7 @@ act_al_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; act_at r0=x r1=y -> r0=index of enemy on (x,y), -1 none
 ; 2x unrolled using ENEMY_SIZE (16) offset6; fp holds stride 32.
@@ -356,6 +358,7 @@ act_sp_set_next:
         pop r2
         pop r1
         ret
+        .pool
 
 ; act_spawn_floor r0=depth -> -
 act_spawn_floor:
@@ -468,6 +471,7 @@ act_sf_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; internal: act_spawn_guardian () -> - : EN_KILN at GUARD_DEPTH, EN_HATCH at depth 1, on the
 ; first act_open_tile neighbour of the stairs (act_dx/act_dy order). Preserves all registers.
@@ -774,6 +778,7 @@ act_fst_found:
         ld r0, act_fst_idx
         pop lr
         ret
+        .pool
 
 act_spawn_tile_ok:
         push lr
@@ -885,6 +890,7 @@ act_eb_ok:
         pop r1
         pop r0
         ret
+        .pool
 
 ; Clear the act_dist cells the previous BFS visited (listed in act_queue) and
 ; empty that list; clear all of act_dist if the list was lost. Clobbers r0-r3.
@@ -1180,6 +1186,7 @@ act_bf_fin:
         pop r1
         pop r0
         ret
+        .pool
 
 ; Shared weighted enemy-type helper:
 ; r0=depth, r1=no_turret (0=allow, 1=skip AI_TURRET), r2=roll (0=sum weights, >0=pick EN_*)
@@ -1324,6 +1331,7 @@ act_bfs_sfin:
         pop r1
         pop r0
         ret
+        .pool
 
 act_bfs_stry:
         ld r2, act_p_dist3b
@@ -1483,6 +1491,7 @@ act_run_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; Internal: trigger a floor reinforcement wave when st_alarm >= ALARM_MAX.
 ; Preserves all registers.
@@ -1766,6 +1775,7 @@ act_frt_found:
         ld r0, act_aw_tile
         pop lr
         ret
+        .pool
 
 ; Check if (r0=x, r1=y) is a valid reinforcement tile -> r0=1|0
 ; Internal: act_find_reinf_tile/act_reinf_tile_ok clobber r1-r4 and rely on act_alarm_wave saving them.
@@ -2278,6 +2288,7 @@ act_th_ret:
         pop r1
         pop r0
         ret
+        .pool
 
 ; internal: act_guard_adds () -> - : up to GUARD_ADDS EN_FLITs on act_open_tile neighbours of
 ; the acting guardian (act_th_eptr, act_dx/act_dy order), hunting the player as EF_REINF
@@ -2433,6 +2444,7 @@ act_do_step:
         pop lr
 act_ds_done:
         ret
+        .pool
 
 ; Check if (r0=nx, r1=ny) is in bounds, not player, and walkable -> r0=1|0
 act_tile_free_static:
@@ -2757,6 +2769,7 @@ act_sh_gfail:
         mov r0, 0
         pop lr
         ret
+        .pool
 
 ; Internal: manhattan(r0,r1 -> r2,r3)*8 + cheb(r0,r1 -> r2,r3) -> r0
 act_score_to_target:
@@ -3061,6 +3074,7 @@ act_nv_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; Resolve an index only if its robot is alive and currently visible.
 act_visible_enemy:
@@ -3308,6 +3322,7 @@ act_pp_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; =====================================================================
 ; Static Tables: Enemy Types (DESIGN.md "Enemy table"), Names, Drops
