@@ -67,7 +67,10 @@ class RaceGame extends InterpreterPlus {
     const v = this.mem[this.sym[name]];
     return v & 0x8000 ? v - 0x10000 : v;
   }
-  poke(name, value) { this.mem[this.sym[name]] = value & 0xFFFF; }
+  poke(name, value) {
+    this.mem[this.sym[name]] = value & 0xFFFF;
+    if (this.sym.st_dirty !== undefined) this.mem[this.sym.st_dirty] = 1;
+  }
   str(addr, max = 40) {
     let s = '';
     for (let a = addr & 0xFFFF; s.length < max; a = (a + 1) & 0xFFFF) {

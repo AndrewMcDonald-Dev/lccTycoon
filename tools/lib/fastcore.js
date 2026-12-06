@@ -551,7 +551,7 @@ function compileBlock(mem, startPc, jit) {
           emitStackCheck('sp');
           lines.push(`if(isCode[sp]){jit.invalidate(sp);${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
         } else if (eop === 1) {
-          lines.push(`sp=r[6];r[${dr}]=mem[sp];r[6]=(sp+1)&65535;`);
+          lines.push(`r[${dr}]=mem[r[6]];r[6]=(r[6]+1)&65535;`);
           if (dr === 6) emitStackCheck('r[6]');
         } else if (eop === 12) {
           lines.push(`r[${dr}]=r[${sr1}];`);
@@ -858,9 +858,8 @@ function fastRun(it, maxSteps, hot = null) {
             if (sp !== 0) { const ss = MAX_MEMORY - sp; if (ss > s.maxStack) s.maxStack = ss; }
             if (isCode[sp]) jit.invalidate(sp);
           } else if (eop === 1) {
-            const sp = r[6];
-            r[reg9] = mem[sp];
-            r[6] = (sp + 1) & 0xFFFF;
+            r[reg9] = mem[r[6]];
+            r[6] = (r[6] + 1) & 0xFFFF;
             if (reg9 === 6 && r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > s.maxStack) s.maxStack = ss; }
           } else if (eop === 12) {
             const val = r[(ir >>> 6) & 7];
@@ -1096,7 +1095,7 @@ function fastRunInterpreted(it, mem, r, maxSteps, hot) {
             const sp = (r[6] - 1) & 0xFFFF; r[6] = sp; mem[sp] = r[reg9];
             if (sp !== 0) { const ss = MAX_MEMORY - sp; if (ss > maxStack) maxStack = ss; }
           } else if (eop === 1) {
-            const sp = r[6]; r[reg9] = mem[sp]; r[6] = (sp + 1) & 0xFFFF;
+            r[reg9] = mem[r[6]]; r[6] = (r[6] + 1) & 0xFFFF;
             if (reg9 === 6 && r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > maxStack) maxStack = ss; }
           } else if (eop === 12) {
             r[reg9] = r[(ir >>> 6) & 7];

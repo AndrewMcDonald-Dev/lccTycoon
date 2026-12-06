@@ -30,7 +30,9 @@
 ;;                   ui_score and parts salvaged/lost/recycled; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_msg         r0=str            -> -       start a new message: copy the string (truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
+;; ui_pmsg        r0=pstr           -> -       same as ui_msg for a packed .pstring
 ;; ui_msg_add     r0=str            -> -       append a string to the newest message (truncated)
+;; ui_pmsg_add    r0=pstr           -> -       same as ui_msg_add for a packed .pstring
 ;; ui_msg_addn    r0=n              -> -       append signed decimal n to the newest message
 ;; ui_msg_attr    r0=attr           -> -       set the color of the newest message (e.g. A_BAD for damage)
 ;; ui_bar         r0=row r1=col r2=value r3=max r4=width -> -   bar of width cells on the bound display: filled G_BLOCK part = value×width/max (A_GOOD > 60%, A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM
@@ -99,6 +101,17 @@ ui_msg:
         push r3
         push r4
         push lr
+        mov r4, 0               ; unpacked .string
+        br ui_msg_start
+ui_pmsg:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r4, 1               ; packed .pstring
+ui_msg_start:
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         add r1, r1, 1
@@ -128,6 +141,17 @@ ui_msg_add:
         push r3
         push r4
         push lr
+        mov r4, 0               ; unpacked .string
+        br ui_msg_add_ent
+ui_pmsg_add:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r4, 1               ; packed .pstring
+ui_msg_add_ent:
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         and r1, r1, MSG_COUNT-1
@@ -136,8 +160,8 @@ ui_msg_add:
         add r2, r2, r1
         mov r3, MSG_LEN-1
 ui_msg_add_scan:
-        ldr r4, r2, 0
-        cmp r4, 0
+        ldr r1, r2, 0
+        cmp r1, 0
         brz ui_msg_add_go
         add r2, r2, 1
         sub r3, r3, 1
@@ -152,18 +176,14 @@ ui_msg_add_go:
         pop r0
         ret
 
-; Internal: copy NUL-terminated .string or packed .pstring from r0 into r2
-; (up to r3 chars, always NUL-terminated). Auto-detects .pstring by high byte != 0.
+; Internal: copy NUL-terminated .string (r4==0) or packed .pstring (r4!=0)
+; from r0 into r2 (up to r3 chars, always NUL-terminated).
 ui_msg_copy:
         cmp r3, 0
         brp ui_mc_chk
         br ui_mc_end
 ui_mc_chk:
-        ldr r4, r0, 0
         cmp r4, 0
-        brz ui_mc_end
-        mov r1, r4
-        srl r1, 8
         brnz ui_mc_plp
 ui_mc_slp:
         ldr r4, r0, 0

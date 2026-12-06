@@ -282,11 +282,32 @@ class Session {
       mem: it.mem,
     };
     if (this.profile) result.hotCounts = hot;
-    if (hot && (status === 'step-limit' || status === 'runtime-error')) {
-      const hotList = [];
-      for (let a = 0; a < 65536; a++) if (hot[a]) hotList.push([a, hot[a]]);
-      hotList.sort((x, y) => y[1] - x[1]);
-      result.hotspots = hotList.slice(0, 8).map(([a, n]) => ({ addr: a, count: n, src: this.build.sourceMap.get(a) || null }));
+    if (status === 'step-limit' || status === 'runtime-error') {
+      let diagHot = hot;
+      if (!diagHot && status === 'step-limit') {
+        // Sample the active loop on a cloned VM state without mutating `it` or `result`.
+        diagHot = new Uint32Array(65536);
+        const clone = new HeadlessInterpreter(this);
+        clone.mem = it.mem.slice();
+        clone.r = it.r.slice();
+        clone.pc = it.pc;
+        clone.n = it.n; clone.z = it.z; clone.c = it.c; clone.v = it.v;
+        clone.memMax = it.memMax; clone.maxStackSize = it.maxStackSize;
+        clone.rngSeed = it.rngSeed;
+        clone.running = true;
+        clone.executeTRAP = () => {
+          if (clone.trapvec === far.TRAP_FARCALL || clone.trapvec === far.TRAP_FARJUMP) { far.execFarTrap(clone); return; }
+          clone.running = false;
+        };
+        try { fastRun(clone, Math.min(2000, this.maxSteps), diagHot); } catch (_) { /* stop sampling on trap/error */ }
+      }
+      if (!diagHot && it._jit && it._jit.counts) diagHot = it._jit.counts;
+      if (diagHot) {
+        const hotList = [];
+        for (let a = 0; a < 65536; a++) if (diagHot[a]) hotList.push([a, diagHot[a]]);
+        hotList.sort((x, y) => y[1] - x[1]);
+        result.hotspots = hotList.slice(0, 8).map(([a, n]) => ({ addr: a, count: n, src: this.build.sourceMap.get(a) || null }));
+      }
     }
     return result;
   }

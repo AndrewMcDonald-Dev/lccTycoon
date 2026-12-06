@@ -66,24 +66,24 @@
         .define PLY_ST_MOVE_COST    19
 
 ; ---- internal helpers -------------------------------------------------------
-; ply_msg_part (r0=prefix_str, r1=part_id) -> posts "<prefix><part_name>."
+; ply_msg_part (r0=prefix_pstr, r1=part_id) -> posts "<prefix><part_name>."
 ply_msg_part:
         push r0
         push lr
-        bl ui_msg
+        bl ui_pmsg
         mov r0, r1
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         pop lr
         pop r0
         ret
 
-; ply_fail_msg (r0=str) -> posts message and returns r0=PR_NONE
+; ply_fail_msg (r0=pstr) -> posts message and returns r0=PR_NONE
 ply_fail_msg:
         push lr
-        bl ui_msg
+        bl ui_pmsg
         mov r0, PR_NONE
         pop lr
         ret
@@ -627,7 +627,7 @@ ply_toggle:
         brz ply_toggle_message
         lea r0, ply_s_fire_held
 ply_toggle_message:
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, PR_NONE
         br ply_toggle_ret
 ply_toggle_empty:
@@ -783,7 +783,7 @@ ply_close_shut:
         mov r2, T_DOOR
         bl dun_set
         lea r0, ply_s_door_closed
-        bl ui_msg
+        bl ui_pmsg
         mov r0, TIME_CLOSE
         bl ply_act
         br ply_close_ret
@@ -920,7 +920,7 @@ ply_auto_path_move:
 ply_auto_explored:
         lea r0, ply_s_explored
 ply_auto_step_msg:
-        bl ui_msg
+        bl ui_pmsg
         br ply_auto_step_stop
 
 ply_auto_result:
@@ -1272,7 +1272,7 @@ ply_mv_smash_door:
         mov r2, T_RUBBLE
         bl dun_set              ; smashes door to rubble and bumps st_map_ver
         lea r0, ply_s_door_smash
-        bl ui_msg
+        bl ui_pmsg
         ; Travel/explore/goto open doors without stopping; only a run stops in a doorway.
         ld r0, st_auto
         cmp r0, AUTO_RUN
@@ -1318,7 +1318,7 @@ ply_mv_item:
         brnz ply_mv_fixmsg
         lea r0, ply_s_sw_here
 ply_mv_fixmsg:
-        bl ui_msg
+        bl ui_pmsg
         br ply_mv_spend
 ply_mv_item2:
         ; If there is an item on the new tile, post a message naming it
@@ -1563,16 +1563,16 @@ ply_recycle:
         brn ply_ry_full
         mov r2, r0              ; HP restored
         lea r0, ply_s_recycled
-        bl ui_msg
+        bl ui_pmsg
         mov r0, r1
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_core_gain
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, TIME_RECYCLE
         bl ply_act
         br ply_ry_ret
@@ -1631,7 +1631,7 @@ ply_tgt_none:
         mov r0, MODE_MAP
         str r0, r2, PLY_ST_MODE
         lea r0, ply_s_notgt
-        bl ui_msg
+        bl ui_pmsg
 ply_tgt_ret:
         pop lr
         pop r2
@@ -1796,18 +1796,18 @@ ply_bs_switch:
         mov r2, T_FIXTURE
         bl dun_set              ; refresh its render kind (thrown look)
         lea r0, ply_s_sw_thrown
-        bl ui_msg
+        bl ui_pmsg
         mov r0, 0
         bl act_hatch_open
         ld r0, st_hatch         ; still sealed: say how many are left
         cmp r0, 0
         brz ply_bs_sw_act
         lea r0, ply_s_sw_left1
-        bl ui_msg_add
+        bl ui_pmsg_add
         ld r0, st_hatch
         bl ui_msg_addn
         lea r0, ply_s_sw_left2
-        bl ui_msg_add
+        bl ui_pmsg_add
 ply_bs_sw_act:
         mov r0, TIME_WAIT
         bl ply_act
@@ -1890,7 +1890,7 @@ ply_bay_part:
         pop r2
 ply_bp_msg:
         lea r0, ply_s_bay_done
-        bl ui_msg
+        bl ui_pmsg
         ld r0, st_bay_slot
         sll r0, SLOT_SHIFT
         lea r1, st_slots
@@ -1899,11 +1899,11 @@ ply_bp_msg:
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_bay_gain
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, TIME_BAY
         bl ply_act
         br ply_bp_ret

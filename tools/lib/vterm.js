@@ -55,6 +55,7 @@ class VTerm {
     this.grid.push(new Array(this.cols).fill(' '));
     this.attr.push(new Array(this.cols).fill(''));
     this.row = this.rows - 1;
+    this.dirty = true;
   }
 
   _newline() {
@@ -150,22 +151,16 @@ class VTerm {
     this.dirty = true;
   }
 
-  // Plain text of the screen, trailing spaces / trailing blank rows trimmed.
+  // Plain text of the screen, trailing whitespace / trailing blank rows trimmed.
   text() {
     const rows = this.rows;
     const grid = this.grid;
     const lines = new Array(rows);
     let last = -1;
     for (let r = 0; r < rows; r++) {
-      const row = grid[r];
-      let end = row.length;
-      while (end > 0 && row[end - 1] === ' ') end--;
-      if (end > 0) {
-        lines[r] = end === row.length ? row.join('') : row.slice(0, end).join('');
-        last = r;
-      } else {
-        lines[r] = '';
-      }
+      const s = grid[r].join('').trimEnd();
+      lines[r] = s;
+      if (s.length > 0) last = r;
     }
     if (last < 0) return '';
     lines.length = last + 1;

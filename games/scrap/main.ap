@@ -65,7 +65,7 @@ main_new_game:
         mov r0, 1
         str r0, r1, ST2_DIRTY
         lea r0, main_s_welcome
-        bl ui_msg
+        bl ui_pmsg
         pop lr
         pop r2
         pop r1
@@ -158,7 +158,7 @@ main_turn_floor:
 main_turn_gen:
         bl main_new_floor
         lea r0, main_s_climb
-        bl ui_msg
+        bl ui_pmsg
         ld r0, st_depth
         bl ui_msg_addn
         ld r1, st_route         ; deck name ends the sentence (none on the standard route)
@@ -169,7 +169,7 @@ main_turn_gen:
         brnz main_turn_deck
         lea r0, main_s_relay
 main_turn_deck:
-        bl ui_msg_add
+        bl ui_pmsg_add
 main_turn_reinf:
         ; Reinforce core by +CLIMB_CORE_HEAL (+10), capped at CORE_MAX
         ld r0, st_core_hp
@@ -187,11 +187,11 @@ main_turn_heal_do:
         add r0, r0, r2
         st r0, st_core_hp
         lea r0, main_s_reinf1
-        bl ui_msg
+        bl ui_pmsg
         mov r0, r2
         bl ui_msg_addn
         lea r0, main_s_reinf2
-        bl ui_msg_add
+        bl ui_pmsg_add
         ld r0, main_a_good
         bl ui_msg_attr
 main_turn_climb_cnt:

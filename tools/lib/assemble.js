@@ -362,14 +362,16 @@ function hintFor(message, sourceLine) {
 
 const MAX_ERRORS = 25;
 
-// Safe literal-pool anchor: a `ret` or `halt` line, or an unconditional `br`/`bral`
-// whose next non-empty non-comment line starts with a label and is not a branch
-// (avoids branch tables and unlabeled inline data).
-const POOL_RET_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:ret|halt)\b/i;
-const POOL_BR_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:br|bral)\s+\S+/i;
+// Safe literal-pool / veneer anchor: an unlabeled `ret`, `halt`, or unconditional
+// `br`/`bral` whose next non-empty non-comment line starts with a label, and whose
+// following instruction is neither data nor another terminator/branch (avoids
+// label-only lines like `halt:`, inline data, and computed `jmp` tables).
+const LABEL_PREFIX_RE = /^\s*([A-Za-z_$@][\w$@]*):(.*)$/;
+const INST_RET_RE = /^(?:ret|halt)(?:\s|$)/i;
+const INST_BR_RE = /^(?:br|bral)\s+\S+/i;
 const NEXT_LABEL_RE = /^\s*[A-Za-z_$@][\w$@]*:/;
-const NEXT_DATA_RE = /^\s*\.(?:word|zero|string|stringz|asciz|fill|blkw)\b/i;
-const NEXT_BR_RE = /^\s*(?:[A-Za-z_$@][\w$@]*:\s*)?(?:br|bral)\b/i;
+const NEXT_DATA_RE = /^\s*\.(?:word|zero|string|pstring|stringz|asciz|fill|blkw)\b/i;
+const NEXT_TERM_OR_BR_RE = /^\s*(?:ret|halt|br|bral)\b/i;
 
 function findPoolAnchors(lines, lineAddr) {
   const anchors = [];
@@ -377,17 +379,42 @@ function findPoolAnchors(lines, lineAddr) {
     const addr = lineAddr[i];
     if (addr === undefined) continue;
     const [code] = splitComment(lines[i]);
-    const isRet = POOL_RET_RE.test(code);
-    const isBr = !isRet && POOL_BR_RE.test(code);
+    // Reject any line with a label prefix (covers `halt:` and labeled table entries like `e0: ret`).
+    if (LABEL_PREFIX_RE.test(code)) continue;
+    const trimmed = code.trim();
+    const isRet = INST_RET_RE.test(trimmed);
+    const isBr = !isRet && INST_BR_RE.test(trimmed);
     if (!isRet && !isBr) continue;
-    // Find next non-empty, non-comment line
+    // Find next non-empty, non-comment line; require a label so we never split
+    // unlabeled contiguous tables (e.g. `jmp table+k` over 1-word entries).
+    let nextIdx = -1;
     let nextCode = '';
     for (let j = i + 1; j < lines.length; j++) {
       const [nc] = splitComment(lines[j]);
-      if (nc.trim()) { nextCode = nc; break; }
+      if (nc.trim()) { nextIdx = j; nextCode = nc; break; }
     }
-    if (nextCode && NEXT_DATA_RE.test(nextCode)) continue;
-    if (isBr && (!nextCode || !NEXT_LABEL_RE.test(nextCode) || NEXT_BR_RE.test(nextCode))) continue;
+    if (nextIdx === -1) {
+      // End of file after ret/halt is always unreachable fall-through.
+      if (isRet) anchors.push({ idx: i, addr: addr + 1 });
+      continue;
+    }
+    if (!NEXT_LABEL_RE.test(nextCode)) continue;
+    // Inspect the first non-label body on or after nextIdx to avoid data/branch tables.
+    let body = '';
+    for (let j = nextIdx; j < lines.length; j++) {
+      const [nc] = splitComment(lines[j]);
+      const t = nc.trim();
+      if (!t) continue;
+      const lm = t.match(LABEL_PREFIX_RE);
+      if (lm) {
+        const rest = lm[2].trim();
+        if (rest) { body = rest; break; }
+        continue;
+      }
+      body = t;
+      break;
+    }
+    if (body && (NEXT_DATA_RE.test(body) || NEXT_TERM_OR_BR_RE.test(body))) continue;
     anchors.push({ idx: i, addr: addr + 1 });
   }
   return anchors;
@@ -404,8 +431,20 @@ function build(entryFile, options = {}) {
   const relaxed = [];
   const poolLabelTarget = new Map(); // __farlp_N -> target expression
   const veneerLabelTarget = new Map(); // __farvn_N -> target label (2-word farjump island)
+  const usedLabels = new Set();
+  for (const ln of lines) {
+    const [code] = splitComment(ln);
+    const lm = code.match(LABEL_PREFIX_RE);
+    if (lm) usedLabels.add(lm[1]);
+  }
   let nextPoolId = 0;
   let nextVeneerId = 0;
+  const allocUnique = (prefix, nextFn) => {
+    let name;
+    do { name = `${prefix}${nextFn()}`; } while (usedLabels.has(name));
+    usedLabels.add(name);
+    return name;
+  };
   let res;
 
   // A chain of near-limit branches can need one relaxation pass per branch, so
@@ -521,7 +560,7 @@ function build(entryFile, options = {}) {
                     }
                   }
                   if (bestAnchor) {
-                    chosenVeneer = `__farvn_${nextVeneerId++}`;
+                    chosenVeneer = allocUnique('__farvn_', () => nextVeneerId++);
                     veneerLabelTarget.set(chosenVeneer, realTarget);
                     const pending = pendingPools.get(bestAnchor.idx) || [];
                     pending.push({
@@ -588,7 +627,7 @@ function build(entryFile, options = {}) {
                   }
                 }
                 if (bestAnchor) {
-                  chosenLabel = `__farlp_${nextPoolId++}`;
+                  chosenLabel = allocUnique('__farlp_', () => nextPoolId++);
                   poolLabelTarget.set(chosenLabel, realTarget);
                   const pending = pendingPools.get(bestAnchor.idx) || [];
                   pending.push({
