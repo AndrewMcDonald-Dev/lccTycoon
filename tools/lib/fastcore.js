@@ -12,7 +12,7 @@
 //                              store-invalidation for self-modifying code)
 
 const MAX_MEMORY = 65536;
-const JIT_THRESHOLD = 12;
+const JIT_THRESHOLD = 48;
 const JIT_MAX_BLOCK = 64;
 const FN_CACHE_MAX = 8192;
 const TRAP_FARCALL = 0x00F1;

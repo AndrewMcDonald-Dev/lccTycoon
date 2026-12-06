@@ -403,7 +403,9 @@ function build(entryFile, options = {}) {
   const diagnostics = [];
   const relaxed = [];
   const poolLabelTarget = new Map(); // __farlp_N -> target expression
+  const veneerLabelTarget = new Map(); // __farvn_N -> target label (2-word farjump island)
   let nextPoolId = 0;
+  let nextVeneerId = 0;
   let res;
 
   // A chain of near-limit branches can need one relaxation pass per branch, so
@@ -436,7 +438,43 @@ function build(entryFile, options = {}) {
           if (!arr) { arr = []; poolsByTarget.set(target, arr); }
           arr.push({ label: plabel, addr: paddr });
         }
-        // Pending pool insertions this pass: anchorIdx -> [{ label, target, loc }]
+        // Existing veneers already in lines: target -> [{ label, addr }]
+        const veneersByTarget = new Map();
+        for (const [vlabel, target] of veneerLabelTarget) {
+          const vaddr = res.asm.symbolTable[vlabel];
+          if (vaddr === undefined) continue;
+          let arr = veneersByTarget.get(target);
+          if (!arr) { arr = []; veneersByTarget.set(target, arr); }
+          arr.push({ label: vlabel, addr: vaddr });
+        }
+
+        // Pre-collect far `bl` and `ld`/`lea`/`st` sites in this pass so veneers
+        // only allocate when >= 3 sites share them and literal pools pick the
+        // anchor that covers the most sites for the same target (greedy set-cover).
+        const farBlSitesByTarget = new Map();
+        const farPoolSitesByTarget = new Map();
+        for (const e of pcoffErrs) {
+          const idx = e.lineNum - 1;
+          const parsed = far.parseFarLine(lines[idx]);
+          if (!parsed) continue;
+          const addr = lineAddr[idx];
+          if (addr === undefined) continue;
+          if ((parsed.mn === 'bl' || parsed.mn === 'call' || parsed.mn === 'jsr') && parsed.ops.length === 1) {
+            const rawTarget = parsed.ops[0];
+            const realTarget = veneerLabelTarget.get(rawTarget) || rawTarget;
+            let arr = farBlSitesByTarget.get(realTarget);
+            if (!arr) { arr = []; farBlSitesByTarget.set(realTarget, arr); }
+            arr.push(addr);
+          } else if ((parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
+            const rawTarget = parsed.ops[1];
+            const realTarget = (parsed.mn === 'ld' && poolLabelTarget.has(rawTarget)) ? poolLabelTarget.get(rawTarget) : rawTarget;
+            let arr = farPoolSitesByTarget.get(realTarget);
+            if (!arr) { arr = []; farPoolSitesByTarget.set(realTarget, arr); }
+            arr.push(addr);
+          }
+        }
+
+        // Pending pool/veneer insertions this pass: anchorIdx -> [{ lines, loc }]
         const pendingPools = new Map();
 
         const fixable = [];
@@ -447,39 +485,116 @@ function build(entryFile, options = {}) {
           let rewrite = null;
           let addedPoolWord = 0;
 
-          if (parsed && (parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
+          if (parsed && (parsed.mn === 'bl' || parsed.mn === 'call' || parsed.mn === 'jsr') && parsed.ops.length === 1) {
+            const addr = lineAddr[idx];
+            const rawTarget = parsed.ops[0];
+            const isReRelaxVeneer = veneerLabelTarget.has(rawTarget);
+            const realTarget = isReRelaxVeneer ? veneerLabelTarget.get(rawTarget) : rawTarget;
+
+            let chosenVeneer = null;
+            if (addr !== undefined) {
+              // 1. Reuse an existing veneer within +-920 words
+              const existing = veneersByTarget.get(realTarget);
+              if (existing) {
+                let bestDist = 921;
+                for (const ve of existing) {
+                  const d = Math.abs(ve.addr - addr);
+                  if (d < bestDist) { bestDist = d; chosenVeneer = ve.label; }
+                }
+              }
+              // 2. Allocate a new 2-word veneer if >= 3 far call sites share a nearby anchor
+              if (!chosenVeneer && anchors.length) {
+                const sites = farBlSitesByTarget.get(realTarget) || [];
+                if (sites.length >= 3) {
+                  let bestAnchor = null;
+                  let bestCount = 2; // require >= 3 sites within +-900 of anchor
+                  let bestDist = Infinity;
+                  for (const a of anchors) {
+                    const d = Math.abs(a.addr - addr);
+                    if (d > 900) continue;
+                    let cnt = 0;
+                    for (let si = 0; si < sites.length; si++) {
+                      if (Math.abs(a.addr - sites[si]) <= 900) cnt++;
+                    }
+                    if (cnt > bestCount || (cnt === bestCount && d < bestDist)) {
+                      bestCount = cnt; bestDist = d; bestAnchor = a;
+                    }
+                  }
+                  if (bestAnchor) {
+                    chosenVeneer = `__farvn_${nextVeneerId++}`;
+                    veneerLabelTarget.set(chosenVeneer, realTarget);
+                    const pending = pendingPools.get(bestAnchor.idx) || [];
+                    pending.push({
+                      lines: [`${chosenVeneer}:        farjump`, `        .word ${realTarget}`],
+                      loc: map[idx],
+                    });
+                    pendingPools.set(bestAnchor.idx, pending);
+                    let arr = veneersByTarget.get(realTarget);
+                    if (!arr) { arr = []; veneersByTarget.set(realTarget, arr); }
+                    arr.push({ label: chosenVeneer, addr: bestAnchor.addr });
+                    addedPoolWord = 2;
+                  }
+                }
+              }
+            }
+            if (chosenVeneer) {
+              const L = parsed.label ? `${parsed.label}:` : '';
+              rewrite = { lines: [`${L}        bl ${chosenVeneer}`], extraWords: 0 };
+            } else {
+              const fallbackLine = isReRelaxVeneer ? rawLine.replace(rawTarget, realTarget) : rawLine;
+              rewrite = far.relaxLine(fallbackLine, `${iter}_${e.lineNum}`);
+            }
+          } else if (parsed && (parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
             const addr = lineAddr[idx];
             const rawTarget = parsed.ops[1];
             const isReRelaxPool = parsed.mn === 'ld' && poolLabelTarget.has(rawTarget);
             const realTarget = isReRelaxPool ? poolLabelTarget.get(rawTarget) : rawTarget;
 
-            // 1. Try to reuse an existing (or pending) pool entry for realTarget within +-190 words
+            // 1. Try to reuse an existing (or pending) pool entry for realTarget within +-220 words
             let chosenLabel = null;
             if (addr !== undefined) {
               const existing = poolsByTarget.get(realTarget);
               if (existing) {
-                let bestDist = 191;
+                let bestDist = 221;
                 for (const pe of existing) {
                   const d = Math.abs(pe.addr - addr);
                   if (d < bestDist) { bestDist = d; chosenLabel = pe.label; }
                 }
               }
-              // 2. Otherwise allocate in the nearest safe pool anchor within +-180 words
+              // 2. Otherwise allocate in the safe pool anchor within +-205 words
+              // that covers the most uncovered sites for realTarget (greedy set-cover).
               if (!chosenLabel && anchors.length) {
+                const sites = farPoolSitesByTarget.get(realTarget) || [];
+                const existingPools = poolsByTarget.get(realTarget) || [];
                 let bestAnchor = null;
+                let bestCover = -1;
                 let bestScore = Infinity;
                 for (const a of anchors) {
                   const d = Math.abs(a.addr - addr);
-                  if (d > 180) continue;
-                  // Slightly prefer anchors already holding a pool so pools cluster cleanly
+                  if (d > 205) continue;
+                  let cover = 0;
+                  for (let si = 0; si < sites.length; si++) {
+                    const sa = sites[si];
+                    if (Math.abs(a.addr - sa) > 210) continue;
+                    let already = false;
+                    for (let pi = 0; pi < existingPools.length; pi++) {
+                      if (Math.abs(existingPools[pi].addr - sa) <= 220) { already = true; break; }
+                    }
+                    if (!already) cover++;
+                  }
                   const score = d - (pendingPools.has(a.idx) ? 20 : 0);
-                  if (score < bestScore) { bestScore = score; bestAnchor = a; }
+                  if (cover > bestCover || (cover === bestCover && score < bestScore)) {
+                    bestCover = cover; bestScore = score; bestAnchor = a;
+                  }
                 }
                 if (bestAnchor) {
                   chosenLabel = `__farlp_${nextPoolId++}`;
                   poolLabelTarget.set(chosenLabel, realTarget);
                   const pending = pendingPools.get(bestAnchor.idx) || [];
-                  pending.push({ label: chosenLabel, target: realTarget, loc: map[idx] });
+                  pending.push({
+                    lines: [`${chosenLabel}:        .word ${realTarget}`],
+                    loc: map[idx],
+                  });
                   pendingPools.set(bestAnchor.idx, pending);
                   let arr = poolsByTarget.get(realTarget);
                   if (!arr) { arr = []; poolsByTarget.set(realTarget, arr); }
@@ -505,8 +620,8 @@ function build(entryFile, options = {}) {
         }
 
         if (fixable.length) {
-          // Merge line rewrites and pool insertions, applying strictly bottom-up by line index.
-          // Pool insertions go AFTER anchorIdx, whereas rewrites replace idx; sort descending
+          // Merge line rewrites and pool/veneer insertions, applying strictly bottom-up by line index.
+          // Insertions go AFTER anchorIdx, whereas rewrites replace idx; sort descending
           // by (idx, isInsert=1 before rewrite=0 so inserting after idx happens before rewriting idx).
           const ops = [];
           for (const x of fixable) {
@@ -519,8 +634,14 @@ function build(entryFile, options = {}) {
 
           for (const op of ops) {
             if (op.kind === 'pool') {
-              const insLines = op.entries.map(pe => `${pe.label}:        .word ${pe.target}`);
-              const insMap = op.entries.map(pe => ({ ...pe.loc }));
+              const insLines = [];
+              const insMap = [];
+              for (const pe of op.entries) {
+                for (const ln of pe.lines) {
+                  insLines.push(ln);
+                  insMap.push({ ...pe.loc });
+                }
+              }
               lines.splice(op.idx + 1, 0, ...insLines);
               map.splice(op.idx + 1, 0, ...insMap);
             } else {
