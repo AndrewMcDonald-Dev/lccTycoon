@@ -73,6 +73,242 @@ const display = require('./lib/display');
   console.log('ok   far relaxation stops and reports genuine errors');
 })();
 
+// Literal-pool and veneer anchor safety: label-only `halt:` and computed `jmp`
+// dispatch tables (including conditional `brz`/`jmp`/`.space` entries) must never
+// be split by an inserted literal pool or veneer.
+(function testPoolAnchorSafety() {
+  const os = require('os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lcc-anchor-'));
+  const runSrc = src => {
+    const f = path.join(tmp, 't.ap');
+    fs.writeFileSync(f, src);
+    return runHeadless(build(f), { maxSteps: 2000 });
+  };
+  try {
+    // 1. Label-only `halt:` is fall-through code, not a terminator.
+    const r1 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+halt:
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r1.status, 'halted');
+    assert.strictEqual(r1.registers[0], 42, 'label-only halt: must not accept a pool');
+
+    // 2. Computed dispatch table with unlabeled `ret` followed by `e1: brz good`.
+    const r2 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        mov r0, 0
+        cmp r0, 0
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     brz good
+        mov r0, 7
+        halt
+good:
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r2.status, 'halted');
+    assert.strictEqual(r2.registers[0], 42, 'computed jmp table with brz entry must not be split by pool');
+
+    // 3. Same table with 3 far `bl` calls (veneer candidate).
+    const r3 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        mov r0, 0
+        cmp r0, 0
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     brz good
+        mov r0, 7
+        halt
+good:
+        mov r0, 42
+        halt
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r3.status, 'halted');
+    assert.strictEqual(r3.registers[0], 42, 'computed jmp table must not be split by veneer');
+
+    // 4. Column-zero `halt` (no colon) is a label, not an instruction.
+    const r4 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+halt
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r4.status, 'halted');
+    assert.strictEqual(r4.registers[0], 42, 'column-0 bare `halt` label must not accept a pool');
+
+    // 5. Computed dispatch table where entry 1 is an ordinary instruction (`e1: mov r0, 42`).
+    const r5 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r5.status, 'halted');
+    assert.strictEqual(r5.registers[0], 42, 'computed jmp table before ordinary instruction must not be split by pool');
+
+    // 6. Same computed dispatch table with 3 far `bl` calls (veneer candidate).
+    const r6 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r6.status, 'halted');
+    assert.strictEqual(r6.registers[0], 42, 'computed jmp table before ordinary instruction must not be split by veneer');
+
+    // 7. `br table+1`, `jsrr r2, 1`, `.word table+1` + `ld/jmp`, `ret 1`, `jmp lr, 0` (no .pool -> never split).
+    const r7 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        br table+1
+table:
+        ret
+e1      mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r7.status, 'halted');
+    assert.strictEqual(r7.registers[0], 42, 'br table+1 must not be split when no .pool is declared');
+
+    const r8 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        lea r2, table
+        jsrr r2, 1
+        halt
+table:
+        ret
+e1:     mov r0, 42
+        ret
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r8.status, 'halted');
+    assert.strictEqual(r8.registers[0], 42, 'jsrr r2, 1 must not be split by veneer');
+
+    const r9 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        ld r2, ptr
+        jmp r2, 0
+ptr:    .word table+1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r9.status, 'halted');
+    assert.strictEqual(r9.registers[0], 42, 'ld ptr (.word table+1) + jmp must not be split');
+
+    const r10 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea lr, table
+        ret 1
+table:
+        ret
+e1:     mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r10.status, 'halted');
+    assert.strictEqual(r10.registers[0], 42, 'ret 1 must not be split');
+
+    // 8. Explicit `.pool` places shared literal pools and branch veneers cleanly.
+    const fPool = path.join(tmp, 'pool.ap');
+    fs.writeFileSync(fPool, `
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        lea r2, far_data
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        ldr r0, r1, 0
+        halt
+        .pool
+pad:    .zero 1100
+far_fn:
+        ret
+far_data: .word 42
+`);
+    const bPool = build(fPool);
+    assert(Object.keys(bPool.symbols).some(k => k.startsWith('__farlp_')), '.pool allocates shared literal pool');
+    assert(Object.keys(bPool.symbols).some(k => k.startsWith('__farvn_')), '.pool allocates shared branch veneer');
+    const rPool = runHeadless(bPool, { maxSteps: 2000 });
+    assert.strictEqual(rPool.status, 'halted');
+    assert.strictEqual(rPool.registers[0], 42, 'explicit .pool program runs identically');
+    console.log('ok   literal pools and veneers honor explicit .pool and never split arbitrary code');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+})();
+
 // run --show changed --colors must include frames whose only change is a color (fg or bg).
 (function testColorOnlyChange() {
   const run = (...a) => {
@@ -84,6 +320,39 @@ const display = require('./lib/display');
   assert.deepStrictEqual(run('--colors'), [0, 1, 2, 3], 'changed + --colors lists fg-only, bg-only and text-only frames');
   assert.deepStrictEqual(run(), [0, 3], 'plain changed still lists text changes only');
   console.log('ok   run --show changed --colors includes color-only frames');
+})();
+
+// Self-modifying code inside a hot JIT loop must invalidate compiled blocks and match upstream.
+(function testSelfModifyingJit() {
+  const tmp = path.join(require('os').tmpdir(), 'lcc-smc-selftest.ap');
+  fs.writeFileSync(tmp, [
+    '        .lccplus',
+    '        mov r0, 0',
+    '        mov r1, 30',
+    'loop:   add r0, r0, 1',
+    '        cmp r1, 10',
+    '        brnz next',
+    '        ld r2, patched',
+    '        st r2, loop',
+    'next:   sub r1, r1, 1',
+    '        brp loop',
+    '        st r0, result',
+    '        halt',
+    'patched: add r0, r0, 2',
+    'result: .word 0',
+  ].join('\n'));
+  try {
+    const b = build(tmp);
+    const fast = runHeadless(b, { batches: [], rows: 24, cols: 80 });
+    const slow = runHeadless(b, { batches: [], rows: 24, cols: 80, slow: true });
+    assert.strictEqual(fast.status, slow.status, 'SMC status matches upstream');
+    assert.strictEqual(fast.steps, slow.steps, 'SMC steps match upstream');
+    assert.strictEqual(fast.mem[b.symbols.result], slow.mem[b.symbols.result], 'SMC result matches upstream');
+    assert.strictEqual(fast.mem[b.symbols.result], 39, 'SMC loop switched from +1 to +2 after 21st iteration');
+    console.log('ok   fastcore JIT invalidates self-modifying code accurately');
+  } finally {
+    try { fs.unlinkSync(tmp); } catch (_) {}
+  }
 })();
 
 const files = [];

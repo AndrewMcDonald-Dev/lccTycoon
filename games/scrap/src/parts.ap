@@ -105,6 +105,7 @@ prt_init_z:
         pop r1
         pop r0
         ret
+        .pool
 
 ; internal: r0=slot, r1=part id -> writes S_PART and full P_MAXHP into st_slots[slot]
 prt_set_full:
@@ -334,13 +335,14 @@ prt_rc_s_cap:
 prt_rc_s_ok:
         str r0, r4, PRT_ST_SIGHT
 
-        ; st_acc_bonus, st_repair_turns, st_mtype
+        ; st_acc_bonus, st_repair_turns, st_shield, st_salvage, st_mtype
+        lea r1, st_auto
         ldr r0, fp, -9
-        st r0, st_shield
+        str r0, r1, ST2_SHIELD
         ldr r0, fp, -10
-        st r0, st_salvage
+        str r0, r1, ST2_SALVAGE
         ldr r0, fp, -11
-        st r0, st_mtype
+        str r0, r1, ST2_MTYPE
         ldr r0, fp, -7
         str r0, r4, PRT_ST_ACC_BONUS
         ldr r0, fp, -8
@@ -358,6 +360,7 @@ prt_rc_done:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- catalog queries --------------------------------------------------------
 prt_info:
@@ -559,6 +562,7 @@ prt_as_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- prt_preview (r0=inv index, r1=buf) -> r0=slot, -1 (buf untouched)
 ; buf[PV_*] = stat after attaching minus stat now. Derived stats come from a
@@ -669,6 +673,7 @@ prt_pv_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- prt_pv_derived (r0=buf, r1=+1/-1): buf[PV_MOVE+i] += r1 * derived cell i
 prt_pv_derived:
@@ -779,6 +784,7 @@ prt_pva_zero:
         pop r1
 prt_pva_ret:
         ret
+        .pool
 
 prt_detach:
         push r1
@@ -907,6 +913,7 @@ prt_recycle_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; internal: prt_inv_value (r0=inv index) -> r0 = 1 + (RECYCLE_BASE + RECYCLE_TIER*tier)*hp/maxhp,
 ; 0 for an empty entry or bad index. Flags set from r0.
@@ -1017,17 +1024,19 @@ prt_damage:
         mov r2, -1
         str r2, r1, 0           ; default: nothing destroyed
 prt_dmg_noout:
+        lea r4, st_auto
         mov r1, 0
-        st r1, st_absorbed
+        str r1, r4, ST2_ABSORBED
         cmp r0, 0
         brp prt_dmg_shield
         mov r0, 1               ; damage <= 0 counts as 1 (never "absorbed" without a barrier)
         str r0, fp, -1
 prt_dmg_shield:
-        ld r1, st_shield
+        ldr r1, r4, ST2_SHIELD
         cmp r1, 0
         brz prt_dmg_roll
-        ld r2, st_energy
+        lea r3, st_game_state
+        ldr r2, r3, PRT_ST_ENERGY
         mov r3, SHIELD_COST
         div r2, r3
         cmp r2, r1
@@ -1038,13 +1047,14 @@ prt_dmg_cap:
         brlt prt_dmg_absorb
         mov r2, r0
 prt_dmg_absorb:
-        st r2, st_absorbed
+        str r2, r4, ST2_ABSORBED
         sub r0, r0, r2
         str r0, fp, -1
         mul r2, r3
-        ld r1, st_energy
+        lea r3, st_game_state
+        ldr r1, r3, PRT_ST_ENERGY
         sub r1, r1, r2
-        st r1, st_energy
+        str r1, r3, PRT_ST_ENERGY
         cmp r0, 0
         brnz prt_dmg_roll
 prt_dmg_absorbed:
@@ -1164,12 +1174,13 @@ prt_dmg_hold_lp:
         br prt_dmg_hold_lp
 prt_dmg_hold_clr:
         not r1, r1
-        ld r2, st_wpn_off
+        lea r4, st_auto
+        ldr r2, r4, ST2_WPN_OFF
         and r2, r2, r1
-        st r2, st_wpn_off
-        ld r2, st_stat_lost
+        str r2, r4, ST2_WPN_OFF
+        ldr r2, r4, ST2_STAT_LOST
         add r2, r2, 1
-        st r2, st_stat_lost
+        str r2, r4, ST2_STAT_LOST
         bl prt_recalc
         mov r0, r3
         br prt_dmg_out
@@ -1203,6 +1214,7 @@ prt_dmg_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- tick: energy regen & self-repair ---------------------------------------
 prt_tick:
@@ -1362,6 +1374,7 @@ prt_dr_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- energy spend -----------------------------------------------------------
 prt_spend_energy:
@@ -1478,6 +1491,7 @@ prt_rp_found:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- free loadout slots -----------------------------------------------------
 prt_free_slots:

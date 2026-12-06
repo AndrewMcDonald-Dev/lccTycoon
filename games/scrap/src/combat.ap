@@ -59,6 +59,7 @@ cbt_ep_ok:
         brz cbt_ep_bad
         pop r1
         ret
+        .pool
 
 ; r0 = number of weapon slots remaining (NUM_WEAP..1) -> nonzero if held
 cbt_held_mask:
@@ -81,11 +82,11 @@ cbt_msg_for_dmg:
         push lr
         bl ui_msg_add
         lea r0, cbt_s_for
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r1
         bl ui_msg_addn
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         pop lr
         pop r0
         ret
@@ -97,7 +98,7 @@ cbt_msg_hit:
         push lr
         bl ui_msg
         lea r0, cbt_s_hits
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r1
         mov r1, r2
         bl cbt_msg_for_dmg
@@ -112,11 +113,11 @@ cbt_msg_miss_obj:
         push lr
         bl ui_msg
         lea r0, cbt_s_misses_sp
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r1
         bl ui_msg_add
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_DIM>>8
         sll r0, 8
         bl ui_msg_attr
@@ -185,7 +186,7 @@ cbt_roll_weapon:
         add r1, r1, r2
         str r1, r0, E_NEXT
         lea r0, cbt_s_stunned
-        bl ui_msg_add
+        bl ui_pmsg_add
 cbt_rw_ret0:
         mov r0, 0
         br cbt_rw_ret
@@ -201,6 +202,7 @@ cbt_rw_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- hit chance -------------------------------------------------------------
 ; r0 = accuracy%, r1 = distance -> r0 = clamped HIT_MIN..HIT_MAX
@@ -361,6 +363,7 @@ cbt_pf_out:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- player melee / core ram ------------------------------------------------
 ; r0 = enemy index -> -
@@ -459,7 +462,7 @@ cbt_pm_next:
         bl rng_range
         mov r1, r0              ; r1 = dmg
         lea r0, cbt_s_core_rams
-        bl ui_msg
+        bl ui_pmsg
         ldr r0, fp, -2
         bl cbt_msg_for_dmg
         ldr r0, fp, -1
@@ -468,11 +471,11 @@ cbt_pm_next:
 
 cbt_pm_ram_miss:
         lea r0, cbt_s_ram_miss
-        bl ui_msg
+        bl ui_pmsg
         ldr r0, fp, -2
         bl ui_msg_add
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_DIM>>8
         sll r0, 8
         bl ui_msg_attr
@@ -487,6 +490,7 @@ cbt_pm_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- shared player-hit message helpers --------------------------------------
 ; cbt_post_player_hit (r0=subj_str, r1=slot, r2=rolled, r3=snap_ptr, r4=drain)
@@ -557,11 +561,11 @@ cbt_pph_post:
         ldr r0, fp, -1          ; subj_str
         bl ui_msg
         lea r0, cbt_s_hits
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r1              ; obj_str
         bl ui_msg_add
         lea r0, cbt_s_for
-        bl ui_msg_add
+        bl ui_pmsg_add
         ldr r0, fp, -4          ; dealt
         bl ui_msg_addn
 
@@ -573,35 +577,35 @@ cbt_pph_post:
         cmp r4, 0
         brp cbt_pph_only_drn
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_pph_attr
 cbt_pph_has_abs:
         lea r0, cbt_s_lparen
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r3
         bl ui_msg_addn
         lea r0, cbt_s_absorbed
-        bl ui_msg_add
+        bl ui_pmsg_add
         cmp r4, 0
         brp cbt_pph_both
         lea r0, cbt_s_rparen
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_pph_attr
 cbt_pph_both:
         lea r0, cbt_s_comma_en
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r4
         bl ui_msg_addn
         lea r0, cbt_s_energy_end
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_pph_attr
 cbt_pph_only_drn:
         lea r0, cbt_s_lparen_en
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r4
         bl ui_msg_addn
         lea r0, cbt_s_energy_end
-        bl ui_msg_add
+        bl ui_pmsg_add
 cbt_pph_attr:
         mov r0, A_BAD>>8
         sll r0, 8
@@ -616,6 +620,7 @@ cbt_pph_attr:
         pop r1
         pop r0
         ret
+        .pool
 
 ; cbt_post_part_dest (r0=destroyed_pid): if > 0 posts "<part> destroyed!" in A_BAD
 cbt_post_part_dest:
@@ -628,7 +633,7 @@ cbt_ppd_go:
         bl prt_name
         bl ui_msg
         lea r0, cbt_s_part_dest
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_BAD>>8
         sll r0, 8
         bl ui_msg_attr
@@ -772,11 +777,11 @@ cbt_ea_snap:
         ldr r0, r4, ET_NAME
         bl ui_msg
         lea r0, cbt_s_bar_abs
-        bl ui_msg_add
+        bl ui_pmsg_add
         ld r0, st_absorbed
         bl ui_msg_addn
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_ea_out
 
 cbt_ea_dealt:
@@ -825,7 +830,7 @@ cbt_ea_miss:
         ldr r0, r4, ET_NAME
         bl ui_msg
         lea r0, cbt_s_misses
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_DIM>>8
         sll r0, 8
         bl ui_msg_attr
@@ -880,7 +885,7 @@ cbt_blast:
 cbt_bl_msg_gen:
         lea r0, cbt_s_expl
 cbt_bl_msg_do:
-        bl ui_msg
+        bl ui_pmsg
         mov r0, A_BAD>>8
         sll r0, 8
         bl ui_msg_attr
@@ -932,11 +937,11 @@ cbt_bl_snap:
         cmp r0, -2
         brne cbt_bl_pdealt
         lea r0, cbt_s_bl_abs1
-        bl ui_msg
+        bl ui_pmsg
         ld r0, st_absorbed
         bl ui_msg_addn
         lea r0, cbt_s_rparen
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_bl_robots
 
 cbt_bl_pdealt:
@@ -1065,6 +1070,7 @@ cbt_bl_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- guardian strike ----------------------------------------------------------
 ; cbt_strike r0=enemy index -> -
@@ -1137,11 +1143,11 @@ cbt_sk_snap:
         ldr r0, r4, ET_NAME
         bl ui_msg
         lea r0, cbt_s_bar_abs
-        bl ui_msg_add
+        bl ui_pmsg_add
         ld r0, st_absorbed
         bl ui_msg_addn
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         br cbt_sk_out
 cbt_sk_dealt:
         lea r4, st_game_state
@@ -1166,7 +1172,7 @@ cbt_sk_miss:
         ldr r0, r4, ET_NAME
         bl ui_msg
         lea r0, cbt_s_strike_miss
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_DIM>>8
         sll r0, 8
         bl ui_msg_attr
@@ -1180,6 +1186,7 @@ cbt_sk_out:
         pop r1
         pop r0
         ret
+        .pool
 
 ; ---- damage enemy & handle destruction / drops ------------------------------
 ; r0 = enemy index, r1 = damage -> r0 = 1 destroyed, 0 still alive
@@ -1234,7 +1241,7 @@ cbt_de_dmgok:
         bl act_name
         bl ui_msg
         lea r0, cbt_s_destroyed
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, A_GOOD>>8
         sll r0, 8
         bl ui_msg_attr
@@ -1376,12 +1383,12 @@ cbt_de_hp_ok:
         cmp r0, 0
         brn cbt_de_kill
         lea r0, cbt_s_drops
-        bl ui_msg_add
+        bl ui_pmsg_add
         ldr r0, fp, -5
         bl prt_name
         bl ui_msg_add
         lea r0, cbt_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
 
 cbt_de_kill:
         ldr r0, fp, -1
@@ -1409,27 +1416,27 @@ cbt_de_done:
         ret
 
 ; ---- strings ----------------------------------------------------------------
-cbt_s_hits:       .string " hits "
-cbt_s_for:        .string " for "
-cbt_s_dot:        .string "."
-cbt_s_misses:     .string " misses."
-cbt_s_strike_miss: .string "'s strike slams empty floor."
-cbt_s_misses_sp:  .string " misses "
+cbt_s_hits:       .pstring " hits "
+cbt_s_for:        .pstring " for "
+cbt_s_dot:        .pstring "."
+cbt_s_misses:     .pstring " misses."
+cbt_s_strike_miss: .pstring "'s strike slams empty floor."
+cbt_s_misses_sp:  .pstring " misses "
 cbt_s_core:       .string "core"
-cbt_s_core_rams:  .string "Core rams "
-cbt_s_ram_miss:   .string "Core ram misses "
-cbt_s_destroyed:  .string " destroyed."
-cbt_s_part_dest:  .string " destroyed!"
-cbt_s_drops:      .string " Drops "
-cbt_s_stunned:    .string " Stunned!"
-cbt_s_lparen:     .string " ("
-cbt_s_absorbed:   .string " absorbed"
-cbt_s_rparen:     .string ")."
-cbt_s_comma_en:   .string ", -"
-cbt_s_lparen_en:  .string " (-"
-cbt_s_energy_end: .string " energy)."
-cbt_s_bar_abs:    .string " hits. Barrier absorbs "
+cbt_s_core_rams:  .pstring "Core rams "
+cbt_s_ram_miss:   .pstring "Core ram misses "
+cbt_s_destroyed:  .pstring " destroyed."
+cbt_s_part_dest:  .pstring " destroyed!"
+cbt_s_drops:      .pstring " Drops "
+cbt_s_stunned:    .pstring " Stunned!"
+cbt_s_lparen:     .pstring " ("
+cbt_s_absorbed:   .pstring " absorbed"
+cbt_s_rparen:     .pstring ")."
+cbt_s_comma_en:   .pstring ", -"
+cbt_s_lparen_en:  .pstring " (-"
+cbt_s_energy_end: .pstring " energy)."
+cbt_s_bar_abs:    .pstring " hits. Barrier absorbs "
 cbt_s_blast:      .string "Blast"
-cbt_s_sap_expl:   .string "Sapper explodes!"
-cbt_s_expl:       .string "Explosion!"
-cbt_s_bl_abs1:    .string "Barrier absorbs blast ("
+cbt_s_sap_expl:   .pstring "Sapper explodes!"
+cbt_s_expl:       .pstring "Explosion!"
+cbt_s_bl_abs1:    .pstring "Barrier absorbs blast ("

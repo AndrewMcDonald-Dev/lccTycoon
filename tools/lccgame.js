@@ -349,7 +349,10 @@ function runTests(files, opt) {
       let r;
       const t0 = Date.now();
       try {
-        r = runHeadless(b, runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch }, manifest));
+        const exp = sc.expect || {};
+        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch }, manifest);
+        if (!exp.frames || !exp.frames.length) opts.keepFrameScreens = false;
+        r = runHeadless(b, opts);
       } catch (e) {
         fails.push(`harness error: ${e.message}`);
       }

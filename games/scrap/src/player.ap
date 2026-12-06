@@ -66,24 +66,25 @@
         .define PLY_ST_MOVE_COST    19
 
 ; ---- internal helpers -------------------------------------------------------
-; ply_msg_part (r0=prefix_str, r1=part_id) -> posts "<prefix><part_name>."
+; ply_msg_part (r0=prefix_pstr, r1=part_id) -> posts "<prefix><part_name>."
 ply_msg_part:
         push r0
         push lr
-        bl ui_msg
+        bl ui_pmsg
         mov r0, r1
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         pop lr
         pop r0
         ret
+        .pool
 
-; ply_fail_msg (r0=str) -> posts message and returns r0=PR_NONE
+; ply_fail_msg (r0=pstr) -> posts message and returns r0=PR_NONE
 ply_fail_msg:
         push lr
-        bl ui_msg
+        bl ui_pmsg
         mov r0, PR_NONE
         pop lr
         ret
@@ -108,33 +109,41 @@ ply_init:
         st r0, ply_tgt_prev
         mov r0, 0
         st r0, ply_pushback
-        st r0, st_auto
-        st r0, st_auto_dx
-        st r0, st_auto_dy
-        st r0, st_auto_steps
-        st r0, st_wpn_off
+        lea r1, st_auto
+        str r0, r1, ST2_AUTO
+        str r0, r1, ST2_AUTO_DX
+        str r0, r1, ST2_AUTO_DY
+        str r0, r1, ST2_AUTO_STEPS
+        str r0, r1, ST2_WPN_OFF
         pop r1
         pop r0
         ret
 
+; Local state kept near ply_init/ply_handle/ply_key for 1-word PC-relative ld/st
+ply_pushback:   .word 0
+ply_tgt_prev:   .word -1            ; st_target before targeting began (Esc restores it)
+
 ply_handle:
         push r1
         push r2
+        push r3
         push lr
+        lea r3, st_auto
 ply_handle_lp:
-        lea r1, ply_pushback
-        ldr r0, r1, 0
+        ld r0, ply_pushback
         cmp r0, 0
         brz ply_handle_read
         mov r2, 0
-        str r2, r1, 0
+        st r2, ply_pushback
         br ply_handle_got
 ply_handle_read:
         nbain r0
         cmp r0, 0
         brz ply_handle_idle
 ply_handle_got:
-        ld r1, st_auto
+        mov r1, 1
+        str r1, r3, ST2_DIRTY
+        ldr r1, r3, ST2_AUTO
         cmp r1, AUTO_NONE
         brnz ply_handle_stop
         bl ply_key
@@ -142,11 +151,16 @@ ply_handle_got:
         brz ply_handle_lp
         br ply_handle_out
 ply_handle_idle:
+        ldr r1, r3, ST2_AUTO
+        cmp r1, AUTO_NONE
+        brz ply_handle_none
+        mov r1, 1
+        str r1, r3, ST2_DIRTY
         bl ply_auto_step
         br ply_handle_out
 ply_handle_stop:
         mov r1, AUTO_NONE
-        st r1, st_auto
+        str r1, r3, ST2_AUTO
         ; Consume all bytes of an arrow; preserve a separate key after Esc.
         mov r1, KEY_ESC
         cmp r0, r1
@@ -163,6 +177,7 @@ ply_handle_none:
         mov r0, PR_NONE
 ply_handle_out:
         pop lr
+        pop r3
         pop r2
         pop r1
         ret
@@ -561,6 +576,7 @@ ply_k_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; Find a lowercase vi-key's (key, dx, dy) record, or zero.
 ply_vi_find:
@@ -613,7 +629,7 @@ ply_toggle:
         brz ply_toggle_message
         lea r0, ply_s_fire_held
 ply_toggle_message:
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, PR_NONE
         br ply_toggle_ret
 ply_toggle_empty:
@@ -641,10 +657,16 @@ ply_look_start_robot:
         bl ply_look_record
         br ply_look_start_ret
 ply_look_start_player:
-        ld r0, st_px
-        st r0, st_look_x
-        ld r0, st_py
-        st r0, st_look_y
+        push r1
+        lea r1, st_game_state
+        ldr r0, r1, PLY_ST_PX
+        ldr r1, r1, PLY_ST_PY
+        push r2
+        lea r2, st_auto
+        str r0, r2, ST2_LOOK_X
+        str r1, r2, ST2_LOOK_Y
+        pop r2
+        pop r1
 ply_look_start_ret:
         pop lr
         ret
@@ -662,20 +684,25 @@ ply_look_robot_ret:
 
 ply_look_record:
         push r1
+        push r2
+        lea r2, st_auto
         ldr r1, r0, E_X
-        st r1, st_look_x
+        str r1, r2, ST2_LOOK_X
         ldr r1, r0, E_Y
-        st r1, st_look_y
+        str r1, r2, ST2_LOOK_Y
+        pop r2
         pop r1
         ret
+        .pool
 
 ; Return the visible enemy index under the cursor, or -1.
 ply_look_under:
         push r1
         push r2
         push lr
-        ld r0, st_look_x
-        ld r1, st_look_y
+        lea r2, st_auto
+        ldr r0, r2, ST2_LOOK_X
+        ldr r1, r2, ST2_LOOK_Y
         bl act_at
         mov r2, r0
         bl act_visible_enemy
@@ -694,19 +721,22 @@ ply_look_under_ret:
 ply_look_move:
         push r1
         push r2
+        push r3
         push lr
+        lea r3, st_auto
         mov r2, r1
-        ld r1, st_look_x
+        ldr r1, r3, ST2_LOOK_X
         add r0, r0, r1
         mov r1, MAP_W-1
         bl ply_clamp
-        st r0, st_look_x
-        ld r0, st_look_y
+        str r0, r3, ST2_LOOK_X
+        ldr r0, r3, ST2_LOOK_Y
         add r0, r0, r2
         mov r1, MAP_H-1
         bl ply_clamp
-        st r0, st_look_y
+        str r0, r3, ST2_LOOK_Y
         pop lr
+        pop r3
         pop r2
         pop r1
         ret
@@ -756,7 +786,7 @@ ply_close_shut:
         mov r2, T_DOOR
         bl dun_set
         lea r0, ply_s_door_closed
-        bl ui_msg
+        bl ui_pmsg
         mov r0, TIME_CLOSE
         bl ply_act
         br ply_close_ret
@@ -776,16 +806,21 @@ ply_close_ret:
 
 ; ---- automatic actions -----------------------------------------------------
 ply_auto_start:
-        st r0, st_auto
+        push r1
+        lea r1, st_auto
+        str r0, r1, ST2_AUTO
         mov r0, 0
-        st r0, st_auto_steps
+        str r0, r1, ST2_AUTO_STEPS
+        pop r1
         br ply_auto_step
 
 ply_auto_step:
         push r1
         push r2
+        push r3
         push lr
-        ld r0, st_auto
+        lea r3, st_auto
+        ldr r0, r3, ST2_AUTO
         cmp r0, AUTO_NONE
         brz ply_auto_step_ret
         bl ply_auto_validate
@@ -888,40 +923,46 @@ ply_auto_path_move:
 ply_auto_explored:
         lea r0, ply_s_explored
 ply_auto_step_msg:
-        bl ui_msg
+        bl ui_pmsg
         br ply_auto_step_stop
 
 ply_auto_result:
         cmp r0, PR_ACTED
         brne ply_auto_step_stop
-        ld r1, st_auto_steps
+        ldr r1, r3, ST2_AUTO_STEPS
         add r1, r1, 1
-        st r1, st_auto_steps
+        str r1, r3, ST2_AUTO_STEPS
         br ply_auto_step_ret
 ply_auto_step_stop:
         mov r0, AUTO_NONE
-        st r0, st_auto
+        str r0, r3, ST2_AUTO
         mov r0, PR_NONE
 ply_auto_step_ret:
         pop lr
+        pop r3
         pop r2
         pop r1
         ret
 
+ply_auto_head:  .word 0
+
 ; Return the current mode if an automatic step is safe, otherwise stop.
 ply_auto_validate:
         push r1
+        push r2
         push lr
-        ld r0, st_game_state
+        lea r2, st_auto
+        lea r1, st_game_state
+        ldr r0, r1, 0           ; st_game_state
         cmp r0, GAME_PLAY
         brne ply_auto_invalid
-        ld r0, st_mode
+        ldr r0, r1, PLY_ST_MODE
         cmp r0, MODE_MAP
         brne ply_auto_invalid
-        ld r0, st_auto
+        ldr r0, r2, ST2_AUTO
         cmp r0, AUTO_REST       ; rest ends on its own (energy and repairs always progress)
         brz ply_auto_check_hostile
-        ld r0, st_auto_steps
+        ldr r0, r2, ST2_AUTO_STEPS
         mov r1, AUTO_MAX_STEPS
         cmp r0, r1
         brlt ply_auto_check_hostile
@@ -930,7 +971,7 @@ ply_auto_check_hostile:
         bl act_hostile_visible
         cmp r0, 0
         brz ply_auto_valid
-        ld r0, st_auto_steps
+        ldr r0, r2, ST2_AUTO_STEPS
         cmp r0, 0
         brnz ply_auto_invalid
         bl ply_hostile_is_newest ; don't repeat it while it is still the newest message
@@ -940,12 +981,14 @@ ply_auto_check_hostile:
         bl ui_msg
 ply_auto_invalid:
         mov r0, AUTO_NONE
-        st r0, st_auto
+        str r0, r2, ST2_AUTO
 ply_auto_valid:
-        ld r0, st_auto
+        ldr r0, r2, ST2_AUTO
         pop lr
+        pop r2
         pop r1
         ret
+        .pool
 
 ; ply_hostile_is_newest () -> r0=1 if the newest message is ply_s_auto_hostile, else 0
 ply_hostile_is_newest:
@@ -981,8 +1024,10 @@ ply_hin_ret:
 ply_auto_finish:
         push r0
         push r1
+        push r2
         push lr
-        ld r0, st_auto
+        lea r2, st_auto
+        ldr r0, r2, ST2_AUTO
         cmp r0, AUTO_NONE
         brz ply_auto_finish_ret
         ld r0, st_msg_head
@@ -1008,9 +1053,10 @@ ply_auto_finish_done:
         brz ply_auto_finish_ret
 ply_auto_finish_stop:
         mov r0, AUTO_NONE
-        st r0, st_auto
+        str r0, r2, ST2_AUTO
 ply_auto_finish_ret:
         pop lr
+        pop r2
         pop r1
         pop r0
         ret
@@ -1020,9 +1066,11 @@ ply_auto_finish_ret:
 ply_run_step:
         push r1
         push r2
+        push r3
         push lr
-        ld r0, st_auto_dx
-        ld r1, st_auto_dy
+        lea r3, st_auto
+        ldr r0, r3, ST2_AUTO_DX
+        ldr r1, r3, ST2_AUTO_DY
         mov r2, r0
         bl ply_run_sides
         push r0                ; walkable sides before moving
@@ -1031,29 +1079,32 @@ ply_run_step:
         pop r2
         cmp r0, PR_ACTED
         brne ply_run_ret
-        ld r0, st_px
-        ld r1, st_py
+        lea r1, st_game_state
+        ldr r0, r1, PLY_ST_PX
+        ldr r1, r1, PLY_ST_PY
         bl dun_get
         cmp r0, T_DOOR_OPEN    ; ply_move opened any closed door it entered
         brz ply_run_stop
         cmp r0, T_STAIRS
         brz ply_run_stop
-        ld r0, st_auto_dx
-        ld r1, st_auto_dy
+        ldr r0, r3, ST2_AUTO_DX
+        ldr r1, r3, ST2_AUTO_DY
         bl ply_run_sides
         not r2, r2
         and r0, r0, r2         ; sides walkable now that were blocked before
         brz ply_run_acted
 ply_run_stop:
         mov r0, AUTO_NONE
-        st r0, st_auto
+        str r0, r3, ST2_AUTO
 ply_run_acted:
         mov r0, PR_ACTED
 ply_run_ret:
         pop lr
+        pop r3
         pop r2
         pop r1
         ret
+        .pool
 
 ; Return a mask of the walkable sides at (+dy,-dx) and (-dy,+dx).
 ply_run_sides:
@@ -1168,6 +1219,7 @@ ply_rest_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- movement & bump-to-attack ----------------------------------------------
 ply_move:
@@ -1226,7 +1278,7 @@ ply_mv_smash_door:
         mov r2, T_RUBBLE
         bl dun_set              ; smashes door to rubble and bumps st_map_ver
         lea r0, ply_s_door_smash
-        bl ui_msg
+        bl ui_pmsg
         ; Travel/explore/goto open doors without stopping; only a run stops in a doorway.
         ld r0, st_auto
         cmp r0, AUTO_RUN
@@ -1272,7 +1324,7 @@ ply_mv_item:
         brnz ply_mv_fixmsg
         lea r0, ply_s_sw_here
 ply_mv_fixmsg:
-        bl ui_msg
+        bl ui_pmsg
         br ply_mv_spend
 ply_mv_item2:
         ; If there is an item on the new tile, post a message naming it
@@ -1305,6 +1357,7 @@ ply_mv_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- action time cost -------------------------------------------------------
 ply_spend:
@@ -1446,6 +1499,7 @@ ply_rm_ret:
         pop lr
         pop r1
         ret
+        .pool
 
 ; ---- drop carried part at inv index onto floor ------------------------------
 ply_drop:
@@ -1517,16 +1571,16 @@ ply_recycle:
         brn ply_ry_full
         mov r2, r0              ; HP restored
         lea r0, ply_s_recycled
-        bl ui_msg
+        bl ui_pmsg
         mov r0, r1
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_core_gain
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, TIME_RECYCLE
         bl ply_act
         br ply_ry_ret
@@ -1567,6 +1621,7 @@ ply_choose_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ply_target:
         push r0
@@ -1585,7 +1640,7 @@ ply_tgt_none:
         mov r0, MODE_MAP
         str r0, r2, PLY_ST_MODE
         lea r0, ply_s_notgt
-        bl ui_msg
+        bl ui_pmsg
 ply_tgt_ret:
         pop lr
         pop r2
@@ -1673,8 +1728,9 @@ ply_st_ret:
 ply_deck:
         push r1
         push lr
+        lea r1, st_auto
         add r0, r0, ROUTE_SUPPLY
-        st r0, st_route
+        str r0, r1, ST2_ROUTE
         mov r0, 1
         st r0, st_climb
         mov r0, TIME_STAIRS
@@ -1682,6 +1738,7 @@ ply_deck:
         pop lr
         pop r1
         ret
+        .pool
 
 ; ---- service bay ------------------------------------------------------------
 ply_bay_start:
@@ -1749,18 +1806,18 @@ ply_bs_switch:
         mov r2, T_FIXTURE
         bl dun_set              ; refresh its render kind (thrown look)
         lea r0, ply_s_sw_thrown
-        bl ui_msg
+        bl ui_pmsg
         mov r0, 0
         bl act_hatch_open
         ld r0, st_hatch         ; still sealed: say how many are left
         cmp r0, 0
         brz ply_bs_sw_act
         lea r0, ply_s_sw_left1
-        bl ui_msg_add
+        bl ui_pmsg_add
         ld r0, st_hatch
         bl ui_msg_addn
         lea r0, ply_s_sw_left2
-        bl ui_msg_add
+        bl ui_pmsg_add
 ply_bs_sw_act:
         mov r0, TIME_WAIT
         bl ply_act
@@ -1816,6 +1873,7 @@ ply_bsl_ret:
         pop r2
         pop r1
         ret
+        .pool
 
 ply_bay_part:
         push r1
@@ -1843,7 +1901,7 @@ ply_bay_part:
         pop r2
 ply_bp_msg:
         lea r0, ply_s_bay_done
-        bl ui_msg
+        bl ui_pmsg
         ld r0, st_bay_slot
         sll r0, SLOT_SHIFT
         lea r1, st_slots
@@ -1852,11 +1910,11 @@ ply_bp_msg:
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_bay_gain
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_msg_add
+        bl ui_pmsg_add
         mov r0, TIME_BAY
         bl ply_act
         br ply_bp_ret
@@ -1950,54 +2008,50 @@ ply_hold_bits:
         .word 1<<(SLOT_WEAP0+1)
         .word 1<<(SLOT_WEAP0+2)
 
-ply_pushback:   .word 0
-ply_tgt_prev:   .word -1            ; st_target before targeting began (Esc restores it)
-ply_auto_head:  .word 0
-
-ply_s_see:      .string "You see "
-ply_s_picked:   .string "Picked up "
-ply_s_attached: .string "Attached "
-ply_s_removed:  .string "Removed "
-ply_s_dropped:  .string "Dropped "
-ply_s_recycled: .string "Recycled "
-ply_s_core_gain: .string ". Core +"
-ply_s_core_full: .string "Core integrity is full."
-ply_s_dot:      .string "."
-ply_s_noitem:   .string "Nothing here to pick up."
-ply_s_invfull:  .string "Inventory full."
-ply_s_noinv:    .string "No carried part there."
-ply_s_slotemp:  .string "Slot is empty."
-ply_s_noroom:   .string "No room to drop that here."
-ply_s_notgt:    .string "No targets in sight."
-ply_s_nofire:   .string "Nothing can fire."
-ply_s_noenergy: .string "Not enough energy."
-ply_s_nostairs: .string "No stairs here."
-ply_s_fire_held:    .string " on hold."
-ply_s_fire_ready:   .string " ready."
-ply_s_door_closed:  .string "Door closed."
-ply_s_door_smash:   .string "Treads smash the door."
-ply_s_no_door:      .string "No open door there."
-ply_s_door_blocked: .string "Doorway blocked."
+ply_s_see:      .pstring "You see "
+ply_s_picked:   .pstring "Picked up "
+ply_s_attached: .pstring "Attached "
+ply_s_removed:  .pstring "Removed "
+ply_s_dropped:  .pstring "Dropped "
+ply_s_recycled: .pstring "Recycled "
+ply_s_core_gain: .pstring ". Core +"
+ply_s_core_full: .pstring "Core integrity is full."
+ply_s_dot:      .pstring "."
+ply_s_noitem:   .pstring "Nothing here to pick up."
+ply_s_invfull:  .pstring "Inventory full."
+ply_s_noinv:    .pstring "No carried part there."
+ply_s_slotemp:  .pstring "Slot is empty."
+ply_s_noroom:   .pstring "No room to drop that here."
+ply_s_notgt:    .pstring "No targets in sight."
+ply_s_nofire:   .pstring "Nothing can fire."
+ply_s_noenergy: .pstring "Not enough energy."
+ply_s_nostairs: .pstring "No stairs here."
+ply_s_fire_held:    .pstring " on hold."
+ply_s_fire_ready:   .pstring " ready."
+ply_s_door_closed:  .pstring "Door closed."
+ply_s_door_smash:   .pstring "Treads smash the door."
+ply_s_no_door:      .pstring "No open door there."
+ply_s_door_blocked: .pstring "Doorway blocked."
 ply_s_auto_hostile: .string "Hostile in view."
-ply_s_rested:       .string "Nothing to restore."
-ply_s_stairs_unknown: .string "Stairs not found yet."
-ply_s_no_path:      .string "No known path to stairs."
-ply_s_explored:     .string "Nothing left to explore."
-ply_s_goto_unknown: .string "That tile is unexplored."
-ply_s_goto_no_path: .string "No known path there."
+ply_s_rested:       .pstring "Nothing to restore."
+ply_s_stairs_unknown: .pstring "Stairs not found yet."
+ply_s_no_path:      .pstring "No known path to stairs."
+ply_s_explored:     .pstring "Nothing left to explore."
+ply_s_goto_unknown: .pstring "That tile is unexplored."
+ply_s_goto_no_path: .pstring "No known path there."
 ; service bay
-ply_s_bay_here:     .string "Service bay here (1 use). Press a to repair a part."
-ply_s_nobay:        .string "No service bay here."
+ply_s_bay_here:     .pstring "Service bay here (1 use). Press a to repair a part."
+ply_s_nobay:        .pstring "No service bay here."
 ; gate switches / sealed hatch (depth 1)
-ply_s_sealed:       .string "Hatch sealed. Destroy Hatch Warden or throw both switches."
-ply_s_sw_here:      .string "Gate switch here (hatch lock). Press a to throw."
-ply_s_sw_thrown:    .string "Gate switch thrown."
-ply_s_sw_left1:     .string " "
-ply_s_sw_left2:     .string " more to unseal hatch."
-ply_s_sw_done:      .string "Gate switch already thrown."
-ply_s_bay_spent:    .string "This service bay is spent."
-ply_s_bay_nodmg:    .string "No attached part needs repair."
-ply_s_bay_feed:     .string "No carried part to sacrifice."
-ply_s_undamaged:    .string "That part is undamaged."
-ply_s_bay_done:     .string "Bay repaired "
-ply_s_bay_gain:     .string " +"
+ply_s_sealed:       .pstring "Hatch sealed. Destroy Hatch Warden or throw both switches."
+ply_s_sw_here:      .pstring "Gate switch here (hatch lock). Press a to throw."
+ply_s_sw_thrown:    .pstring "Gate switch thrown."
+ply_s_sw_left1:     .pstring " "
+ply_s_sw_left2:     .pstring " more to unseal hatch."
+ply_s_sw_done:      .pstring "Gate switch already thrown."
+ply_s_bay_spent:    .pstring "This service bay is spent."
+ply_s_bay_nodmg:    .pstring "No attached part needs repair."
+ply_s_bay_feed:     .pstring "No carried part to sacrifice."
+ply_s_undamaged:    .pstring "That part is undamaged."
+ply_s_bay_done:     .pstring "Bay repaired "
+ply_s_bay_gain:     .pstring " +"

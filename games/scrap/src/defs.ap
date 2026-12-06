@@ -617,3 +617,28 @@
         .define A_MSG_OLD       FG_GRAY         ; older messages
         .define A_HELP          FG_BLACK|BG_WHITE
         .define A_SELECT        FG_BLACK|BG_BCYAN ; menu selection / pickable rows
+
+; ---- v2 scalar offsets from st_auto (contiguous in src/state.ap) --------------------
+        .define ST2_AUTO          0
+        .define ST2_AUTO_DX       1
+        .define ST2_AUTO_DY       2
+        .define ST2_AUTO_STEPS    3
+        .define ST2_LOOK_X        4
+        .define ST2_LOOK_Y        5
+        .define ST2_WPN_OFF       6
+        .define ST2_ALARM         7
+        .define ST2_ALARM_ACC     8
+        .define ST2_ALARM_WAVES   9
+        .define ST2_SHIELD        10
+        .define ST2_SALVAGE       11
+        .define ST2_ABSORBED      12
+        .define ST2_STAT_SALVAGED 13
+        .define ST2_STAT_LOST     14
+        .define ST2_STAT_RECYCLED 15
+        .define ST2_RACE          16
+        .define ST2_BAY_SLOT      17
+        .define ST2_BANNER        18
+        .define ST2_MTYPE         19
+        .define ST2_ROUTE         20
+        .define ST2_HATCH         21
+        .define ST2_DIRTY         22

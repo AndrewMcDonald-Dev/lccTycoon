@@ -73,6 +73,7 @@ itm_at_found:
         pop r2
         pop r1
         ret
+        .pool
 
 ; ---- remove item by index ---------------------------------------------------
 itm_remove:
@@ -499,6 +500,7 @@ itm_ss_next:
         pop r1
         pop r0
         ret
+        .pool
 
 ; internal: itm_ss_drop r0=x r1=y r2=part r3=lo% r4=hi% -> - : itm_place with
 ; integrity = rng_range(lo..hi)% of P_MAXHP (rounded half-up, >= 1). Clobbers r0..r4.
@@ -724,3 +726,4 @@ itm_fst_out:
         pop r2
         pop r1
         ret
+        .pool

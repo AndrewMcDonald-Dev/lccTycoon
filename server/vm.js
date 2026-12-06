@@ -8,7 +8,7 @@ const ROOT = path.resolve(__dirname, '..');
 const { VENDOR } = require(path.join(ROOT, 'tools/lib/assemble'));
 const InterpreterPlus = require(path.join(VENDOR, 'src', 'plus', 'interpreterplus.js'));
 const { TRAP_HALT } = require(path.join(VENDOR, 'src', 'core', 'constants.js'));
-const { fastStep } = require(path.join(ROOT, 'tools/lib/fastcore'));
+const { fastRun } = require(path.join(ROOT, 'tools/lib/fastcore'));
 const display = require(path.join(ROOT, 'tools/lib/display'));
 const far = require(path.join(ROOT, 'tools/lib/farops'));
 
@@ -67,7 +67,10 @@ class RaceGame extends InterpreterPlus {
     const v = this.mem[this.sym[name]];
     return v & 0x8000 ? v - 0x10000 : v;
   }
-  poke(name, value) { this.mem[this.sym[name]] = value & 0xFFFF; }
+  poke(name, value) {
+    this.mem[this.sym[name]] = value & 0xFFFF;
+    if (this.sym.st_dirty !== undefined) this.mem[this.sym.st_dirty] = 1;
+  }
   str(addr, max = 40) {
     let s = '';
     for (let a = addr & 0xFFFF; s.length < max; a = (a + 1) & 0xFFFF) {
@@ -194,7 +197,7 @@ class RaceGame extends InterpreterPlus {
   runBatch() {
     if (this.stopped || !this.running) return;
     try {
-      for (let i = 0; i < BATCH && this.running; i++) fastStep.call(this);
+      fastRun(this, BATCH);
     } catch (e) {
       this.finish('error', e && e.message ? e.message : String(e));
       return;

@@ -53,16 +53,17 @@ ren_draw:
         str r0, fp, -3          ; view_base
         mov r3, r0              ; r3 = dst cell pointer
 
-        ; ---- Layer 1: tiles (2x unrolled 4-tile fast-skip + 128-word band LUT)
+        ; ---- Layer 1: tiles (2x unrolled 4-tile fast-skip + inline 128-word band LUT)
+        ; lr=band_tbl, fp=block counter (restored from sp+4 at ren_items); r1=fov, r2=rmap, r3=dst
         bl ren_band
-        str r0, fp, -1
+        mov lr, r0
+        lea r1, st_fov
         ld r0, ren_k_rmap_off
-        str r0, fp, -2
+        add r2, r1, r0          ; r2 = &st_rmap[0]
         mov r0, VIEW_ROWS
-        str r0, fp, -4
-        lea r1, st_fov          ; r1 = fov pointer
+        str r0, sp, 0           ; sp+0 == fp-4 (row counter)
 ren_row_lp:
-        mov r2, VIEW_COLS/8     ; VIEW_COLS==MAP_W is always a multiple of 8 (defs.ap invariant 5)
+        mov fp, VIEW_COLS/8     ; VIEW_COLS==MAP_W is always a multiple of 8 (defs.ap invariant 5)
 ren_blk_lp:
         ; Chunk 0 (offsets 0..3)
         ldr r0, r1, 0
@@ -93,38 +94,92 @@ ren_c1:
         str r0, r3, 5
         str r0, r3, 6
         str r0, r3, 7
-        add r1, r1, 8
-        add r3, r3, 8
 ren_blk_next:
-        sub r2, r2, 1
+        add r1, r1, 8
+        add r2, r2, 8
+        add r3, r3, 8
+        sub fp, fp, 1
         brp ren_blk_lp
         ; Advance dst to next row (stride = SCR_COLS - VIEW_COLS)
         mov r0, SCR_COLS-VIEW_COLS
         add r3, r3, r0
-        ldr r0, fp, -4
+        ldr r0, sp, 0
         sub r0, r0, 1
-        str r0, fp, -4
+        str r0, sp, 0
         brp ren_row_lp
         br ren_items
 
 ren_c0_slow:
-        bl ren_slow4
+        ldr r0, r1, 0
+        sll r0, RK_SHIFT
+        ldr r4, r2, 0
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 0
+        ldr r0, r1, 1
+        sll r0, RK_SHIFT
+        ldr r4, r2, 1
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 1
+        ldr r0, r1, 2
+        sll r0, RK_SHIFT
+        ldr r4, r2, 2
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 2
+        ldr r0, r1, 3
+        sll r0, RK_SHIFT
+        ldr r4, r2, 3
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 3
         br ren_c1
 
 ren_c1_slow:
-        add r1, r1, 4
-        add r3, r3, 4
-        bl ren_slow4
-        add r1, r1, 4
-        add r3, r3, 4
+        ldr r0, r1, 4
+        sll r0, RK_SHIFT
+        ldr r4, r2, 4
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 4
+        ldr r0, r1, 5
+        sll r0, RK_SHIFT
+        ldr r4, r2, 5
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 5
+        ldr r0, r1, 6
+        sll r0, RK_SHIFT
+        ldr r4, r2, 6
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 6
+        ldr r0, r1, 7
+        sll r0, RK_SHIFT
+        ldr r4, r2, 7
+        add r0, r0, r4
+        add r0, r0, lr
+        ldr r0, r0, 0
+        str r0, r3, 7
         br ren_blk_next
 
         ; ---- Layer 2: floor items (visible: P_CELL; remembered + seen: glyph in A_MEMORY)
 ren_items:
+        add fp, sp, 4           ; restore frame pointer after Layer 1
         lea r0, st_fov
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
         lea r0, st_item_seen
-        str r0, fp, -4          ; &st_item_seen[i], parallel to r4 (fp-4 is free after Layer 1)
+        mov r2, MAX_ITEMS
+        add r0, r0, r2          ; base + MAX_ITEMS; &st_item_seen[i] = (base+MAX_ITEMS) - r3
+        str r0, fp, -4
         lea r4, st_items
         mov r3, MAX_ITEMS
 ren_itm_lp:
@@ -157,6 +212,7 @@ ren_itm_mem:
         and r2, r2, FOV_KNOWN
         brz ren_itm_next        ; unknown tile
         ldr r2, fp, -4
+        sub r2, r2, r3          ; &st_item_seen[MAX_ITEMS - r3]
         ldr r2, r2, 0
         cmp r2, 0
         brz ren_itm_next        ; never seen (e.g. dropped out of sight)
@@ -172,20 +228,24 @@ ren_itm_mem:
 ren_itm_put:
         str r2, r1, 0
 ren_itm_next:
-        ldr r0, fp, -4
-        add r0, r0, 1
-        str r0, fp, -4
         add r4, r4, ITEM_SIZE
         sub r3, r3, 1
         brp ren_itm_lp
 
         ; ---- Layer 3: enemies on visible tiles ----------------------
+        mov r0, 0
+        str r0, fp, -2          ; has_strike = 0
         lea r4, st_enemies
         mov r3, MAX_ENEMIES
 ren_en_lp:
         ldr r0, r4, E_TYPE
         cmp r0, EN_NONE
         brz ren_en_next
+        ldr r0, r4, E_STRIKE
+        cmp r0, 0
+        brz ren_en_vis
+        str r0, fp, -2          ; mark that at least one guardian strike is active
+ren_en_vis:
         ldr r0, r4, E_X
         ldr r1, r4, E_Y
         ldr r2, fp, -1
@@ -229,6 +289,9 @@ ren_en_next:
 
         ; ---- Layer 4b: guardian strike zones -------------------------
 ren_strikes:
+        ldr r0, fp, -2
+        cmp r0, 0
+        brz ren_target
         push r4
         lea r4, st_enemies
         mov r3, MAX_ENEMIES
@@ -338,52 +401,7 @@ ren_done:
         pop r1
         pop r0
         ret
-
-; ---- internal: ren_slow4 (r1=fov_ptr, r3=dst_ptr, fp-1=band table, fp-2=MAP_SIZE)
-; Branchless decode of 4 consecutive tiles at offsets 0..3:
-; cell = band[(fov << RK_SHIFT) + st_rmap[idx]]. Preserves r1, r2, r3.
-ren_slow4:
-        push r2
-        ldr r2, fp, -2          ; st_rmap - st_fov
-        add r2, r2, r1          ; &st_rmap[idx]
-        ; Tile 0
-        ldr r0, r1, 0
-        sll r0, RK_SHIFT
-        ldr r4, r2, 0
-        add r0, r0, r4
-        ldr r4, fp, -1
-        add r0, r0, r4
-        ldr r0, r0, 0
-        str r0, r3, 0
-        ; Tile 1
-        ldr r0, r1, 1
-        sll r0, RK_SHIFT
-        ldr r4, r2, 1
-        add r0, r0, r4
-        ldr r4, fp, -1
-        add r0, r0, r4
-        ldr r0, r0, 0
-        str r0, r3, 1
-        ; Tile 2
-        ldr r0, r1, 2
-        sll r0, RK_SHIFT
-        ldr r4, r2, 2
-        add r0, r0, r4
-        ldr r4, fp, -1
-        add r0, r0, r4
-        ldr r0, r0, 0
-        str r0, r3, 2
-        ; Tile 3
-        ldr r0, r1, 3
-        sll r0, RK_SHIFT
-        ldr r4, r2, 3
-        add r0, r0, r4
-        ldr r4, fp, -1
-        add r0, r0, r4
-        ldr r0, r0, 0
-        str r0, r3, 3
-        pop r2
-        ret
+        .pool
 
 ; ---- ren_note_seen () -> - ------------------------------------------
 ; Seen = actually on screen this frame: the item is on the player's tile (Here
@@ -405,6 +423,9 @@ ren_note_seen:
         lea r4, st_items
         lea r3, st_item_seen
 ren_ns_lp:
+        ldr r0, r3, 0
+        cmp r0, 0
+        brnz ren_ns_next        ; already remembered
         ldr r0, r4, I_PART
         cmp r0, PART_NONE
         brz ren_ns_next
@@ -534,6 +555,7 @@ ren_tc_ld:
         pop lr
         pop r2
         ret
+        .pool
 
 ; ---- internal: ren_band () -> r0 = st_depth's 128-word band table ------
 ren_band:

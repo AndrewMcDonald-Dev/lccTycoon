@@ -8,7 +8,7 @@ const path = require('path');
 const { VENDOR } = require('./assemble');
 const InterpreterPlus = require(path.join(VENDOR, 'src', 'plus', 'interpreterplus.js'));
 const { TRAP_HALT } = require(path.join(VENDOR, 'src', 'core', 'constants.js'));
-const { fastStep } = require('./fastcore');
+const { fastStep, fastRun } = require('./fastcore');
 const display = require('./display');
 const far = require('./farops');
 
@@ -120,7 +120,7 @@ class Player extends InterpreterPlus {
     const runBatch = () => {
       if (!this.running) return;
       try {
-        for (let i = 0; i < BATCH && this.running; i++) this.step();
+        fastRun(this, BATCH);
       } catch (error) {
         this.handleRuntimeError(error);
         return;
