@@ -73,6 +73,89 @@ const display = require('./lib/display');
   console.log('ok   far relaxation stops and reports genuine errors');
 })();
 
+// Literal-pool and veneer anchor safety: label-only `halt:` and computed `jmp`
+// dispatch tables (including conditional `brz`/`jmp`/`.space` entries) must never
+// be split by an inserted literal pool or veneer.
+(function testPoolAnchorSafety() {
+  const os = require('os');
+  const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'lcc-anchor-'));
+  const runSrc = src => {
+    const f = path.join(tmp, 't.ap');
+    fs.writeFileSync(f, src);
+    return runHeadless(build(f), { maxSteps: 2000 });
+  };
+  try {
+    // 1. Label-only `halt:` is fall-through code, not a terminator.
+    const r1 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+halt:
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r1.status, 'halted');
+    assert.strictEqual(r1.registers[0], 42, 'label-only halt: must not accept a pool');
+
+    // 2. Computed dispatch table with unlabeled `ret` followed by `e1: brz good`.
+    const r2 = runSrc(`
+        .lccplus
+        .start main
+main:
+        lea r1, far_data
+        mov r0, 0
+        cmp r0, 0
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     brz good
+        mov r0, 7
+        halt
+good:
+        mov r0, 42
+        halt
+pad:    .zero 300
+far_data: .word 99
+`);
+    assert.strictEqual(r2.status, 'halted');
+    assert.strictEqual(r2.registers[0], 42, 'computed jmp table with brz entry must not be split by pool');
+
+    // 3. Same table with 3 far `bl` calls (veneer candidate).
+    const r3 = runSrc(`
+        .lccplus
+        .start main
+main:
+        bl far_fn
+        bl far_fn
+        bl far_fn
+        mov r0, 0
+        cmp r0, 0
+        lea r2, table
+        jmp r2, 1
+table:
+        ret
+e1:     brz good
+        mov r0, 7
+        halt
+good:
+        mov r0, 42
+        halt
+pad:    .zero 1100
+far_fn:
+        ret
+`);
+    assert.strictEqual(r3.status, 'halted');
+    assert.strictEqual(r3.registers[0], 42, 'computed jmp table must not be split by veneer');
+    console.log('ok   literal pools and veneers preserve label-only halt: and computed dispatch tables');
+  } finally {
+    fs.rmSync(tmp, { recursive: true, force: true });
+  }
+})();
+
 // run --show changed --colors must include frames whose only change is a color (fg or bg).
 (function testColorOnlyChange() {
   const run = (...a) => {

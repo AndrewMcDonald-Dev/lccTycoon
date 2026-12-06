@@ -370,8 +370,8 @@ const LABEL_PREFIX_RE = /^\s*([A-Za-z_$@][\w$@]*):(.*)$/;
 const INST_RET_RE = /^(?:ret|halt)(?:\s|$)/i;
 const INST_BR_RE = /^(?:br|bral)\s+\S+/i;
 const NEXT_LABEL_RE = /^\s*[A-Za-z_$@][\w$@]*:/;
-const NEXT_DATA_RE = /^\s*\.(?:word|zero|string|pstring|stringz|asciz|fill|blkw)\b/i;
-const NEXT_TERM_OR_BR_RE = /^\s*(?:ret|halt|br|bral)\b/i;
+const NEXT_DIRECTIVE_RE = /^\s*\./;
+const NEXT_TERM_OR_BR_RE = /^\s*(?:ret|halt|jmp|jmpr|farjump|br(?:al|z|e|nz|ne|n|p|lt|gt|c|b)?)\b/i;
 
 function findPoolAnchors(lines, lineAddr) {
   const anchors = [];
@@ -414,7 +414,7 @@ function findPoolAnchors(lines, lineAddr) {
       body = t;
       break;
     }
-    if (body && (NEXT_DATA_RE.test(body) || NEXT_TERM_OR_BR_RE.test(body))) continue;
+    if (body && (NEXT_DIRECTIVE_RE.test(body) || NEXT_TERM_OR_BR_RE.test(body))) continue;
     anchors.push({ idx: i, addr: addr + 1 });
   }
   return anchors;

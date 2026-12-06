@@ -293,7 +293,7 @@ class Session {
         clone.pc = it.pc;
         clone.n = it.n; clone.z = it.z; clone.c = it.c; clone.v = it.v;
         clone.memMax = it.memMax; clone.maxStackSize = it.maxStackSize;
-        clone.rngSeed = it.rngSeed;
+        clone.seed = it.seed;
         clone.running = true;
         clone.executeTRAP = () => {
           if (clone.trapvec === far.TRAP_FARCALL || clone.trapvec === far.TRAP_FARJUMP) { far.execFarTrap(clone); return; }
