@@ -21,7 +21,7 @@
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
 ;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection,
-;;                   floor alarm meter, row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
+;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
 ;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
@@ -506,6 +506,7 @@ ui_draw_div:
         bl ui_draw_ptbl
         bl ui_draw_deck_tag
         bl ui_draw_alarm
+        bl ui_draw_stairs
 
         ; 2. Row PR_TITLE (0): Depth N / Surface, Turn N
         ldr r4, fp, -2          ; st_game_state
@@ -708,6 +709,94 @@ ui_da_scale:
         sub r1, r2, r1
         ld r4, ui_c_alarm_empty
         bl ui_fill_run
+        pop lr
+        ret
+
+; ---- stairs bearing at the right of the Carried header ---------------
+; Once the '<' tile is FOV_KNOWN: "Stairs <N|S><E|W> <dist>" (A_STAIRS), dist =
+; Chebyshev moves; a letter is shown when its axis is at least half the other
+; (so 8 compass points). On the stairs tile: "Stairs here". Unknown: nothing.
+; Private: clobbers r0-r4 (its one caller in ui_draw reloads them from its frame).
+ui_draw_stairs:
+        push lr
+        ld r2, st_stairs_x
+        ld r1, st_stairs_y
+        mov r0, r1
+        sll r0, MAP_SHIFT
+        or r0, r2
+        lea r4, st_fov
+        add r4, r4, r0
+        ldr r4, r4, 0
+        and r4, r4, FOV_KNOWN
+        brz ui_dst_ret
+        ld r0, st_px
+        sub r2, r2, r0          ; dx
+        ld r0, st_py
+        sub r1, r1, r0          ; dy
+        mov r0, 0
+        mov r3, 'N'
+        sub r1, r0, r1          ; -dy > 0: north, ay = -dy
+        brp ui_dst_ay
+        sub r1, r0, r1          ; else south, ay = dy
+        mov r3, 'S'
+ui_dst_ay:
+        mov r4, 'W'
+        sub r2, r0, r2          ; -dx > 0: west, ax = -dx
+        brp ui_dst_ax
+        sub r2, r0, r2          ; else east, ax = dx
+        mov r4, 'E'
+ui_dst_ax:
+        add r0, r1, r1          ; 2*ay > ax -> N/S letter
+        cmp r0, r2
+        brgt ui_dst_ns
+        mov r3, 0
+ui_dst_ns:
+        add r0, r2, r2          ; 2*ax > ay -> E/W letter
+        cmp r0, r1
+        brgt ui_dst_ew
+        mov r4, 0
+ui_dst_ew:
+        cmp r1, r2              ; dist = max(ax, ay)
+        brlt ui_dst_max
+        mov r2, r1
+ui_dst_max:
+        push r2                 ; dist
+        push r4                 ; E/W letter or 0
+        push r3                 ; N/S letter or 0
+        mov r0, PR_INV_HDR
+        mov r1, PANEL_COL+19
+        bl ui_cell_addr
+        mov r3, A_STAIRS>>8
+        sll r3, 8
+        lea r2, ui_s_stairs
+        bl ui_put_pstr
+        pop r1                  ; N/S
+        cmp r1, 0
+        brz ui_dst_nons
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+ui_dst_nons:
+        pop r1                  ; E/W
+        cmp r1, 0
+        brz ui_dst_noew
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+ui_dst_noew:
+        pop r2                  ; dist
+        cmp r2, 0
+        brnz ui_dst_num
+        lea r2, ui_s_st_here
+        bl ui_put_pstr
+        br ui_dst_ret
+ui_dst_num:
+        mov r1, ' '
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        bl ui_put_num
+ui_dst_ret:
         pop lr
         ret
 
@@ -3959,6 +4048,8 @@ ui_s_deck_relay:  .pstring "RELAY"
 ui_s_help_bay_part: .pstring "SERVICE BAY (2/2): 1-4 sacrifice carried part to repair it   Esc cancel"
 ui_s_alarm:        .pstring "Alarm "
 ui_c_alarm_empty:  .word G_LIGHT|A_DIM
+ui_s_stairs:       .pstring "Stairs "
+ui_s_st_here:      .pstring "here"
 ui_s_title:       .pstring "SCRAPCORE"
 ui_s_depth:       .pstring "Depth "
 ui_s_bn_depth:    .pstring " DEPTH "

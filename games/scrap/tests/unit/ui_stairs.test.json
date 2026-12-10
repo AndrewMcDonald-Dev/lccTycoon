@@ -1,0 +1,123 @@
+{
+  "game": "ui_stairs_driver.ap",
+  "scenarios": [
+    {
+      "name": "stairs bearing: 8 compass points (a letter shows when its axis is at least half the other), Chebyshev distance, 'here' on the tile, A_STAIRS color, nothing while the '<' is unknown",
+      "frames": 20,
+      "expect": {
+        "status": "halted",
+        "frames": [
+          {
+            "frame": 0,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs here$"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^[ .]{83}Y{11}$"
+              ]
+            }
+          },
+          {
+            "frame": 1,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs N 5$"
+              ]
+            }
+          },
+          {
+            "frame": 2,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs S 5$"
+              ]
+            }
+          },
+          {
+            "frame": 3,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs E 10$"
+              ]
+            }
+          },
+          {
+            "frame": 4,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs W 10$"
+              ]
+            }
+          },
+          {
+            "frame": 5,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs NE 5$"
+              ]
+            }
+          },
+          {
+            "frame": 6,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs SW 5$"
+              ]
+            }
+          },
+          {
+            "frame": 7,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs NW 5$"
+              ]
+            }
+          },
+          {
+            "frame": 8,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs SE 5$"
+              ]
+            }
+          },
+          {
+            "frame": 9,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs NE 5$"
+              ]
+            }
+          },
+          {
+            "frame": 10,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs N 5$"
+              ]
+            }
+          },
+          {
+            "frame": 11,
+            "screen": {
+              "matches": [
+                "^ {83}Stairs E 10$"
+              ]
+            }
+          },
+          {
+            "frame": 12,
+            "screen": {
+              "notContains": [
+                "Stairs"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}
