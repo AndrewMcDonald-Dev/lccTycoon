@@ -1,0 +1,338 @@
+; Unit driver for fov_line (fov.ap): the points between two tiles on the
+; fov_los line, ordered from the first point.
+;   fixed cases: (0,0)->(4,2) and back, out-of-range / equal / adjacent -> 0,
+;                registers preserved
+;   random:     DRV_PAIRS random pairs on a random map of every tile kind:
+;               n == max(|dx|,|dy|)-1, the points step one tile at a time from
+;               (x0,y0) to (x1,y1), fov_los == "no opaque point", and the
+;               reversed call returns the same points in reverse order.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+        .define DRV_PAIRS 400
+
+drv_main:
+        ; ---- fixed cases on an all-floor map ----------------------------
+        mov r0, 0
+        mov r1, 0
+        mov r2, 4
+        mov r3, 2
+        lea r4, drv_fwd
+        bl fov_line
+        st r0, drv_fwd_n
+        mov r0, 4
+        mov r1, 2
+        mov r2, 0
+        mov r3, 0
+        lea r4, drv_back
+        bl fov_line
+        st r0, drv_rev_n
+
+        mov r0, -1
+        mov r1, 0
+        mov r2, 3
+        mov r3, 3
+        lea r4, drv_buf
+        bl fov_line
+        st r0, drv_out_n
+        mov r0, 5
+        mov r1, 5
+        mov r2, 5
+        mov r3, 5
+        bl fov_line
+        st r0, drv_same_n
+        mov r0, 5
+        mov r1, 5
+        mov r2, 6
+        mov r3, 6
+        bl fov_line
+        st r0, drv_adj_n
+
+        mov r0, 10
+        mov r1, 11
+        mov r2, 30
+        mov r3, 12
+        lea r4, drv_buf
+        bl fov_line             ; n = 19
+        add r0, r0, r1
+        add r0, r0, r2
+        add r0, r0, r3
+        lea r1, drv_buf
+        sub r4, r4, r1          ; 0 if r4 preserved
+        add r0, r0, r4
+        st r0, drv_regs         ; 19+11+30+12 = 72
+
+        ; ---- random map -------------------------------------------------
+        lea r4, st_map
+        ld r3, drv_c_size
+drv_fill:
+        bl drv_rand             ; 0..255
+        mov r1, T_FLOOR
+        mov r2, 232
+        cmp r0, r2
+        brlt drv_fill_put       ; ~91% floor
+        and r1, r0, 7           ; else any kind 0..7
+drv_fill_put:
+        str r1, r4, 0
+        add r4, r4, 1
+        sub r3, r3, 1
+        brp drv_fill
+
+        ld r0, drv_c_pairs
+        st r0, drv_left
+drv_pair:
+        bl drv_rand
+        srl r0, 2
+        st r0, drv_x0
+        bl drv_rand
+        bl drv_y
+        st r0, drv_y0
+        bl drv_rand
+        srl r0, 2
+        st r0, drv_x1
+        bl drv_rand
+        bl drv_y
+        st r0, drv_y1
+
+        ld r0, drv_x0
+        ld r1, drv_y0
+        ld r2, drv_x1
+        ld r3, drv_y1
+        bl fov_los
+        st r0, drv_los
+        ld r0, drv_x0
+        lea r4, drv_buf
+        bl fov_line
+        st r0, drv_n
+        lea r4, drv_rev
+        mov r0, r2
+        mov r2, r1
+        mov r1, r3
+        mov r3, r2              ; r3 = y0
+        ld r2, drv_x0           ; (x1,y1) -> (x0,y0)
+        bl fov_line
+        st r0, drv_n2
+
+        ; n == max(|dx|,|dy|) - 1, at least 0
+        ld r0, drv_x1
+        ld r1, drv_x0
+        sub r0, r0, r1
+        bl drv_abs
+        mov r2, r0
+        ld r0, drv_y1
+        ld r1, drv_y0
+        sub r0, r0, r1
+        bl drv_abs
+        cmp r0, r2
+        brgt drv_mx
+        mov r0, r2
+drv_mx:
+        sub r0, r0, 1
+        brp drv_mx_ok
+        mov r0, 0
+drv_mx_ok:
+        ld r1, drv_n
+        cmp r0, r1
+        bre drv_n_ok
+        ld r0, drv_bad_n
+        add r0, r0, 1
+        st r0, drv_bad_n
+drv_n_ok:
+        ld r0, drv_n
+        ld r1, drv_n2
+        cmp r0, r1
+        bre drv_n2_ok
+        ld r0, drv_bad_rev
+        add r0, r0, 1
+        st r0, drv_bad_rev
+drv_n2_ok:
+        ld r0, drv_n
+        ld r1, drv_tot
+        add r1, r1, r0
+        st r1, drv_tot
+
+        ; walk the points: adjacency, opacity, reverse order
+        ld r0, drv_x0
+        st r0, drv_px
+        ld r0, drv_y0
+        st r0, drv_py
+        mov r0, 1
+        st r0, drv_clear
+        mov r3, 0               ; i
+drv_pt:
+        ld r0, drv_n
+        cmp r3, r0
+        brlt drv_pt_go
+        br drv_pt_end
+drv_pt_go:
+        lea r4, drv_buf
+        add r4, r4, r3
+        ldr r4, r4, 0           ; idx
+        ; reverse buffer: drv_rev[n-1-i] == idx
+        lea r1, drv_rev
+        add r1, r1, r0
+        sub r1, r1, r3
+        ldr r1, r1, -1
+        cmp r4, r1
+        bre drv_rv_ok
+        ld r1, drv_bad_rev
+        add r1, r1, 1
+        st r1, drv_bad_rev
+drv_rv_ok:
+        ; opaque?
+        lea r1, st_map
+        add r1, r1, r4
+        ldr r1, r1, 0
+        cmp r1, T_FLOOR
+        bre drv_op_no
+        cmp r1, T_DOOR
+        brgt drv_op_no
+        mov r1, 0
+        st r1, drv_clear
+drv_op_no:
+        ; (x,y) of idx
+        mov r1, r4
+        srl r1, MAP_SHIFT
+        mov r2, r1
+        sll r2, MAP_SHIFT
+        sub r0, r4, r2          ; x
+        bl drv_step             ; adjacency to (drv_px, drv_py); updates it
+        add r3, r3, 1
+        br drv_pt
+drv_pt_end:
+        ld r0, drv_n
+        cmp r0, 0
+        brz drv_cl
+        ld r0, drv_x1
+        ld r1, drv_y1
+        bl drv_step             ; last point is next to (x1,y1)
+drv_cl:
+        ld r0, drv_clear
+        ld r1, drv_los
+        cmp r0, r1
+        bre drv_los_ok
+        ld r0, drv_bad_los
+        add r0, r0, 1
+        st r0, drv_bad_los
+drv_los_ok:
+        cmp r1, 0
+        brnz drv_next
+        ld r0, drv_blocked
+        add r0, r0, 1
+        st r0, drv_blocked
+drv_next:
+        ld r0, drv_left
+        sub r0, r0, 1
+        st r0, drv_left
+        brp drv_pair
+        halt
+
+; r0=x r1=y: count drv_bad_adj unless max(|x-px|,|y-py|) == 1; px,py = x,y
+drv_step:
+        push r0
+        push r1
+        push r2
+        push lr
+        st r0, drv_tx
+        st r1, drv_ty
+        ld r1, drv_px
+        sub r0, r0, r1
+        bl drv_abs
+        mov r2, r0
+        ld r0, drv_ty
+        ld r1, drv_py
+        sub r0, r0, r1
+        bl drv_abs
+        cmp r0, r2
+        brgt drv_st_mx
+        mov r0, r2
+drv_st_mx:
+        cmp r0, 1
+        bre drv_st_ok
+        ld r0, drv_bad_adj
+        add r0, r0, 1
+        st r0, drv_bad_adj
+drv_st_ok:
+        ld r0, drv_tx
+        st r0, drv_px
+        ld r0, drv_ty
+        st r0, drv_py
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_abs:
+        cmp r0, 0
+        brp drv_abs_r
+        bre drv_abs_r
+        not r0, r0
+        add r0, r0, 1
+drv_abs_r:
+        ret
+
+; r0 = 0..255 -> 0..MAP_H-1
+drv_y:
+        push r1
+        srl r0, 3               ; 0..31
+        mov r1, MAP_H-1
+        cmp r0, r1
+        brlt drv_y_r
+        bre drv_y_r
+        sub r0, r0, 8
+drv_y_r:
+        pop r1
+        ret
+
+; -> r0 = next 0..255 (LCG); preserves the rest
+drv_rand:
+        push r1
+        ld r0, drv_seed
+        ld r1, drv_c_mul
+        mul r0, r1
+        ld r1, drv_c_inc
+        add r0, r0, r1
+        st r0, drv_seed
+        srl r0, 8
+        pop r1
+        ret
+
+drv_seed:    .word 12345
+drv_c_mul:   .word 25173
+drv_c_inc:   .word 13849
+drv_c_size:  .word MAP_SIZE
+drv_c_pairs: .word DRV_PAIRS
+drv_left:    .word 0
+drv_x0:      .word 0
+drv_y0:      .word 0
+drv_x1:      .word 0
+drv_y1:      .word 0
+drv_px:      .word 0
+drv_py:      .word 0
+drv_tx:      .word 0
+drv_ty:      .word 0
+drv_los:     .word 0
+drv_clear:   .word 0
+drv_n:       .word 0
+drv_n2:      .word 0
+drv_fwd_n:   .word 0
+drv_rev_n:   .word 0
+drv_out_n:   .word 99
+drv_same_n:  .word 99
+drv_adj_n:   .word 99
+drv_regs:    .word 0
+drv_tot:     .word 0
+drv_blocked: .word 0
+drv_bad_n:   .word 0
+drv_bad_rev: .word 0
+drv_bad_adj: .word 0
+drv_bad_los: .word 0
+drv_fwd:     .zero 4
+drv_back:    .zero 4
+drv_rev:     .zero MAP_W
+drv_buf:     .zero MAP_W
+
+        .include "../../src/state.ap"
+        .include "../../src/fov.ap"
