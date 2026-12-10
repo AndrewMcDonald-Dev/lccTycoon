@@ -91,7 +91,7 @@ Standings rank racers in order:
 4. More kills
 5. Fewer turns
 
-After a race finishes, press **`Tab`** twice from the lobby to view the **last-race chronicle**: each racer's floor splits, final loadout, cause of destruction, and salvaged/lost/recycled part counts (kept in memory until the next race or server restart).
+After a race finishes, the lobby shows a results table for the last race with each racer's place, name, how the run ended, race time to the tenth of a second, kills, turns, and salvaged, lost, and recycled part counts. All race times — finish times and floor splits alike — are measured from one shared race start on a single monotonic clock, so times are directly comparable across racers. Press **`Tab`** twice from the lobby to view the **last-race chronicle**: each racer's floor splits, final loadout, cause of destruction, and part counts (kept in memory until the next race or server restart).
 
 ### Live rival ghosts
 

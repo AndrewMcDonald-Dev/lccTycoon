@@ -21,6 +21,7 @@ const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
     super();
@@ -56,7 +57,9 @@ class RaceGame extends InterpreterPlus {
   start() {
     this.loadExecutableBuffer(Buffer.from(this.opts.build.bytes), 'p');
     this.spInitial = this.r[6];
-    this.startedAt = performance.now();
+    // Splits, the finish (endAt) and race times are all on the one monotonic performance.now() clock,
+    // from the race's own start, so one racer's VM loading after another's never shifts its times.
+    this.startedAt = this.opts.startedAt ?? performance.now();
     if (this.opts.race) this.poke('st_race', 1);
     this.keyQueue.push(' ');          // skip the title screen: everyone starts together
     this.resume();
