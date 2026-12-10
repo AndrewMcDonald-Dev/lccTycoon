@@ -76,9 +76,9 @@
       "expect": { "memory": { "st_mode": 0, "st_px": 14, "st_py": 20, "st_turn": 0 } }
     },
     {
-      "name": "close an open door with an arrow for 100 TU",
+      "name": "c closes the only adjacent open door at once for 100 TU",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h c <right>",
+      "keys": "<enter> l*2 u k*4 y h c",
       "expect": {
         "memory": { "st_mode": 0, "st_px": 15, "st_py": 14, "st_turn": 10, "st_time": 1000 },
         "screen": { "contains": ["Door closed."] }
