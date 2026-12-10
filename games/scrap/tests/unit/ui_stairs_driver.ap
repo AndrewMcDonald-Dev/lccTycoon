@@ -1,0 +1,110 @@
+; Unit driver: ui_draw_stairs writes the stairs bearing at the right of the
+; Carried header (PR_INV_HDR, col PANEL_COL+19) once the '<' tile is known.
+; Stairs at (30,10). One presented frame per case (drv_cases: px, py; -1 ends):
+;   0 (30,10) here      1 (30,15) N 5     2 (30,5) S 5      3 (20,10) E 10
+;   4 (40,10) W 10      5 (25,15) NE 5    6 (35,5) SW 5     7 (35,15) NW 5
+;   8 (25,5) SE 5       9 (27,15) NE 5   10 (28,15) N 5    11 (20,9) E 10
+;  12 stairs tile not known: nothing drawn
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        lea r0, st_screen
+        bl video_bind
+        mov r0, 30
+        st r0, st_stairs_x
+        mov r0, 10
+        st r0, st_stairs_y
+        lea r0, st_fov
+        ld r1, drv_k_stidx
+        add r0, r0, r1
+        mov r1, FOV_KNOWN
+        str r1, r0, 0
+        lea r4, drv_cases
+drv_loop:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn drv_unknown
+        st r0, st_px
+        ldr r0, r4, 1
+        st r0, st_py
+        bl drv_frame
+        add r4, r4, 2
+        br drv_loop
+drv_unknown:
+        lea r0, st_fov
+        ld r1, drv_k_stidx
+        add r0, r0, r1
+        mov r1, 0
+        str r1, r0, 0
+        bl drv_frame
+        halt
+
+; clear the header row tail, draw the bearing, present one frame
+drv_frame:
+        push r4                 ; ui_draw_stairs clobbers r0-r4
+        push lr
+        mov r0, PR_INV_HDR
+        mov r1, PANEL_COL+19
+        mov r2, 1
+        mov r3, 16
+        mov r4, G_SPACE
+        bl video_fill
+        bl ui_draw_stairs
+        bl video_present
+        mov r0, 1
+        sleep r0
+        pop lr
+        pop r4
+        ret
+
+drv_k_stidx: .word (10<<MAP_SHIFT)|30
+drv_cases:
+        .word 30
+        .word 10
+        .word 30
+        .word 15
+        .word 30
+        .word 5
+        .word 20
+        .word 10
+        .word 40
+        .word 10
+        .word 25
+        .word 15
+        .word 35
+        .word 5
+        .word 35
+        .word 15
+        .word 25
+        .word 5
+        .word 27
+        .word 15
+        .word 28
+        .word 15
+        .word 20
+        .word 9
+        .word -1
+
+; Stubs required by src/ui.ap
+prt_preview:
+        mov r0, -1
+        ret
+prt_recycle_heal:
+        mov r0, 0
+        ret
+prt_info:
+prt_name:
+act_type_info:
+act_name:
+itm_at:
+cbt_hit_chance:
+        mov r0, 0
+        ret
+
+        .include "../../src/state.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

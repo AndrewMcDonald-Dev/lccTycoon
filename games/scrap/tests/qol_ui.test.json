@@ -411,6 +411,27 @@
           }
         ]
       }
+    },
+    {
+      "name": "stairs bearing is hidden until the '<' tile has been seen",
+      "clock": 8,
+      "keys": "<enter> _",
+      "expect": { "screen": { "notContains": ["Stairs "] } }
+    },
+    {
+      "name": "stairs bearing appears once the '<' is seen and counts down to 'here'",
+      "clock": 8,
+      "keys": "<enter> u*3 k u*4 l n l*3 u l*4 n*6 j*2 n*4 j n l*5 u*3 t _12",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 500000,
+        "memory": { "st_px": 54, "st_py": 19 },
+        "frames": [
+          { "frame": 36, "screen": { "matches": ["│-- Carried --     Stairs E 8$"] } },
+          { "frame": 40, "screen": { "matches": ["│-- Carried --     Stairs SE 4$"] } }
+        ],
+        "screen": { "matches": ["│-- Carried --     Stairs here$"] }
+      }
     }
   ]
 }
