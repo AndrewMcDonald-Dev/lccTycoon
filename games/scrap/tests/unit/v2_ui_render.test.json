@@ -2,14 +2,14 @@
   "game": "v2_ui_render_driver.ap",
   "scenarios": [
     {
-      "name": "armed Sapper gains a magenta background and targeting overrides it with red",
+      "name": "armed Sapper gains a magenta background, its visible blast neighbor turns red, and targeting overrides it with red",
       "keys": "_ _",
       "expect": {
         "status": "halted",
         "memory": { "drv_armed_cell": 23416 },
         "screen": { "lines": { "0": "@xxr░" } },
         "colors": { "lines": { "0": "WYYRb" } },
-        "bg": { "lines": { "0": "krkkk" } }
+        "bg": { "lines": { "0": "krrkk" } }
       }
     }
   ]
