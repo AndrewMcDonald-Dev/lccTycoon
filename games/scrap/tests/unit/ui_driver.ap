@@ -9,6 +9,7 @@
 ;   'M'  MODE_LOG overlay with 8 colored messages oldest->newest
 ;   'L'  MODE_LOOK panel descriptions: robot, item, remembered door, unknown, stairs, player floor, never-seen item on a remembered tile
 ;   'D'  [LOW] marker: below 30% integrity, beats [HOLD]; not at exactly 30%
+;   'W'  ui_core_warn: "Core" label blinks white-on-red below 30% core (st_frame bit 3); plain at 30%
 ;   'H'  MODE_TOGGLE 1-3 digits + st_wpn_off dimmed/[HOLD] + target hit chance ignoring held weapons
 ;   'S'  row 22 status line: all 4 AUTO_* actions + 1/2/0 visible hostiles (excluding Tinker)
 ;   't'  ui_title (next frame key decides return value -> drv_ret)
@@ -76,6 +77,9 @@ drv_main:
         mov r1, 'D'
         cmp r0, r1
         brz drv_case_low_part
+        mov r1, 'W'
+        cmp r0, r1
+        brz drv_case_core_warn
         mov r1, 'S'
         cmp r0, r1
         brz drv_case_status_row
@@ -549,6 +553,40 @@ drv_case_low_part:
         str r1, r0, 3
         bl drv_draw_frame
         halt
+
+; ---- 'W': low-core label blink -------------------------------------
+drv_case_core_warn:
+        ; Frame 0: core 11/40 (27%), st_frame 8 (bit 3 on)  -> blink on
+        ; Frame 1: core 11/40, st_frame 7 (bit 3 off)        -> plain
+        ; Frame 2: core 12/40 (exactly 30%), st_frame 8      -> plain
+        mov r0, 11
+        st r0, st_core_hp
+        mov r0, 8
+        st r0, st_frame
+        bl drv_warn_frame
+        mov r0, 7
+        st r0, st_frame
+        bl drv_warn_frame
+        mov r0, 12
+        st r0, st_core_hp
+        mov r0, 8
+        st r0, st_frame
+        bl drv_warn_frame
+        halt
+
+drv_warn_frame:
+        push r0
+        push lr
+        mov r0, G_SPACE
+        bl video_clear
+        bl ui_draw
+        bl ui_core_warn
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        pop lr
+        pop r0
+        ret
 
 ; ---- 'H': MODE_TOGGLE digits + held-fire marker + target hit chance -
 drv_case_hold_fire:

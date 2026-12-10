@@ -358,6 +358,55 @@
       }
     },
     {
+      "name": "low-core warning: Core label blinks white-on-red below 30% on st_frame bit 3; plain at exactly 30%",
+      "keys": "W _ _ _",
+      "expect": {
+        "status": "halted",
+        "maxStepsPerFrame": 120000,
+        "frames": [
+          {
+            "frame": 0,
+            "colors": {
+              "lines": {
+                "1": "                                                                KWWWW   RRKKKKKKKK wwwww"
+              }
+            },
+            "bg": {
+              "lines": {
+                "1": "                                                                krrrr   kkkkkkkkkk kkkkk"
+              }
+            }
+          },
+          {
+            "frame": 1,
+            "colors": {
+              "lines": {
+                "1": "                                                                Kwwww   RRKKKKKKKK wwwww"
+              }
+            },
+            "bg": {
+              "lines": {
+                "1": "                                                                kkkkk   kkkkkkkkkk kkkkk"
+              }
+            }
+          },
+          {
+            "frame": 2,
+            "colors": {
+              "lines": {
+                "1": "                                                                Kwwww   YYYKKKKKKK wwwww"
+              }
+            },
+            "bg": {
+              "lines": {
+                "1": "                                                                kkkkk   kkkkkkkkkk kkkkk"
+              }
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "MODE_TOGGLE digits + held-weapon dimmed/[HOLD] marker + target hit chance ignores held weapons",
       "keys": "H _",
       "expect": {

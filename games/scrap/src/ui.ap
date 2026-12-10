@@ -36,6 +36,8 @@
 ;; ui_msg_addn    r0=n              -> -       append signed decimal n to the newest message
 ;; ui_msg_attr    r0=attr           -> -       set the color of the newest message (e.g. A_BAD for damage)
 ;; ui_bar         r0=row r1=col r2=value r3=max r4=width -> -   bar of width cells on the bound display: filled G_BLOCK part = value×width/max (A_GOOD > 60%, A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM
+;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < CORE_MAX*3, the [LOW] threshold)
+;;                   it blinks A_TEXT / FG_BWHITE on BG_RED, switching every 8 frames (st_frame bit 3); otherwise A_TEXT
 ;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + st_kills×SCORE_KILL (+ SCORE_WIN if GAME_WON)
 ; ---------------------------------------------------------------------
 
@@ -238,6 +240,50 @@ ui_msg_attr:
         str r0, r2, UI_MSG_ATTR_OFF
         pop r2
         pop r1
+        ret
+
+; =====================================================================
+; Low-core warning: ui_core_warn () -> -   (main calls it every play frame)
+; =====================================================================
+
+ui_core_warn:
+        push r0
+        push r1
+        push r2
+        push r3
+        lea r1, st_game_state
+        mov r3, A_TEXT>>8
+        ldr r0, r1, UI_ST_CORE_HP
+        mov r2, 10
+        mul r0, r2
+        mov r2, CORE_MAX*3
+        cmp r0, r2
+        brlt ui_cw_low
+        br ui_cw_set            ; >= 30%: plain label
+ui_cw_low:
+        ldr r0, r1, UI_ST_FRAME
+        and r0, r0, 8
+        brz ui_cw_set           ; blink off phase
+        mov r3, (FG_BWHITE|BG_RED)>>8
+ui_cw_set:
+        sll r3, 8
+        lea r1, st_cells
+        mov r0, PR_CORE*SCR_COLS+PANEL_COL+1
+        add r1, r1, r0
+        mov r2, 4               ; "Core"
+ui_cw_lp:
+        ldr r0, r1, 0
+        sll r0, 8
+        srl r0, 8               ; keep the glyph
+        or r0, r3
+        str r0, r1, 0
+        add r1, r1, 1
+        sub r2, r2, 1
+        brp ui_cw_lp
+        pop r3
+        pop r2
+        pop r1
+        pop r0
         ret
 
 ; =====================================================================
