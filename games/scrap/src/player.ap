@@ -29,14 +29,16 @@
 ; Automatic actions take one step per frame, starting on the command frame.
 ; Input during an automatic action is consumed as a stop command. A visible
 ; hostile prevents starting or continuing, and a new message stops the action
-; after the world has caught up. Run stops on doors/stairs, item messages,
+; after the world has caught up. Stops the player did not ask for say why:
+; "Hostile in view.", the step cap, "Rest complete.", and rest refusing to run
+; within REST_WAVE_TURNS of the next reinforcement wave. Run stops on doors/stairs, item messages,
 ; obstacles, and newly walkable side exits perpendicular to the run direction.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; ply_init          ()            -> -        new game: MODE_MAP, no target, clear pushback, automatic actions and hold-fire bits
 ;; ply_handle        ()            -> r0=PR_*  drain input until one action, quit or no key; with auto active, consume a key to stop or take one step on an empty frame
 ;; ply_key           r0=key        -> r0=PR_*  dispatch by st_mode. KEY_ESC reads a CSI arrow for map/look/close, or cancels and pushes a following non-CSI byte back
-;; ply_auto_finish   ()            -> -       after an automatic step and world update, stop on safety conditions, full rest, stairs or look-cursor arrival
+;; ply_auto_finish   ()            -> -       after an automatic step and world update, stop on safety conditions (with a message), full rest ("Rest complete."), stairs or look-cursor arrival
 ;; ply_move          r0=dx r1=dy   -> r0=PR_*  enemy on the target tile → manual bump attack (TIME_MELEE) or automatic stop. Walkable and free → move (closed door: opened,
 ;;                   or MT_TREADS smashes it to T_RUBBLE with a message; T_RUBBLE: MT_TREADS crushes to T_FLOOR, MT_HOVER free, MT_WHEELS +RUBBLE_WHEELS, MT_LEGS/0 +RUBBLE_LEGS),
 ;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile. Blocked → PR_NONE, no time.
@@ -966,18 +968,27 @@ ply_auto_validate:
         mov r1, AUTO_MAX_STEPS
         cmp r0, r1
         brlt ply_auto_check_hostile
-        br ply_auto_invalid
+        lea r0, ply_s_auto_limit
+        br ply_auto_stop_msg
 ply_auto_check_hostile:
         bl act_hostile_visible
         cmp r0, 0
-        brz ply_auto_valid
-        ldr r0, r2, ST2_AUTO_STEPS
-        cmp r0, 0
-        brnz ply_auto_invalid
+        brnz ply_auto_hostile
+        ldr r0, r2, ST2_AUTO
+        cmp r0, AUTO_REST
+        brne ply_auto_valid
+        ld r0, st_alarm         ; rest never sleeps into a reinforcement wave
+        mov r1, ALARM_MAX-REST_WAVE_TURNS
+        cmp r0, r1
+        brlt ply_auto_valid
+        lea r0, ply_s_wave_due
+        br ply_auto_stop_msg
+ply_auto_hostile:
         bl ply_hostile_is_newest ; don't repeat it while it is still the newest message
         cmp r0, 0
         brnz ply_auto_invalid
         lea r0, ply_s_auto_hostile
+ply_auto_stop_msg:
         bl ui_msg
 ply_auto_invalid:
         mov r0, AUTO_NONE
@@ -1048,6 +1059,11 @@ ply_auto_finish_goto:
         br ply_auto_finish_done
 ply_auto_finish_rest:
         bl ply_rest_done
+        cmp r0, 0
+        brz ply_auto_finish_ret
+        lea r0, ply_s_rest_done
+        bl ui_pmsg
+        br ply_auto_finish_stop
 ply_auto_finish_done:
         cmp r0, 0
         brz ply_auto_finish_ret
@@ -2033,6 +2049,9 @@ ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."
 ply_s_auto_hostile: .string "Hostile in view."
+ply_s_auto_limit:   .string "Auto-move step limit reached."
+ply_s_wave_due:     .string "Reinforcements due soon; can't rest."
+ply_s_rest_done:    .pstring "Rest complete."
 ply_s_rested:       .pstring "Nothing to restore."
 ply_s_stairs_unknown: .pstring "Stairs not found yet."
 ply_s_no_path:      .pstring "No known path to stairs."

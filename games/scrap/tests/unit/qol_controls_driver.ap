@@ -62,6 +62,12 @@ drv_floor:
         mov r1, 'x'
         cmp r4, r1
         brz drv_hidden_hostile
+        mov r1, 'w'
+        cmp r4, r1
+        brz drv_wave
+        mov r1, 'c'
+        cmp r4, r1
+        brz drv_run_cap
 
         ; The combat setup supplies a visible stationary target.
         mov r0, EN_WATCHER
@@ -80,6 +86,12 @@ drv_rest:
         mov r0, CORE_MAX-1
         st r0, st_core_hp
         br drv_begin
+
+; Rest setup one turn of alarm short of the rest cutoff before a reinforcement wave.
+drv_wave:
+        mov r0, ALARM_MAX-11
+        st r0, st_alarm
+        br drv_rest
 
 drv_repair:
         mov r0, PT_PATCH_DRONE
@@ -152,6 +164,17 @@ drv_auto_cap:
         st r0, st_energy
         mov r0, AUTO_REST
         st r0, st_auto
+        mov r0, AUTO_MAX_STEPS-1
+        st r0, st_auto_steps
+        br drv_begin
+
+drv_run_cap:
+        mov r0, AUTO_RUN
+        st r0, st_auto
+        mov r0, 1
+        st r0, st_auto_dx
+        mov r0, 0
+        st r0, st_auto_dy
         mov r0, AUTO_MAX_STEPS-1
         st r0, st_auto_steps
 

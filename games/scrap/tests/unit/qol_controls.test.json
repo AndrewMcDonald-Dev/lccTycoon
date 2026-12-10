@@ -79,11 +79,48 @@
       }
     },
     {
-      "name": "explore interrupts on a newly visible hostile even without a sighting message",
+      "name": "explore interrupts on a newly visible hostile even without a sighting message, and says why",
       "clock": 7,
       "keys": "xo _5",
       "expect": {
-        "memory": { "drv_initial_sight": 0, "drv_sight": 1, "st_px": 11, "st_msg_head": 0, "st_auto": 0, "st_auto_steps": 1, "st_turn": 1 }
+        "memory": { "drv_initial_sight": 0, "drv_sight": 1, "st_px": 11, "st_msg_head": 1, "st_auto": 0, "st_auto_steps": 1, "st_turn": 1 },
+        "screen": { "contains": ["Hostile in view."] }
+      }
+    },
+    {
+      "name": "rest that tops up posts Rest complete.",
+      "clock": 7,
+      "keys": "rz _5",
+      "expect": {
+        "memory": { "st_energy": 40, "st_auto": 0, "st_auto_steps": 2, "st_msg_head": 1 },
+        "screen": { "contains": ["Rest complete."] }
+      }
+    },
+    {
+      "name": "rest stops at REST_WAVE_TURNS before the reinforcement wave and says why",
+      "clock": 7,
+      "keys": "wz _5",
+      "expect": {
+        "memory": { "st_alarm": 240, "st_energy": 37, "st_auto": 0, "st_auto_steps": 1, "st_turn": 1, "st_alarm_waves": 0 },
+        "screen": { "contains": ["Reinforcements due soon; can't rest."], "notContains": ["Rest complete."] }
+      }
+    },
+    {
+      "name": "rest within REST_WAVE_TURNS of a wave refuses to start and costs no time",
+      "clock": 7,
+      "keys": "w. z _3",
+      "expect": {
+        "memory": { "st_alarm": 240, "st_auto": 0, "st_auto_steps": 0, "st_turn": 1 },
+        "screen": { "contains": ["Reinforcements due soon; can't rest."] }
+      }
+    },
+    {
+      "name": "an automatic run that hits the step cap says why it stopped",
+      "clock": 7,
+      "keys": "c _3",
+      "expect": {
+        "memory": { "st_px": 11, "st_auto": 0, "st_auto_steps": 200, "st_turn": 1 },
+        "screen": { "contains": ["Auto-move step limit reached."] }
       }
     },
     {
