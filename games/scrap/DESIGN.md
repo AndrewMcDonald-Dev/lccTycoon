@@ -381,7 +381,9 @@ the field valid so the next rebuild clears it in full instead of using the visit
   "Not enough energy." when an in-range ranged weapon lacked only energy, else
   "Nothing can fire.".
 - **Melee** (bump into a robot): every melee weapon slot swings (each spends its energy
-  if available, else is skipped). With none, the core rams for 1-3 at 70%.
+  if available, else is skipped). With none, the core rams for 1-3 at 70%; a robot that
+  survives a ram is pushed one tile straight away from the player when that tile is
+  walkable, not a closed door and free of robots (turrets and guardians never move).
 - **Damage to the player** (`prt_damage`): the core is hit with chance CORE_HIT_PCT 6
   + CORE_HIT_EMPTY 6 × empty slots. Otherwise one attached part is picked, weighted by
   P_COVER. Armor parts reduce damage to themselves by P_U_VALUE (min 1). A part at 0

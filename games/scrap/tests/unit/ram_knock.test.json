@@ -1,0 +1,23 @@
+{
+  "game": "ram_knock_driver.ap",
+  "scenarios": [
+    {
+      "name": "core ram pushes a surviving robot one tile away unless blocked or anchored",
+      "clock": 1000,
+      "frames": 10,
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_diag_x": 12, "drv_diag_y": 12,
+          "drv_east_x": 12, "drv_east_y": 10,
+          "drv_wall_x": 11, "drv_wall_y": 10,
+          "drv_door_x": 11, "drv_door_y": 10,
+          "drv_rob_x": 11, "drv_rob_y": 10,
+          "drv_tur_x": 11, "drv_tur_y": 10,
+          "drv_kiln_x": 11, "drv_kiln_y": 10,
+          "drv_kill_at": -1, "drv_kill_bh": -1
+        }
+      }
+    }
+  ]
+}
