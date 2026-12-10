@@ -83,7 +83,7 @@ panel rows `PR_*`. Row 4 (`PR_LOAD_HDR`) shows a compact 10-cell `Alarm` meter a
 of `-- Loadout --` (`A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the
 first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
 column once its tile is `FOV_KNOWN` (`A_STAIRS`): `Stairs NE 12` — 8 compass points (a letter
-shows when its axis is at least half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
+shows when its axis is more than half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
 power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (width 8) at col 16,
 number at col 25. Weapons whose `st_wpn_off` bit is set are dimmed (`A_DIM`) and tagged
 `[HOLD]` (`A_WARN`) at col 28 in every mode. Carried rows show digit `1`-`4`, kind letter,

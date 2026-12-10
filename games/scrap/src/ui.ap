@@ -714,7 +714,7 @@ ui_da_scale:
 
 ; ---- stairs bearing at the right of the Carried header ---------------
 ; Once the '<' tile is FOV_KNOWN: "Stairs <N|S><E|W> <dist>" (A_STAIRS), dist =
-; Chebyshev moves; a letter is shown when its axis is at least half the other
+; Chebyshev moves; a letter is shown when its axis is more than half the other
 ; (so 8 compass points). On the stairs tile: "Stairs here". Unknown: nothing.
 ; Private: clobbers r0-r4 (its one caller in ui_draw reloads them from its frame).
 ui_draw_stairs:

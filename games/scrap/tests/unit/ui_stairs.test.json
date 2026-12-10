@@ -2,7 +2,7 @@
   "game": "ui_stairs_driver.ap",
   "scenarios": [
     {
-      "name": "stairs bearing: 8 compass points (a letter shows when its axis is at least half the other), Chebyshev distance, 'here' on the tile, A_STAIRS color, nothing while the '<' is unknown",
+      "name": "stairs bearing: 8 compass points (a letter shows when its axis is more than half the other), Chebyshev distance, 'here' on the tile, A_STAIRS color, nothing while the '<' is unknown",
       "frames": 20,
       "expect": {
         "status": "halted",
