@@ -30,6 +30,7 @@
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
 ;; prt_recycle      r0=inv index     -> r0=core HP restored, 0 empty, -1 core full. Heal = 1 + (RECYCLE_BASE + RECYCLE_TIER × tier) × hp / maxhp, capped at missing core HP.
 ;;                   On success, clears the entry and increments st_stat_recycled.
+;; prt_recycle_heal r0=inv index     -> r0=core HP prt_recycle would restore now (0 empty entry or core full; nothing changed)
 ;; prt_bay_repair   r0=slot r1=inv index -> r0=integrity restored to that slot's part, 0 (empty slot or entry, or the part is undamaged; nothing changed).
 ;;                   Repair = BAY_MULT × the entry's recycle heal (formula above, uncapped), capped at missing integrity; clears the entry.
 ;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none)
@@ -914,6 +915,27 @@ prt_recycle_out:
         pop r1
         ret
         .pool
+
+prt_recycle_heal:
+        push r1
+        push r2
+        push lr
+        bl prt_inv_value
+        brz prt_rh_out
+        ld r2, st_core_hp
+        mov r1, CORE_MAX
+        sub r1, r1, r2          ; HP missing
+        cmp r1, r0
+        brgt prt_rh_out
+        mov r0, r1
+        cmp r0, 0
+        brgt prt_rh_out
+        mov r0, 0
+prt_rh_out:
+        pop lr
+        pop r2
+        pop r1
+        ret
 
 ; internal: prt_inv_value (r0=inv index) -> r0 = 1 + (RECYCLE_BASE + RECYCLE_TIER*tier)*hp/maxhp,
 ; 0 for an empty entry or bad index. Flags set from r0.

@@ -443,7 +443,7 @@ preserved.
 | src/rng.ap | rng_ | architect | uniform random ranges from the RNG's high bits | rng_range | lcc-simulation |
 | src/dungeon.ap | dun_ | WP1 | generator, tiles, walkable/opaque, random floor, distance | dun_generate dun_get dun_set dun_rk_all dun_walkable dun_opaque dun_random_floor dun_room_of dun_dist dun_fix_at | lcc-simulation |
 | src/fov.ap | fov_ | WP2 | visibility + memory, line of sight | fov_reset fov_update fov_visible fov_known fov_los | lcc-simulation |
-| src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
+| src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_recycle_heal prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
 | src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_bar ui_score | lcc-text-graphics |
 | src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_tile_cell | lcc-text-graphics |
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
@@ -528,7 +528,9 @@ Pressing `R` then `1`-`4` breaks down a carried inventory part to restore core i
 Costs `TIME_RECYCLE`, increments `st_stat_recycled`, and logs
 `Recycled <Part>. Core +<N>.`. An empty slot (`No carried part there.`) or a full core
 (`Core integrity is full.`) spends no time and keeps the part. `Esc` cancels. Inventory
-digits highlight in `A_SELECT` like `MODE_EQUIP`/`MODE_DROP`; the help bar
+digits highlight in `A_SELECT` like `MODE_EQUIP`/`MODE_DROP`, and each carried row's stat column
+shows `core +N` (`prt_recycle_heal`: the heal recycling it would give now, `A_GOOD`; `+0` in
+`A_DIM` when the core is full); the help bar
 (`RECYCLE: 1-4 scrap carried part for core HP   Esc cancel`) and `?` overlay both list
 it. Spare parts now double as emergency repair material: carry, attach, or scrap.
 

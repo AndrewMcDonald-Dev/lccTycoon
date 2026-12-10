@@ -164,6 +164,7 @@ drv_hit_loop:
         lea r3, drv_recycle_inputs
         lea r4, drv_recycle_results
         lea r2, st_inv
+        lea r1, drv_heal_results
 drv_recycle_loop:
         ldr r0, r3, 0
         cmp r0, -1
@@ -173,6 +174,10 @@ drv_recycle_loop:
         str r0, r2, S_HP
         ldr r0, r3, 2
         st r0, st_core_hp
+        mov r0, 0
+        bl prt_recycle_heal     ; preview first: must not change anything
+        str r0, r1, 0
+        add r1, r1, 1
         mov r0, 0
         bl prt_recycle
         str r0, r4, 0
@@ -227,6 +232,8 @@ drv_hits:
         .word 3
         .word 1
         .word -1
+drv_heal_results:
+        .zero 16
 drv_recycle_inputs:
         .word PT_STUB_LEGS
         .word 9

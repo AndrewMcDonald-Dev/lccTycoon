@@ -883,10 +883,11 @@ ui_draw_inv:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 5
+        sub sp, sp, 6
 
         str r0, fp, -1
         ldr r1, r1, UI_ST_MODE
+        str r1, fp, -6          ; mode
         mov r0, 1
         cmp r1, MODE_EQUIP
         brz ui_di_mset
@@ -960,10 +961,32 @@ ui_di_sh:
         add r1, r1, 1           ; leave a gap after a 13-char name
 ui_di_stat:
         mov r0, r1
+        ldr r1, fp, -6
+        cmp r1, MODE_RECYCLE
+        brz ui_di_rcy
         mov r2, r4
         mov r3, A_DIM>>8
         sll r3, 8
         bl ui_put_part_stat
+        br ui_di_hp
+ui_di_rcy:                      ; MODE_RECYCLE: "core +N", N = the heal prt_recycle would give
+        lea r2, ui_s_core_plus
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_str
+        mov r1, r0
+        ldr r0, fp, -2
+        bl prt_recycle_heal
+        mov r2, r0
+        mov r0, r1
+        mov r3, A_GOOD>>8
+        cmp r2, 0
+        brnz ui_di_rgood
+        mov r3, A_DIM>>8        ; core full: +0 dim
+ui_di_rgood:
+        sll r3, 8
+        bl ui_put_num
+ui_di_hp:
         ldr r0, fp, -1
         mov r1, 30
         add r0, r0, r1
@@ -3547,6 +3570,7 @@ ui_numbuf:      .zero 7
 ui_numend:      .word 0
 ui_s_min_i16:   .string "-32768"
 ui_s_xrep:      .string " x"
+ui_s_core_plus: .string "core +"
 
 ui_art_glyphs:
         .word G_SPACE
