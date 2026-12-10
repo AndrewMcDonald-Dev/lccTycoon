@@ -76,8 +76,7 @@
 ;      actors.ap act_bf_chk_border.
 ;   3. Transparent iff (kind == T_FLOOR || kind > T_DOOR) (i.e. opaque iff
 ;      kind in {T_ROCK=0, T_WALL=2, T_DOOR=3}). Relied on by:
-;      dungeon.ap dun_opaque, fov.ap fov_scf_lp / fov_sc_col / fov_los_chk_op,
-;      render.ap ren_fl_lp.
+;      dungeon.ap dun_opaque, fov.ap fov_scf_lp / fov_sc_col / fov_los_chk_op.
 ;   4. T_KIND_COUNT <= 8, st_map high bits (4..15) == 0, st_fov values in 0..3
 ;      (FOV_VISIBLE=1, FOV_KNOWN=2), st_rmap values in 0..RK_COUNT-1 (RK_COUNT == 32)
 ;      and st_rmap == st_fov + MAP_SIZE. Relied on by: render.ap ren_slow4, which
@@ -611,7 +610,6 @@
         .define A_BLAST_BG      BG_RED          ; bg of visible tiles an armed Sapper's blast would hit (BLAST_RADIUS, its own tile keeps A_ARMED_BG)
         .define A_STUN_BG       BG_GRAY         ; bg of a stunned robot (EF_STUNNED) on a visible tile
         .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
-        .define A_FIRE_BLOCK_BG BG_GRAY         ; MODE_TARGET: that line from its first opaque tile on
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW

@@ -1,7 +1,7 @@
 ; Unit driver for the line of fire (render.ap Layer 5a).
 ; Rows 0..4, cols 0..23 visible unless noted; the player is at (0,2).
 ;   (12,2) Rifler = st_target (enemy 0)   (3,2) Rifler on the line
-;   (6,2)  T_WALL: first opaque tile on the line -> it and the rest blocked
+;   (6,2)  T_WALL on the line: shots are not blocked, so it is tinted like the rest
 ;   (8,2)  remembered only -> never tinted
 ;   (5,0)  Rifler = enemy 2 (diagonal target in frame 2), (2,1)..(4,1) clear
 ;   (19,4) armed Sapper = enemy 3 (target in frame 3): its blast ring keeps

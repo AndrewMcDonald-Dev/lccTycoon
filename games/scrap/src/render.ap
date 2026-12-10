@@ -16,8 +16,8 @@
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
-;          between the player and it on the fov_los line (fov_line) with no bg yet get A_FIRE_BG,
-;          from the first opaque tile on A_FIRE_BLOCK_BG;
+;          between the player and it on the fov_los line (fov_line) with no bg yet get A_FIRE_BG
+;          (shots are never blocked, so the whole line is one color);
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
@@ -446,8 +446,8 @@ ren_tgt_ok:
         push r0                 ; target cell
 
         ; ---- Layer 5a: line of fire, player -> target (fov_line = the fov_los line)
-        ; Points before the first opaque tile get A_FIRE_BG, that tile and the
-        ; rest A_FIRE_BLOCK_BG; only visible tiles with no bg yet are tinted.
+        ; Shots are never blocked, so every point gets A_FIRE_BG; only visible
+        ; tiles with no bg yet are tinted.
         ldr r2, r4, E_X
         ldr r3, r4, E_Y
         ld r0, st_px
@@ -455,23 +455,10 @@ ren_tgt_ok:
         lea r4, ren_line_buf
         bl fov_line
         mov r3, r0              ; points left
-        ld r0, ren_bg_fire
-        str r0, fp, -4          ; bg for the next point
 ren_fl_lp:
         cmp r3, 0
         brz ren_fl_end
         ldr r1, r4, 0           ; packed tile index
-        lea r2, st_map
-        add r2, r2, r1
-        ldr r2, r2, 0
-        and r2, r2, T_KIND_MASK
-        cmp r2, T_FLOOR         ; opaque iff not T_FLOOR and <= T_DOOR (defs invariant 3)
-        bre ren_fl_tint
-        cmp r2, T_DOOR
-        brgt ren_fl_tint
-        ld r2, ren_bg_fblock
-        str r2, fp, -4
-ren_fl_tint:
         mov r0, r1
         srl r1, MAP_SHIFT       ; y
         mov r2, r1
@@ -485,7 +472,7 @@ ren_fl_tint:
         ld r2, ren_m_bg
         and r2, r1, r2
         brnz ren_fl_next        ; keep hazard / robot tints
-        ldr r2, fp, -4
+        ld r2, ren_bg_fire
         or r1, r2
         str r1, r0, 0
 ren_fl_next:
@@ -1149,7 +1136,6 @@ ren_bg_strike:  .word A_STRIKE_BG
 ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
 ren_bg_fire:    .word A_FIRE_BG
-ren_bg_fblock:  .word A_FIRE_BLOCK_BG
 ren_m_bg:       .word 0xF000
 ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
 ren_m_glyph:    .word 0x00FF

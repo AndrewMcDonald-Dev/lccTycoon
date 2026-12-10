@@ -2,14 +2,14 @@
   "game": "render_fire_driver.ap",
   "scenarios": [
     {
-      "name": "MODE_TARGET: visible tiles between the player and the target on the fov_line line get A_FIRE_BG (robots too), from the first wall on A_FIRE_BLOCK_BG; remembered tiles stay untinted",
+      "name": "MODE_TARGET: visible tiles between the player and the target on the fov_line line all get A_FIRE_BG (robots and walls too: shots are never blocked); remembered tiles stay untinted",
       "keys": "a",
       "expect": {
         "status": "halted",
         "screen": { "lines": { "2": "@░░r░░░░░░░░r░░░░░░░░░░░" } },
         "bg": { "lines": {
           "1": "kkkkkkkkkkkkkkkkkkkkkkkk",
-          "2": "kbbbbbKKkKKKrkkkkkkkkkkk",
+          "2": "kbbbbbbbkbbbrkkkkkkkkkkk",
           "3": "kkkkkkkkkkkkkkkkkkrrrkkk"
         } }
       }
