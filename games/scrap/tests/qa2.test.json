@@ -1,7 +1,7 @@
 {
   "scenarios": [
     {
-      "name": "win path through the Hatch Warden (clock 11, recorded autoplayer, no pokes): climbs 10 -> surface in 796 turns, alternating Relay/Supply decks; destroys the Kiln Warden (tier-3 drop) and the Hatch Warden, which unseals the hatch with both gate switches untouched",
+      "name": "win path through the Hatch Warden (clock 11, recorded autoplayer, no pokes): climbs 10 -> surface in 796 turns, visiting Relay/Supply decks; destroys the Kiln Warden (tier-3 drop) and the Hatch Warden, which unseals the hatch with both gate switches untouched",
       "clock": 11,
       "keys": "<enter> n*2 j*7 n l F*3 l n u*2 n u*2 n*2 u F*4 k*6 F*2 u*3 n l*6 n l*6 n*2 u n*3 j*6 n l*4 F*7 l*2 u*3 l*2 g e1 b*2 n j b <lt> 2 k*4 u F*13 u*3 l g e1 l*2 n u n l*2 F*5 l n u <lt> 1 k u*2 l*2 F*19 l*3 u l*3 g e1 b n*2 j*4 F*5 j n*2 j n l*4 u k*6 F*2 u*2 l*9 n*2 l n j*9 n l n u F*2 n u n*2 <lt> 2 u g e1 n*2 b j*2 g e2 l n*2 l*8 u F*3 u*3 n*3 l*4 u*2 n u F*4 u l u k*2 u F*2 u n u*2 l*3 u k*3 u*2 l*5 n j*3 F*10 k*4 h n j*3 n l*2 u n g e3 y*2 <lt> 1 n*3 j*3 n*4 l*5 u*4 F*3 k F*2 k*2 F*2 j*3 F u y u F*4 u*3 n g e4 u l*4 n*2 b j*2 F*3 n*4 j F*9 j*4 n*2 l F*8 l*8 <lt> 1 l u k*5 u l*5 n j*4 n l*2 n l*7 u k*3 F*2 k*7 F*2 k u l*3 u l n F*3 j F*3 n F n <lt> 2 l u l*16 F*3 l u*4 k*8 u F*2 l F*2 l*6 <lt> 1 h y k y*2 F*2 k*6 y h*4 F h*5 b*2 j*4 F*2 j*2 F*3 j*2 F b F h*3 y h*12 F*4 h b h*5 F*3 y k y k*5 F*3 k F*5 k u <lt> 2 k y*2 k*9 F y h*2 y*2 h*5 F*3 h*7 F*5 h*5 F*3 h*2 b*3 F*2 h*7 b*3 h*3 F*6 h F*5 h F*2 y F*18 k*2 F y*2 <lt> 1 j n*2 l*2 n j F*2 j*2 n F n l F*2 l*3 n l*6 F*5 u F*15 e2 F*4 k*3 u*2 <lt> _3",
       "maxSteps": 400000000,
@@ -86,9 +86,9 @@
       }
     },
     {
-      "name": "win path through the gate switches (clock 11, recorded autoplayer, no pokes): same climb, then throws both depth-1 gate switches past the Hatch Warden and climbs out in 843 turns",
+      "name": "win path through the gate switches (clock 11, recorded autoplayer, no pokes): same climb, then throws both depth-1 gate switches past the Hatch Warden and climbs out in 840 turns with the Hatch Warden still alive",
       "clock": 11,
-      "keys": "<enter> n*2 j*7 n l F*3 l n u*2 n u*2 n*2 u F*4 k*6 F*2 u*3 n l*6 n l*6 n*2 u n*3 j*6 n l*4 F*7 l*2 u*3 l*2 g e1 b*2 n j b <lt> 2 k*4 u F*13 u*3 l g e1 l*2 n u n l*2 F*5 l n u <lt> 1 k u*2 l*2 F*19 l*3 u l*3 g e1 b n*2 j*4 F*5 j n*2 j n l*4 u k*6 F*2 u*2 l*9 n*2 l n j*9 n l n u F*2 n u n*2 <lt> 2 u g e1 n*2 b j*2 g e2 l n*2 l*8 u F*3 u*3 n*3 l*4 u*2 n u F*4 u l u k*2 u F*2 u n u*2 l*3 u k*3 u*2 l*5 n j*3 F*10 k*4 h n j*3 n l*2 u n g e3 y*2 <lt> 1 n*3 j*3 n*4 l*5 u*4 F*3 k F*2 k*2 F*2 j*3 F u y u F*4 u*3 n g e4 u l*4 n*2 b j*2 F*3 n*4 j F*9 j*4 n*2 l F*8 l*8 <lt> 1 l u k*5 u l*5 n j*4 n l*2 n l*7 u k*3 F*2 k*7 F*2 k u l*3 u l n F*3 j F*3 n F n <lt> 2 l u l*16 F*3 l u*4 k*8 u F*2 l F*2 l*6 <lt> 1 h y k y*2 F*2 k*6 y h*4 F h*5 b*2 j*4 F*2 j*2 F*3 j*2 F b F h*3 y h*12 F*4 h b h*5 F*3 y k y k*5 F*3 k F*5 k u <lt> 2 k y*2 k*9 F y h*2 y*2 h*5 F*3 h*7 F*5 h*5 F*3 h*2 b*3 F*2 h*7 b*3 h*3 F*6 h F*5 h F*2 y F*18 k*2 F y*2 <lt> 1 j n*2 l*2 n j*3 b a u k*13 y*3 h a l F*5 l*2 n F*3 n l n j*13 F*3 n l n*2 F*4 l*6 F*2 u F*13 R1 F e3 F*6 k*3 u*2 <lt> _3",
+      "keys": "<enter> n*2 j*7 n l F*3 l n u*2 n u*2 n*2 u F*4 k*6 F*2 u*3 n l*6 n l*6 n*2 u n*3 j*6 n l*4 F*7 l*2 u*3 l*2 g e1 b*2 n j b <lt> 2 k*4 u F*13 u*3 l g e1 l*2 n u n l*2 F*5 l n u <lt> 1 k u*2 l*2 F*19 l*3 u l*3 g e1 b n*2 j*4 F*5 j n*2 j n l*4 u k*6 F*2 u*2 l*9 n*2 l n j*9 n l n u F*2 n u n*2 <lt> 2 u g e1 n*2 b j*2 g e2 l n*2 l*8 u F*3 u*3 n*3 l*4 u*2 n u F*4 u l u k*2 u F*2 u n u*2 l*3 u k*3 u*2 l*5 n j*3 F*10 k*4 h n j*3 n l*2 u n g e3 y*2 <lt> 1 n*3 j*3 n*4 l*5 u*4 F*3 k F*2 k*2 F*2 j*3 F u y u F*4 u*3 n g e4 u l*4 n*2 b j*2 F*3 n*4 j F*9 j*4 n*2 l F*8 l*8 <lt> 1 l u k*5 u l*5 n j*4 n l*2 n l*7 u k*3 F*2 k*7 F*2 k u l*3 u l n F*3 j F*3 n F n <lt> 2 l u l*16 F*3 l u*4 k*8 u F*2 l F*2 l*6 <lt> 1 h y k y*2 F*2 k*6 y h*4 F h*5 b*2 j*4 F*2 j*2 F*3 j*2 F b F h*3 y h*12 F*4 h b h*5 F*3 y k y k*5 F*3 k F*5 k u <lt> 2 k y*2 k*9 F y h*2 y*2 h*5 F*3 h*7 F*5 h*5 F*3 h*2 b*3 F*2 h*7 b*3 h*3 F*6 h F*5 h F*2 y F*18 k*2 F y*2 <lt> 1 j n*2 l*2 n j*3 b a u k*13 y*3 h a l F*5 l*2 n F*3 n l n j*13 F*3 n l n*2 F*4 l*6 F*2 u F*13 R1 F e3 F k*3 u*2 k*2 <lt> _3",
       "maxSteps": 400000000,
       "expect": {
         "status": "frames-complete",
@@ -96,9 +96,9 @@
         "memory": {
           "st_game_state": 3,
           "st_depth_best": 0,
-          "st_kills": 59,
-          "st_turn": 843,
-          "st_core_hp": 26,
+          "st_kills": 58,
+          "st_turn": 840,
+          "st_core_hp": 29,
           "st_hatch": 0,
           "st_fixtures": [
             14,
@@ -118,7 +118,7 @@
         "screen": {
           "contains": [
             "SURFACE REACHED!",
-            "FINAL SCORE:            2590"
+            "FINAL SCORE:            2580"
           ]
         },
         "frames": [
