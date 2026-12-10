@@ -4081,7 +4081,7 @@ ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 char
 ui_s_help_map:    .pstring "hjkl/yubn/arrows move  f/F fire  g/e/r/x/R parts  ; look  m log  z rest  o explore  < up  ? help"
 ui_s_help_target: .pstring "TARGET: Tab / ] / [ cycle target   f or Enter fire   Esc cancel"
 ui_s_help_equip:  .pstring "EQUIP: 1-4 attach carried part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
-ui_s_help_eq_slot: .pstring "EQUIP: 1-8 pick the slot to replace   Esc cancel"
+ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
 ui_s_help_help:   .pstring "HELP: press any key to close"
@@ -4259,5 +4259,5 @@ ui_pv_tbl:
         .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
-ui_s_eqs_hdr:   .pstring "-- Replace which slot? --"
+ui_s_eqs_hdr:   .pstring "-- Replace slot --"
 ui_s_eq_same:   .pstring "same stats"

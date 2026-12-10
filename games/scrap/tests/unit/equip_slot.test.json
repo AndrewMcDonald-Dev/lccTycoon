@@ -15,11 +15,11 @@
         },
         "screen": {
           "contains": [
-            "-- Replace which slot? --",
+            "-- Replace slot --",
             "1→4 Rivet Gun    d+2.5 r+1 e+2",
             "1→5 Spark Prod   d+2 r+7 e+4 a-10",
             "1→6 Scatter Tube d+2 r+4 e+1 a-5",
-            "EQUIP: 1-8 pick the slot to replace   Esc cancel"
+            "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
           ],
           "lines": {
             "8": "                                                                │4 Rivet Gun    ████████ 12",
@@ -52,7 +52,11 @@
           "st_inv": [13, 12, 2, 32, 21, 8, 10, 22],
           "st_ply_next": 150
         },
-        "screen": { "contains": ["Attached Pulse Rifle."] }
+        "screen": {
+          "contains": [
+            "Attached Pulse Rifle."
+          ]
+        }
       }
     },
     {
@@ -79,7 +83,11 @@
           "st_inv": [15, 18, 2, 32, 21, 8, 10, 22],
           "st_ply_next": 0
         },
-        "screen": { "contains": ["-- Replace which slot? --"] }
+        "screen": {
+          "contains": [
+            "-- Replace slot --"
+          ]
+        }
       }
     },
     {
@@ -93,7 +101,24 @@
           "st_inv": [15, 18, 2, 32, 21, 8, 10, 22],
           "st_ply_next": 0
         },
-        "screen": { "notContains": ["-- Replace which slot? --"] }
+        "screen": {
+          "notContains": [
+            "-- Replace slot --"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Shift+Up (ESC [ 1 ; 2 A) in the slot pick is read whole: its '2' does not pick propulsion slot 2, no time spent",
+      "keys": "a e 2 <27><91><49><59><50><65>",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 15,
+          "st_slots": [1, 20, 1, 10, 9, 15, 13, 12, 12, 15, 14, 7, 0, 0, 0, 0],
+          "st_inv": [15, 18, 2, 32, 21, 8, 10, 22],
+          "st_ply_next": 0
+        }
       }
     },
     {
@@ -106,7 +131,11 @@
           "st_slots": [1, 20, 1, 10, 10, 22, 13, 12, 12, 15, 14, 7, 0, 0, 0, 0],
           "st_ply_next": 150
         },
-        "screen": { "contains": ["Attached Arc Battery."] }
+        "screen": {
+          "contains": [
+            "Attached Arc Battery."
+          ]
+        }
       }
     },
     {
@@ -126,8 +155,33 @@
       "keys": "d e 1",
       "expect": {
         "status": "frames-complete",
-        "memory": { "st_mode": 0, "st_ply_next": 150 },
-        "screen": { "contains": ["Attached Coil Lance."] }
+        "memory": {
+          "st_mode": 0,
+          "st_ply_next": 150
+        },
+        "screen": {
+          "contains": [
+            "Attached Coil Lance."
+          ]
+        }
+      }
+    },
+    {
+      "name": "utility slots 7-8 both full: the pick opens and slot 7 takes the Hex Armor",
+      "keys": "c e 3 7",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 0,
+          "st_ply_next": 150
+        },
+        "screen": {
+          "contains": [
+            "U Hex Armor    ████████ 50",
+            "U Patch Drone  ████████ 10",
+            "3 U Scrap Plate"
+          ]
+        }
       }
     }
   ]

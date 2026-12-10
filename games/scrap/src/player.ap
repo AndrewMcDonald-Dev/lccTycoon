@@ -214,6 +214,8 @@ ply_key:
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
+        cmp r3, MODE_EQUIP_SLOT
+        brz ply_k_deck_csi
         cmp r3, MODE_DECK
         brnz ply_k_arr_code
 ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the

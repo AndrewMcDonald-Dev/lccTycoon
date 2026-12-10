@@ -131,7 +131,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
 | `g` | map | pick up the part on your tile into the inventory |
 | `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
-| `e`, `1`-`4`, then `1`-`8` | equip → equip slot | when every slot of the part's kind is full and there are 2+ of them, pick the slot it replaces; other digits are ignored, `Esc` cancels |
+| `e`, `1`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
 | `x` then `1`-`4` | map → drop | drop that inventory part on the floor |
 | `R` then `1`-`4` | map → recycle | scrap that carried part to restore core integrity (`TIME_RECYCLE`) |
@@ -612,7 +612,7 @@ rooms are recognized by their shape and contents. Cost: +529 program words (33,0
 In `MODE_EQUIP`, panel rows 18–22 replace `-- Target --` and hide the row 22 status line, showing `-- Equip preview --` and one row per carried entry (`1`–`4`).
 Each occupied row shows `<inv>→<slot>` (1–8), the replaced part's name or `empty`, and non-zero stat deltas (or `same stats` when a replacement changes no stat), colored green when better and red when worse.
 Target slot prediction uses the same rule as attaching: the first free slot of the part's kind, else the attached part of that kind with the lowest integrity ratio (ties go to the last slot).
-When that rule would replace an attached part and 2+ slots take the part's kind (propulsion, weapons, utility), choosing the carried part opens `MODE_EQUIP_SLOT` instead: the header becomes `-- Replace which slot? --`, the loadout numbers only the slots that take the part, and there is one preview row per such slot (`<inv>→<slot>`, slot digit highlighted) with the deltas for replacing that slot. A slot digit attaches the part there (`TIME_SWAP`); `Esc` cancels with no time spent. A free slot of the kind, or the single power slot, still attaches at once.
+When every slot of a part's kind is full and 2+ slots accept it (propulsion, weapons, utility), choosing the carried part opens `MODE_EQUIP_SLOT` instead of swapping immediately: the header becomes `-- Replace slot --`, the loadout numbers only the matching slots, and each matching slot gets a preview row (`<inv>→<slot>`, slot digit highlighted) showing the deltas for replacing it. Pressing one of those slot digits attaches the part there (`TIME_SWAP`); other keys are ignored and `Esc` cancels with no time spent. Parts with a free slot of their kind, or power cells (one slot), still attach immediately.
 Non-weapon deltas (`mv` move cost, `ev` evade, `rg` regen, `en` energy capacity, `si` sight, `ai` aim, `sh` shield, `sv` salvage) come from a side-effect-free trial recompute of derived stats; armor (`ar`) is taken directly from the part, and repair (`rp`) is shown as a `+` or `-` sign only.
 Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accuracy) are always shown, measured against all zeros for an empty weapon slot (higher per-shot energy cost is worse, so positive `e` deltas are colored red), and fit within the 18-cell delta area for every weapon pair or empty slot.
 
