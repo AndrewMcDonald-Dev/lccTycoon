@@ -8,6 +8,7 @@
 ;   'c'  ui_draw with st_mode = MODE_CLOSE (10)
 ;   'M'  MODE_LOG overlay with 8 colored messages oldest->newest
 ;   'L'  MODE_LOOK panel descriptions: robot, item, remembered door, unknown, stairs, player floor, never-seen item on a remembered tile
+;   'D'  [LOW] marker: below 30% integrity, beats [HOLD]; not at exactly 30%
 ;   'H'  MODE_TOGGLE 1-3 digits + st_wpn_off dimmed/[HOLD] + target hit chance ignoring held weapons
 ;   'S'  row 22 status line: all 4 AUTO_* actions + 1/2/0 visible hostiles (excluding Tinker)
 ;   't'  ui_title (next frame key decides return value -> drv_ret)
@@ -72,6 +73,9 @@ drv_main:
         mov r1, 'H'
         cmp r0, r1
         brz drv_case_hold_fire
+        mov r1, 'D'
+        cmp r0, r1
+        brz drv_case_low_part
         mov r1, 'S'
         cmp r0, r1
         brz drv_case_status_row
@@ -518,6 +522,31 @@ drv_case_look_panel:
         ; Frame 7: the same item once seen: look names it
         mov r0, 1
         st r0, st_item_seen
+        bl drv_draw_frame
+        halt
+
+; ---- 'D': [LOW] marker on badly damaged loadout parts -------------
+drv_case_low_part:
+        ; Cell Pack 4/15 (26% -> LOW), Rivet Gun 3/12 held (25% -> LOW beats HOLD),
+        ; Spark Prod held at 11/15 (HOLD only); then nothing held, Cell Pack 5/15,
+        ; Rivet Gun 4/12 (33%) and Stub Legs 6/20 (exactly 30%): no LOW anywhere
+        lea r0, st_slots
+        mov r1, 4
+        str r1, r0, 5
+        mov r1, 3
+        str r1, r0, 7
+        mov r0, 24              ; slots 3 and 4 held
+        st r0, st_wpn_off
+        bl drv_draw_frame
+        lea r0, st_slots
+        mov r1, 5
+        str r1, r0, 5
+        mov r1, 0
+        st r1, st_wpn_off
+        mov r1, 4
+        str r1, r0, 7
+        mov r1, 6
+        str r1, r0, 3
         bl drv_draw_frame
         halt
 

@@ -293,7 +293,7 @@
       "expect": {
         "memory": { "st_wpn_off": 0 },
         "screen": { "notContains": ["[HOLD]"] },
-        "frames": [{ "frame": 72, "screen": { "contains": ["Rivet Gun", "[HOLD]"], "notContains": ["Rivet Gun destroyed!"] } }, { "frame": 73, "screen": { "contains": ["Rivet Gun destroyed!"], "notContains": ["[HOLD]"] } }]
+        "frames": [{ "frame": 72, "memory": { "st_wpn_off": 8 }, "screen": { "contains": ["Rivet Gun    █░░░░░░░ 1  [LOW]"], "notContains": ["Rivet Gun destroyed!"] } }, { "frame": 73, "screen": { "contains": ["Rivet Gun destroyed!"], "notContains": ["[HOLD]"] } }]
       }
     },
     {
