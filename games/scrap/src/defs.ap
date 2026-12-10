@@ -472,6 +472,7 @@
         .define REINF_AFTER     150     ; after a wave st_alarm drops to ALARM_MAX - REINF_AFTER
         .define REINF_MIN_DIST  12      ; wave robots spawn at least this far from the player, out of view
         .define REINF_ALERT     60      ; E_ALERT of a wave robot (long enough to cross the floor)
+        .define REST_WAVE_TURNS 10      ; 'z' rest stops (or will not start) once st_alarm >= ALARM_MAX - this
 
 ; ---- score -----------------------------------------------------------------------
         .define SCORE_DEPTH     100     ; per depth climbed above 10

@@ -125,8 +125,8 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `<up> <down> <left> <right>` | map | move/bump N S W E (arrives as 27 91 65..68) |
 | `H J K L Y U B N` (`Shift+vi-key`) | map | run in direction (`AUTO_RUN`) until blocked, door, junction, item, hostile, message, or key |
 | `.` or `<space>` | map | wait (TIME_WAIT) |
-| `z` | map | rest (`AUTO_REST`) until energy full and repairs done (stops on hostile, message, or key) |
-| `o` | map | auto-explore (`AUTO_EXPLORE`) toward nearest unexplored tile |
+| `z` | map | rest (`AUTO_REST`) until energy full and repairs done (`Rest complete.`); stops on hostile, message, or key, and stops or refuses within `REST_WAVE_TURNS` of the next reinforcement wave (`st_alarm >= ALARM_MAX - REST_WAVE_TURNS`) |
+| `o` | map | auto-explore (`AUTO_EXPLORE`) toward nearest unexplored tile. Any automatic action stopped by a visible hostile without its own sighting message posts `Hostile in view.`; run/travel/explore/goto stopped by `AUTO_MAX_STEPS` post `Auto-move step limit reached.` |
 | `t` | map | auto-travel (`AUTO_TRAVEL`) toward known `<` stairs |
 | `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
 | `g` | map | pick up the part on your tile into the inventory |
