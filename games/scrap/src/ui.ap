@@ -2641,8 +2641,8 @@ ui_dt_done:
 ; ---- robot inspect (fp = ui_draw_target frame: fp-1 row_ptr, fp-2 erec, fp-3 trec)
 ; Row PR_TGT  col 13: state word (Armed > Stunned > Fleeing > Hunting > Idle);
 ;             col 21: "Acts in N" (N = E_NEXT - st_ply_next, clamped >= 0).
-; Row PR_TGT+1 col 17: "Spd S Dmg a-b Rn" (ET_RANGE 0: "Spd S No attack").
-; Max widths: col 13+7, col 21+9, col 17+18 = 35 (fits the 35-column panel).
+; Row PR_TGT+1 col 17: "Spd S Dmg a-b Rn" (ET_RANGE 0: "Spd S No attack"; ET_SPEED 0: "No move ...").
+; Max widths: col 13+7, col 21+11, col 17+18 = 35 (fits the 35-column panel).
 ; All registers preserved.
 ui_dt_inspect:
         push r0
@@ -2696,10 +2696,18 @@ ui_di_tok:
         mov r1, SCR_COLS+17
         add r0, r0, r1
         ldr r4, fp, -3          ; trec
+        ldr r2, r4, ET_SPEED
+        cmp r2, 0
+        brnz ui_di_spd
+        lea r2, ui_s_nomove     ; ET_SPEED 0 (Watcher): never moves
+        bl ui_put_pstr
+        br ui_di_atk
+ui_di_spd:
         lea r2, ui_s_spd
         bl ui_put_pstr
         ldr r2, r4, ET_SPEED
         bl ui_put_num
+ui_di_atk:
         ldr r1, r4, ET_RANGE
         cmp r1, 0
         brnz ui_di_dmg
@@ -4183,6 +4191,7 @@ ui_s_spd:         .pstring "Spd "
 ui_s_dmg:         .pstring " Dmg "
 ui_s_rng:         .pstring " R"
 ui_s_noatk:       .pstring " No attack"
+ui_s_nomove:      .pstring "No move"
 ui_s_sp_dist:     .pstring "  Dist "
 ui_st_rock:       .pstring "Rock"
 ui_st_floor:      .pstring "Floor"

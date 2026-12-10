@@ -2,8 +2,8 @@
   "game": "robot_inspect_driver.ap",
   "scenarios": [
     {
-      "name": "robot inspect: state word (Armed > Stunned > Fleeing > Hunting > Idle, Armed in A_BAD), TU until its next action vs st_ply_next (clamped at 0), speed/damage/range or No attack; the longest row ends at the panel's last column",
-      "frames": 6,
+      "name": "robot inspect: state word (Armed > Stunned > Fleeing > Hunting > Idle, Armed in A_BAD), TU until its next action vs st_ply_next (clamped at 0), speed/damage/range or No attack, No move for speed 0; the longest row ends at the panel's last column",
+      "frames": 7,
       "expect": {
         "status": "halted",
         "frames": [
@@ -59,6 +59,15 @@
               "matches": [
                 "^ {65}Hatch Warden Idle    Acts in 80 *$",
                 "^ {65}\\S{10} 50/80 Spd 150 No attack *$"
+              ]
+            }
+          },
+          {
+            "frame": 5,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Hunting Acts in 40 *$",
+                "^ {65}\\S{10} 50/80 No move Dmg 5-9 R6 *$"
               ]
             }
           }

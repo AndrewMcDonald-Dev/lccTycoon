@@ -1,10 +1,10 @@
 ; Unit driver: robot inspect in the target panel (ui_draw_target, MODE_TARGET).
 ; One robot in slot 0, a stub type record (Hatch Warden-sized: 12-char name,
 ; Spd 150, Dmg 5-9). st_ply_next = 1000. One presented frame per case
-; (drv_cases: E_STATE, E_FLAGS, E_NEXT, ET_RANGE; E_STATE -1 ends):
+; (drv_cases: E_STATE, E_FLAGS, E_NEXT, ET_RANGE, ET_SPEED; E_STATE -1 ends):
 ;   0 hunting, acts in 40, R6           1 armed + stunned -> Armed, E_NEXT < ply_next -> 0
 ;   2 stunned (hunting)                 3 fleeing, acts in 0 (tie)
-;   4 idle, range 0 -> No attack
+;   4 idle, range 0 -> No attack       5 speed 0 (Watcher) -> No move
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -43,8 +43,10 @@ drv_loop:
         ldr r0, r4, 3
         lea r1, drv_type
         str r0, r1, ET_RANGE
+        ldr r0, r4, 4
+        str r0, r1, ET_SPEED
         bl drv_frame
-        add r4, r4, 4
+        add r4, r4, 5
         br drv_loop
 drv_end:
         halt
@@ -78,21 +80,31 @@ drv_cases:
         .word 0
         .word 1040
         .word 6
+        .word 150
         .word ES_HUNT
         .word EF_ARMED|EF_STUNNED
         .word 990
         .word 1
+        .word 150
         .word ES_HUNT
         .word EF_STUNNED
         .word 1100
         .word 1
+        .word 150
         .word ES_FLEE
         .word 0
         .word 1000
         .word 1
+        .word 150
         .word ES_IDLE
         .word 0
         .word 1080
+        .word 0
+        .word 150
+        .word ES_HUNT
+        .word 0
+        .word 1040
+        .word 6
         .word 0
         .word -1
 
