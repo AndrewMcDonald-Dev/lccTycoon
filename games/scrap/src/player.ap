@@ -1452,16 +1452,21 @@ ply_equip:
         mov r0, TIME_SWAP
         bl ply_act
         br ply_eq_ret
-ply_eq_none:                    ; -1: empty entry, or a part with no slot kind (PT_SCRAP)
+ply_eq_none:                    ; -1: bad index, empty entry, or carried PT_SCRAP (no slot kind)
         lea r0, ply_s_noinv
+        cmp r1, 0
+        brn ply_eq_fail
+        cmp r1, NUM_INV-1
+        brgt ply_eq_fail
         sll r1, SLOT_SHIFT
         push r2
         lea r2, st_inv
         add r1, r1, r2
-        pop r2
         ldr r1, r1, S_PART
-        cmp r1, PART_NONE
-        brz ply_eq_fail
+        mov r2, PT_SCRAP
+        cmp r1, r2
+        pop r2
+        brnz ply_eq_fail
         lea r0, ply_s_noattach
 ply_eq_fail:
         bl ply_fail_msg
@@ -2047,7 +2052,7 @@ ply_s_dot:      .pstring "."
 ply_s_noitem:   .pstring "Nothing here to pick up."
 ply_s_invfull:  .pstring "Inventory full."
 ply_s_noinv:    .pstring "No carried part there."
-ply_s_noattach: .pstring "Scrap can't be attached; recycle it."
+ply_s_noattach: .pstring "Scrap can't be attached; recycle it or use at a bay."
 ply_s_slotemp:  .pstring "Slot is empty."
 ply_s_noroom:   .pstring "No room to drop that here."
 ply_s_notgt:    .pstring "No targets in sight."

@@ -108,6 +108,18 @@ drv_clr_lp:
         sub r2, r2, 1
         brp drv_clr_lp
         st r0, drv_clear_or
+        ; act_kill on a free record leaves no wreck; act_clear restarted the ring at 0
+        mov r0, 5
+        bl act_kill
+        ld r0, act_wreck_head
+        st r0, drv_head_free
+        ld r0, st_wrecks
+        st r0, drv_free_x
+        mov r1, 15
+        mov r2, 3
+        bl drv_kill_xy
+        ld r0, st_wrecks
+        st r0, drv_after_clear_x
 
         ; ---- broken scrap catalog entry
         mov r0, PT_SCRAP
@@ -192,6 +204,75 @@ drv_rand_next:
         st r0, drv_recycled
         ld r0, st_core_hp
         st r0, drv_core_after
+
+        ; ---- ply_equip: bad index -> "No carried part..." even with st_inv[-1]
+        ; (the last loadout slot) holding a part; carried scrap -> the scrap refusal
+        lea r1, st_slots
+        mov r0, PT_SCRAP
+        str r0, r1, (NUM_SLOTS-1)*SLOT_SIZE+S_PART
+        mov r0, -1
+        bl ply_equip
+        bl drv_last_msg_char
+        st r0, drv_eq_neg
+        mov r0, NUM_INV
+        bl ply_equip
+        bl drv_last_msg_char
+        st r0, drv_eq_big
+        bl prt_init             ; real loadout back, inventory empty
+        mov r0, PT_SCRAP
+        mov r1, SCRAP_DROP_HP
+        bl prt_inv_add
+        bl ply_equip
+        bl drv_last_msg_char
+        st r0, drv_eq_scrap
+
+        ; ---- a Sapper blast that destroys a part drops scrap after its walls turn to
+        ; rubble: corridor y=10, x=5..15; every floor tile within 2 of the player at
+        ; (10,10) holds an item, so only the rubble the blast at (11,10) makes is free.
+        ; Retries until the blast destroys the single 1-hp part (it may hit the core).
+drv_bl_try:
+        ld r0, drv_bl_tries
+        add r0, r0, 1
+        st r0, drv_bl_tries
+        bl drv_corridor
+        bl itm_clear
+        mov r4, 8
+drv_bl_fill:
+        mov r0, r4
+        mov r1, 10
+        mov r2, PT_RIVET_GUN
+        mov r3, 5
+        bl itm_place
+        add r4, r4, 1
+        mov r3, 13
+        cmp r4, r3
+        brlt drv_bl_fill
+        bl drv_strip_loadout
+        lea r1, st_slots
+        mov r0, PT_RIVET_GUN
+        str r0, r1, SLOT_WEAP0*SLOT_SIZE+S_PART
+        mov r0, 1
+        str r0, r1, SLOT_WEAP0*SLOT_SIZE+S_HP
+        bl prt_recalc
+        mov r0, CORE_MAX
+        st r0, st_core_hp
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        ld r2, st_stat_lost
+        mov r0, 11
+        mov r1, 10
+        push r2
+        mov r2, EN_SAPPER
+        bl cbt_blast
+        pop r2
+        ld r0, st_stat_lost
+        cmp r0, r2
+        brz drv_bl_try          ; core took it: again
+        bl drv_count_scrap
+        st r0, drv_bl_scrap
         halt
 
 ; ---- helpers -------------------------------------------------------------
@@ -213,6 +294,65 @@ drv_kill_xy:
         bl act_spawn
         bl act_kill
         pop lr
+        pop r0
+        ret
+
+; drv_last_msg_char () -> r0 = first char of the newest message
+drv_last_msg_char:
+        push r1
+        ld r0, st_msg_head
+        sll r0, MSG_SHIFT
+        lea r1, st_msg_text
+        add r1, r1, r0
+        ldr r0, r1, 0
+        pop r1
+        ret
+
+; drv_corridor: all T_WALL, floor at y=10, x=5..15
+drv_corridor:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r2, T_WALL
+drv_co_w:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_co_w
+        mov r0, 5
+        mov r1, 10
+drv_co_f:
+        mov r2, T_FLOOR
+        bl dun_set
+        add r0, r0, 1
+        mov r3, 16
+        cmp r0, r3
+        brlt drv_co_f
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_strip_loadout:
+        push r0
+        push r1
+        push r2
+        lea r0, st_slots
+        mov r1, 0
+        mov r2, NUM_SLOTS*SLOT_SIZE
+drv_sl_lp:
+        str r1, r0, 0
+        add r0, r0, 1
+        sub r2, r2, 1
+        brp drv_sl_lp
+        pop r2
+        pop r1
         pop r0
         ret
 
@@ -309,6 +449,14 @@ drv_attach:      .word 0
 drv_inv_part:    .word 0
 drv_recycled:    .word 0
 drv_core_after:  .word 0
+drv_head_free:   .word -1
+drv_free_x:      .word -1
+drv_after_clear_x: .word 0
+drv_eq_neg:      .word 0
+drv_eq_big:      .word 0
+drv_eq_scrap:    .word 0
+drv_bl_tries:    .word 0
+drv_bl_scrap:    .word -1
 
         .include "../../src/state.ap"
         .include "../../src/rng.ap"
@@ -318,6 +466,7 @@ drv_core_after:  .word 0
         .include "../../src/items.ap"
         .include "../../src/actors.ap"
         .include "../../src/combat.ap"
+        .include "../../src/player.ap"
         .include "../../src/render.ap"
         .include "../../src/ui.ap"
         .include "video.ap"

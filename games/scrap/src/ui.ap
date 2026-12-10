@@ -1258,7 +1258,7 @@ ui_deq_lp:
         lea r1, ui_pv_buf
         bl prt_preview
         cmp r0, -1
-        bre ui_deq_next
+        bre ui_deq_noatt        ; carried but no slot takes it (PT_SCRAP)
         ldr r1, fp, -1
         mov r3, A_DIM>>8
         sll r3, 8
@@ -1284,6 +1284,14 @@ ui_deq_lp:
         bl ui_put_str_n
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
+ui_deq_noatt:
+        lea r2, ui_s_eq_noatt
+        ldr r0, fp, -1
+        add r0, r0, UI_EQ_NAME
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        br ui_deq_next
 ui_deq_slot_empty:
         lea r2, ui_s_eq_empty
         add r0, r1, UI_EQ_NAME
@@ -2533,8 +2541,12 @@ ui_dt_lseen:
         ldr r0, fp, -1
         mov r1, SCR_COLS
         add r0, r0, r1
+        mov r1, r0
         bl ui_put_bracket_stat
+        cmp r0, r1
+        brz ui_dt_lb_none       ; nothing drawn (scrap): no gap
         add r0, r0, 2
+ui_dt_lb_none:
         ldr r2, fp, -5
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -4213,4 +4225,5 @@ ui_pv_tbl:
         .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
+ui_s_eq_noatt:  .pstring "can't attach"
 ui_s_eq_same:   .pstring "same stats"

@@ -2,19 +2,33 @@
   "game": "wrecks_scrap_driver.ap",
   "scenarios": [
     {
-      "name": "destroyed robots leave a red wreck on visible floor only, under stairs/items/robots; the 16-record ring wraps and act_clear empties it",
+      "name": "destroyed robots leave a red wreck on visible floor only, under stairs/items/robots; the 16-record ring wraps; act_clear empties it and restarts it at record 0; killing a free record leaves no wreck",
       "keys": "_ _",
       "expect": {
         "status": "halted",
         "frames": [
           {
             "frame": 0,
-            "screen": { "matches": ["^║··%·<·/···f"] },
-            "colors": { "matches": ["^...r.Y.w...C"] }
+            "screen": {
+              "matches": [
+                "^║··%·<·/···f"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^...r.Y.w...C"
+              ]
+            }
           }
         ],
         "memory": {
-          "drv_wrap_x": 13, "drv_wrap_y": 4, "drv_rec1_x": 5, "drv_clear_or": 0
+          "drv_wrap_x": 13,
+          "drv_wrap_y": 4,
+          "drv_rec1_x": 5,
+          "drv_clear_or": 0,
+          "drv_head_free": 0,
+          "drv_free_x": 0,
+          "drv_after_clear_x": 15
         }
       }
     },
@@ -24,10 +38,43 @@
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_scrap_info": 1, "drv_scrap_kind": 0, "drv_rand_bad_n": 0,
-          "drv_scrap_none": 0, "drv_drop_idx": 0, "drv_drop_part": 27, "drv_drop_hp": 1, "drv_scrap_two": 2,
-          "drv_heal": 3, "drv_attach_slot": -1, "drv_attach": -1, "drv_inv_part": 27,
-          "drv_recycled": 3, "drv_core_after": 13
+          "drv_scrap_info": 1,
+          "drv_scrap_kind": 0,
+          "drv_rand_bad_n": 0,
+          "drv_scrap_none": 0,
+          "drv_drop_idx": 0,
+          "drv_drop_part": 27,
+          "drv_drop_hp": 1,
+          "drv_scrap_two": 2,
+          "drv_heal": 3,
+          "drv_attach_slot": -1,
+          "drv_attach": -1,
+          "drv_inv_part": 27,
+          "drv_recycled": 3,
+          "drv_core_after": 13
+        }
+      }
+    },
+    {
+      "name": "ply_equip: an out-of-range index says no carried part (never reads st_inv[-1]); carried scrap gets the scrap refusal",
+      "keys": "_ _",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_eq_neg": 78,
+          "drv_eq_big": 78,
+          "drv_eq_scrap": 83
+        }
+      }
+    },
+    {
+      "name": "a Sapper blast that destroys a part drops its scrap on rubble the same blast opened when every nearby floor tile holds an item",
+      "keys": "_ _",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_bl_tries": 1,
+          "drv_bl_scrap": 1
         }
       }
     }
