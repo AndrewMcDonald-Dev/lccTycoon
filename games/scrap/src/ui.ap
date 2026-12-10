@@ -674,6 +674,9 @@ ui_da_scale:
 ;   fp-5  hp
 ;   fp-6  st_wpn_off shifted right by i
 ;   fp-7  is_held (1 if occupied weapon slot has st_wpn_off bit set)
+;   fp-8  catalog rec of the slot's part
+; Marker at row_ptr + 28: [LOW] (A_BAD) when hp*10 < max*3 (the red-bar band),
+; else [HOLD] (A_WARN) for a held weapon.
 ui_draw_loadout:
         push r0
         push r1
@@ -683,7 +686,7 @@ ui_draw_loadout:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 7
+        sub sp, sp, 8
 
         str r0, fp, -1          ; row_ptr
         ldr r0, r1, UI_ST_MODE
@@ -778,6 +781,7 @@ ui_dl_puttag:
         cmp r0, 0
         brz ui_dl_fallback
         mov r4, r0              ; r4 = catalog rec
+        str r4, fp, -8
         ; name at row_ptr + 3; dimmed if held
         ldr r0, fp, -1
         add r0, r0, 3
@@ -813,16 +817,30 @@ ui_dl_bar:
         ; hp number after the bar
         add r0, r0, 9
         bl ui_put_num
-        ; held weapon marker at row_ptr + 28
+        ; marker at row_ptr + 28: [LOW] if hp*10 < max*3, else [HOLD] if held
+        ldr r2, fp, -5          ; hp
+        ldr r4, fp, -8
+        ldr r1, r4, P_MAXHP
+        mov r4, 3
+        mul r1, r4              ; max * 3
+        mov r4, 10
+        mul r2, r4              ; hp * 10
+        cmp r2, r1
+        brlt ui_dl_low
         ldr r2, fp, -7
         cmp r2, 0
         brz ui_dl_next
+        lea r2, ui_s_hold
+        mov r3, A_WARN>>8
+        br ui_dl_mark
+ui_dl_low:
+        lea r2, ui_s_low
+        mov r3, A_BAD>>8
+ui_dl_mark:
+        sll r3, 8
         ldr r0, fp, -1
         mov r1, 28
         add r0, r0, r1
-        lea r2, ui_s_hold
-        mov r3, A_WARN>>8
-        sll r3, 8
         bl ui_put_pstr
         br ui_dl_next
 
@@ -3913,6 +3931,7 @@ ui_s_inv:         .pstring "-- Carried --"
 ui_s_tgt:         .pstring "-- Target --"
 ui_s_look_hdr:    .pstring "-- Look --  "
 ui_s_hold:        .pstring "[HOLD]"
+ui_s_low:         .pstring "[LOW]"
 ui_s_hit:         .pstring "Hit "
 ui_s_pct_dist:    .pstring "%  Dist "
 ui_s_lowe:        .pstring "Low energy  Dist "

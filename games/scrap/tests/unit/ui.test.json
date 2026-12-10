@@ -316,6 +316,48 @@
       }
     },
     {
+      "name": "[LOW] marker in A_BAD below 30% integrity (beats [HOLD]); none at 30% or above",
+      "keys": "D _",
+      "expect": {
+        "status": "halted",
+        "maxStepsPerFrame": 120000,
+        "frames": [
+          {
+            "frame": 0,
+            "screen": {
+              "contains": [
+                "P Stub Legs    ████████ 20",
+                "E Cell Pack    ██░░░░░░ 4  [LOW]",
+                "W Rivet Gun    ██░░░░░░ 3  [LOW]",
+                "W Spark Prod   █████░░░ 11 [HOLD]"
+              ],
+              "notContains": ["3  [HOLD]"]
+            },
+            "colors": {
+              "lines": {
+                "5": "                                                                KC wwwwwwwww    GGGGGGGG ww",
+                "7": "                                                                KC wwwwwwwww    RRKKKKKK w  RRRRR",
+                "8": "                                                                KK KKKKKKKKK    RRKKKKKK K  RRRRR",
+                "9": "                                                                KK KKKKKKKKKK   GGGGGKKK KK YYYYYY"
+              }
+            }
+          },
+          {
+            "frame": 1,
+            "screen": {
+              "contains": [
+                "P Stub Legs    ██░░░░░░ 6",
+                "E Cell Pack    ██░░░░░░ 5",
+                "W Rivet Gun    ██░░░░░░ 4",
+                "W Spark Prod   █████░░░ 11"
+              ],
+              "notContains": ["[LOW]", "[HOLD]"]
+            }
+          }
+        ]
+      }
+    },
+    {
       "name": "MODE_TOGGLE digits + held-weapon dimmed/[HOLD] marker + target hit chance ignores held weapons",
       "keys": "H _",
       "expect": {
