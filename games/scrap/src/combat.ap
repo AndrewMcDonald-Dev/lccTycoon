@@ -17,7 +17,8 @@
 ;; cbt_enemy_attack  r0=enemy index             -> -        that enemy attacks the player. AI_SAPPER: if not EF_BLOWN, sets EF_BLOWN, clears st_target if matching, act_kill (no kill/drop),
 ;;                   calls cbt_blast. Others: hit = cbt_hit_chance(ET_ACC, dist) - st_evade (>= HIT_MIN); damage rng_range(ET_DMIN..ET_DMAX) → prt_damage (-2 = fully absorbed by Barrier,
 ;;                   no Leech drain; else reports dealt = rolled - st_absorbed with armor reduction, mentions absorption; EN_LEECH drains min(LEECH_DRAIN, st_energy)); posts "<part> destroyed!"
-;;                   if prt_damage destroyed a part, or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
+;;                   and drops PT_SCRAP (SCRAP_DROP_HP) at the player via itm_place if prt_damage destroyed a part (cbt_blast and cbt_strike too),
+;;                   or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
 ;; cbt_damage_enemy  r0=enemy index r1=damage   -> r0=1 destroyed, 0 still alive. On survival: alerts via act_alert (skipped for blast collateral from cbt_blast). On destruction:
 ;;                   message "<name> destroyed." (A_GOOD), st_kills++ (skipped if EF_REINF), clears st_target if matching. AI_SAPPER with EF_BLOWN clear sets EF_BLOWN, calls act_kill
 ;;                   then cbt_blast (no drop; still detonates if EF_REINF). Others without EF_REINF and with non-empty ET_DROP roll min(100, ET_DROP_PCT + st_salvage)% to itm_place one
@@ -689,8 +690,12 @@ cbt_pph_attr:
         .pool
 
 ; cbt_post_part_dest (r0=destroyed_pid): if > 0 posts "<part> destroyed!" in A_BAD
+; and drops PT_SCRAP at SCRAP_DROP_HP on the player's tile (itm_place; none if the pool is full)
 cbt_post_part_dest:
         push r0
+        push r1
+        push r2
+        push r3
         push lr
         cmp r0, 0
         brp cbt_ppd_go
@@ -703,8 +708,16 @@ cbt_ppd_go:
         mov r0, A_BAD>>8
         sll r0, 8
         bl ui_msg_attr
+        ld r0, st_px
+        ld r1, st_py
+        mov r2, PT_SCRAP
+        mov r3, SCRAP_DROP_HP
+        bl itm_place
 cbt_ppd_done:
         pop lr
+        pop r3
+        pop r2
+        pop r1
         pop r0
         ret
 

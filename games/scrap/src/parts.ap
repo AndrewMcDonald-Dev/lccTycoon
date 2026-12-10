@@ -15,7 +15,8 @@
 ;;                   P_M_EVADE), st_mtype (shared MT_* of all attached propulsion, 0 if none or mixed), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP;
 ;;                   clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus (targeting), st_repair_turns (best repair part), st_shield and st_salvage
 ;;                   (best matching P_U_VALUE, 0 none)
-;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_COUNT
+;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_ID_MAX (PT_SCRAP = PART_COUNT+1 is broken scrap:
+;;                   PK_NONE, tier 0, never attachable or random loot; recycles for 1 + RECYCLE_BASE)
 ;; prt_name         r0=part id       -> r0=name string ("-" for PART_NONE / invalid)
 ;; prt_kind         r0=part id       -> r0=PK_* (PK_NONE for invalid)
 ;; prt_slot_kind    r0=slot          -> r0=PK_* that slot 0..NUM_SLOTS-1 accepts
@@ -368,7 +369,7 @@ prt_info:
         push r1
         cmp r0, 1
         brlt prt_info_bad
-        mov r1, PART_COUNT
+        mov r1, PART_ID_MAX
         cmp r0, r1
         brgt prt_info_bad
         sub r0, r0, 1
@@ -1586,6 +1587,7 @@ prt_n_23:       .string "Aim Gyro"
 prt_n_24:       .string "Jolt Caster"
 prt_n_25:       .string "Barrier Grid"
 prt_n_26:       .string "Salvage Rig"
+prt_n_27:       .string "Scrap"
 
 ; ---- part catalog (PART_COUNT = 26 records × PART_SIZE = 16 words) ----------
 ; Fields: P_KIND, P_NAME, P_CELL, P_MAXHP, P_TIER, P_COVER, P_S0..P_S5, 4 pad
@@ -1916,3 +1918,13 @@ prt_catalog:
         .word UT_SALVAGE
         .word 25
         .zero 8
+
+        ; 27: PT_SCRAP — broken scrap (dropped when an attached part is destroyed): no kind, tier 0, hp 1;
+        ; outside PART_COUNT so prt_random_part/prt_random_tier never pick it; recycles for 1 + RECYCLE_BASE
+        .word PK_NONE
+        .word prt_n_27
+        .word GL_SCRAP|A_SCRAP
+        .word SCRAP_DROP_HP
+        .word 0
+        .word 0
+        .zero 10

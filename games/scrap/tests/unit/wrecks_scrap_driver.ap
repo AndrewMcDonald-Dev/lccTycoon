@@ -1,0 +1,324 @@
+; Unit driver: robot wrecks (act_kill -> st_wrecks, render Layer 1b) and broken
+; scrap (PT_SCRAP: cbt_post_part_dest drop, not attachable, small recycle value,
+; never random loot).
+; Scene: open room, rows 0..4 / cols 0..23 visible, player at (20,3). Robots
+; killed with act_kill at:
+;   (3,2)  plain floor               -> '%' A_WRECK
+;   (5,2)  T_STAIRS                  -> stays '<'
+;   (7,2)  floor holding a Rivet Gun -> item '/' on top
+;   (9,2)  remembered (not visible)  -> no wreck
+;   (11,2) floor, a live Flit on it  -> robot 'f' on top
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 123
+        srand r0
+        lea r0, st_screen
+        bl video_bind
+        bl ui_init
+        bl prt_init
+        bl act_init
+        bl itm_clear
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        bl drv_make_open_room
+        mov r0, 20
+        st r0, st_px
+        mov r0, 3
+        st r0, st_py
+        ; rows 0..4, cols 0..23 visible; (9,2) only remembered
+        mov r1, 0
+drv_vis_y:
+        mov r0, 0
+drv_vis_x:
+        mov r2, FOV_VISIBLE|FOV_KNOWN
+        bl drv_set_fov
+        add r0, r0, 1
+        mov r3, 24
+        cmp r0, r3
+        brlt drv_vis_x
+        add r1, r1, 1
+        cmp r1, 5
+        brlt drv_vis_y
+        mov r0, 9
+        mov r1, 2
+        mov r2, FOV_KNOWN
+        bl drv_set_fov
+
+        ; stairs at (5,2), Rivet Gun at (7,2)
+        mov r0, 5
+        mov r1, 2
+        mov r2, T_STAIRS
+        bl dun_set
+        mov r0, 7
+        mov r1, 2
+        mov r2, PT_RIVET_GUN
+        mov r3, 10
+        bl itm_place
+
+        ; five kills
+        mov r1, 3
+        bl drv_kill_at
+        mov r1, 5
+        bl drv_kill_at
+        mov r1, 7
+        bl drv_kill_at
+        mov r1, 9
+        bl drv_kill_at
+        mov r1, 11
+        bl drv_kill_at
+        ; a live Flit standing on the (11,2) wreck
+        mov r0, EN_FLIT
+        mov r1, 11
+        mov r2, 2
+        bl act_spawn
+
+        bl ren_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+
+        ; ---- ring: 12 more kills at (13,4) -> record 0 (was (3,2)) is overwritten
+        mov r4, 12
+drv_ring_lp:
+        mov r1, 13
+        mov r2, 4
+        bl drv_kill_xy
+        sub r4, r4, 1
+        brp drv_ring_lp
+        ld r0, st_wrecks
+        st r0, drv_wrap_x
+        lea r1, st_wrecks
+        ldr r0, r1, 1
+        st r0, drv_wrap_y
+        ldr r0, r1, 2           ; record 1 still (5,2)
+        st r0, drv_rec1_x
+        ; act_clear zeroes every wreck
+        bl act_clear
+        lea r1, st_wrecks
+        mov r2, MAX_WRECKS*WRECK_SIZE
+        mov r0, 0
+drv_clr_lp:
+        ldr r3, r1, 0
+        or r0, r3
+        add r1, r1, 1
+        sub r2, r2, 1
+        brp drv_clr_lp
+        st r0, drv_clear_or
+
+        ; ---- broken scrap catalog entry
+        mov r0, PT_SCRAP
+        bl prt_info
+        cmp r0, 0
+        brz drv_noinfo
+        mov r0, 1
+drv_noinfo:
+        st r0, drv_scrap_info
+        mov r0, PT_SCRAP
+        bl prt_kind
+        st r0, drv_scrap_kind
+
+        ; prt_random_part / prt_random_tier never pick it (250 rolls each at depth 1 / tier 1)
+        mov r4, 250
+        mov r3, 0
+drv_rand_lp:
+        mov r0, 1
+        bl prt_random_part
+        mov r1, PART_COUNT
+        cmp r0, r1
+        brgt drv_rand_bad
+        mov r0, 1
+        bl prt_random_tier
+        cmp r0, r1
+        brgt drv_rand_bad
+        br drv_rand_next
+drv_rand_bad:
+        add r3, r3, 1
+drv_rand_next:
+        sub r4, r4, 1
+        brp drv_rand_lp
+        st r3, drv_rand_bad_n
+
+        ; ---- destroyed attached part drops scrap on the player's tile
+        bl itm_clear
+        mov r0, -1              ; nothing destroyed -> no drop
+        bl cbt_post_part_dest
+        bl drv_count_scrap
+        st r0, drv_scrap_none
+        mov r0, PT_RIVET_GUN
+        bl cbt_post_part_dest
+        ld r0, st_px
+        ld r1, st_py
+        bl itm_at
+        st r0, drv_drop_idx
+        sll r0, ITEM_SHIFT
+        lea r1, st_items
+        add r1, r1, r0
+        ldr r0, r1, I_PART
+        st r0, drv_drop_part
+        ldr r0, r1, I_HP
+        st r0, drv_drop_hp
+        mov r0, PT_SPARK_PROD   ; a second loss: lands on a nearby free tile
+        bl cbt_post_part_dest
+        bl drv_count_scrap
+        st r0, drv_scrap_two
+
+        ; ---- carried scrap: no slot, recycles for 1 + RECYCLE_BASE
+        mov r0, PT_SCRAP
+        mov r1, SCRAP_DROP_HP
+        bl prt_inv_add
+        st r0, drv_inv_idx
+        mov r1, 10
+        st r1, st_core_hp
+        bl prt_recycle_heal
+        st r0, drv_heal
+        ld r0, drv_inv_idx
+        bl prt_attach_slot
+        st r0, drv_attach_slot
+        ld r0, drv_inv_idx
+        bl prt_attach
+        st r0, drv_attach
+        ld r0, drv_inv_idx
+        sll r0, SLOT_SHIFT
+        lea r1, st_inv
+        add r1, r1, r0
+        ldr r0, r1, S_PART
+        st r0, drv_inv_part     ; still carried
+        ld r0, drv_inv_idx
+        bl prt_recycle
+        st r0, drv_recycled
+        ld r0, st_core_hp
+        st r0, drv_core_after
+        halt
+
+; ---- helpers -------------------------------------------------------------
+; drv_kill_at: r1=x -> spawn a Flit at (x,2) and act_kill it
+drv_kill_at:
+        push r2
+        mov r2, 2
+        push lr
+        bl drv_kill_xy
+        pop lr
+        pop r2
+        ret
+
+; drv_kill_xy: r1=x r2=y -> spawn a Flit there and act_kill it (registers preserved)
+drv_kill_xy:
+        push r0
+        push lr
+        mov r0, EN_FLIT
+        bl act_spawn
+        bl act_kill
+        pop lr
+        pop r0
+        ret
+
+; drv_count_scrap () -> r0 = floor items that are PT_SCRAP
+drv_count_scrap:
+        push r1
+        push r2
+        push r3
+        push r4
+        mov r4, PT_SCRAP
+        lea r1, st_items
+        mov r2, MAX_ITEMS
+        mov r0, 0
+drv_cs_lp:
+        ldr r3, r1, I_PART
+        cmp r4, r3
+        brnz drv_cs_next
+        add r0, r0, 1
+drv_cs_next:
+        add r1, r1, ITEM_SIZE
+        sub r2, r2, 1
+        brp drv_cs_lp
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; r0=x r1=y r2=fov value
+drv_set_fov:
+        push r1
+        push r3
+        sll r1, MAP_SHIFT
+        add r1, r1, r0
+        lea r3, st_fov
+        add r3, r3, r1
+        str r2, r3, 0
+        pop r3
+        pop r1
+        ret
+
+drv_make_open_room:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r2, T_WALL
+drv_mor_w:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_mor_w
+        mov r1, 1
+drv_mor_y:
+        mov r0, 1
+drv_mor_x:
+        mov r2, T_FLOOR
+        bl dun_set
+        add r0, r0, 1
+        mov r3, MAP_W-1
+        cmp r0, r3
+        brlt drv_mor_x
+        add r1, r1, 1
+        mov r3, MAP_H-1
+        cmp r1, r3
+        brlt drv_mor_y
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_k_mapsize:   .word MAP_SIZE
+drv_wrap_x:      .word 0
+drv_wrap_y:      .word 0
+drv_rec1_x:      .word 0
+drv_clear_or:    .word -1
+drv_scrap_info:  .word 0
+drv_scrap_kind:  .word -1
+drv_rand_bad_n:  .word -1
+drv_scrap_none:  .word -1
+drv_drop_idx:    .word -1
+drv_drop_part:   .word 0
+drv_drop_hp:     .word 0
+drv_scrap_two:   .word 0
+drv_inv_idx:     .word -1
+drv_heal:        .word 0
+drv_attach_slot: .word 0
+drv_attach:      .word 0
+drv_inv_part:    .word 0
+drv_recycled:    .word 0
+drv_core_after:  .word 0
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"
+        .include "../../src/combat.ap"
+        .include "../../src/render.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

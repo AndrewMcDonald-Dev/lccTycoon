@@ -1965,7 +1965,7 @@ ui_ptbl_attrs:
 ; ---- helper: ui_kind_char (r0=PK_*) -> r0='P'|'E'|'W'|'U'|'?' -------
 ui_kind_char:
         push r1
-        cmp r0, PK_PROP
+        cmp r0, PK_NONE         ; PK_NONE = broken scrap (PT_SCRAP) -> GL_SCRAP
         brlt ui_kc_unk
         cmp r0, PK_UTIL
         brgt ui_kc_unk
@@ -2107,12 +2107,15 @@ ui_dps_done:
         .pool
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
-; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat.
+; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat; nothing for PK_NONE (scrap has no stat).
 ui_put_bracket_stat:
         push r1
         push r2
         push r3
         push lr
+        ldr r1, r4, P_KIND
+        cmp r1, PK_NONE
+        brz ui_pbs_out
         mov r3, A_DIM>>8
         sll r3, 8
         mov r1, '['
@@ -2139,6 +2142,7 @@ ui_put_bracket_stat:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
+ui_pbs_out:
         pop lr
         pop r3
         pop r2
@@ -3742,7 +3746,7 @@ ui_slot_letters:
         .word 'U'
 
 ui_kind_chars:
-        .word '?'
+        .word GL_SCRAP
         .word 'P'
         .word 'E'
         .word 'W'

@@ -1,0 +1,35 @@
+{
+  "game": "wrecks_scrap_driver.ap",
+  "scenarios": [
+    {
+      "name": "destroyed robots leave a red wreck on visible floor only, under stairs/items/robots; the 16-record ring wraps and act_clear empties it",
+      "keys": "_ _",
+      "expect": {
+        "status": "halted",
+        "frames": [
+          {
+            "frame": 0,
+            "screen": { "matches": ["^║··%·<·/···f"] },
+            "colors": { "matches": ["^...r.Y.w...C"] }
+          }
+        ],
+        "memory": {
+          "drv_wrap_x": 13, "drv_wrap_y": 4, "drv_rec1_x": 5, "drv_clear_or": 0
+        }
+      }
+    },
+    {
+      "name": "a destroyed attached part drops 1/1 broken scrap at the player; scrap is never random loot, never attaches, and recycles for core +3",
+      "keys": "_ _",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_scrap_info": 1, "drv_scrap_kind": 0, "drv_rand_bad_n": 0,
+          "drv_scrap_none": 0, "drv_drop_idx": 0, "drv_drop_part": 27, "drv_drop_hp": 1, "drv_scrap_two": 2,
+          "drv_heal": 3, "drv_attach_slot": -1, "drv_attach": -1, "drv_inv_part": 27,
+          "drv_recycled": 3, "drv_core_after": 13
+        }
+      }
+    }
+  ]
+}

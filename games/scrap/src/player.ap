@@ -44,7 +44,7 @@
 ;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile. Blocked → PR_NONE, no time.
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
-;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry → PR_NONE
+;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry or unattachable PT_SCRAP → message, PR_NONE
 ;; ply_remove        r0=slot       -> r0=PR_*  prt_detach; detached → message, TIME_SWAP; empty slot / inventory full → message, PR_NONE
 ;; ply_drop          r0=inv index  -> r0=PR_*  itm_place on the player's tile (or nearby), prt_inv_clear, message, TIME_DROP; empty entry / no room → PR_NONE
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
@@ -1438,9 +1438,10 @@ ply_pk_ret:
 ply_equip:
         push r1
         push lr
+        mov r1, r0              ; r1 = inv index (for the scrap check)
         bl prt_attach           ; r0 = slot 0..NUM_SLOTS-1, or -1
         cmp r0, 0
-        brn ply_eq_empty
+        brn ply_eq_none
         bl ply_clear_hold
         sll r0, SLOT_SHIFT
         lea r1, st_slots
@@ -1451,8 +1452,18 @@ ply_equip:
         mov r0, TIME_SWAP
         bl ply_act
         br ply_eq_ret
-ply_eq_empty:
+ply_eq_none:                    ; -1: empty entry, or a part with no slot kind (PT_SCRAP)
         lea r0, ply_s_noinv
+        sll r1, SLOT_SHIFT
+        push r2
+        lea r2, st_inv
+        add r1, r1, r2
+        pop r2
+        ldr r1, r1, S_PART
+        cmp r1, PART_NONE
+        brz ply_eq_fail
+        lea r0, ply_s_noattach
+ply_eq_fail:
         bl ply_fail_msg
 ply_eq_ret:
         pop lr
@@ -2036,6 +2047,7 @@ ply_s_dot:      .pstring "."
 ply_s_noitem:   .pstring "Nothing here to pick up."
 ply_s_invfull:  .pstring "Inventory full."
 ply_s_noinv:    .pstring "No carried part there."
+ply_s_noattach: .pstring "Scrap can't be attached; recycle it."
 ply_s_slotemp:  .pstring "Slot is empty."
 ply_s_noroom:   .pstring "No room to drop that here."
 ply_s_notgt:    .pstring "No targets in sight."
