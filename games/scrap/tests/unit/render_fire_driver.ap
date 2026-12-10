@@ -3,7 +3,7 @@
 ;   (12,2) Rifler = st_target (enemy 0)   (3,2) Rifler on the line
 ;   (6,2)  T_WALL on the line: shots are not blocked, so it is tinted like the rest
 ;   (8,2)  remembered only -> never tinted
-;   (5,0)  Rifler = enemy 2 (diagonal target in frame 2), (2,1)..(4,1) clear
+;   (5,0)  Rifler = enemy 2 (diagonal target, case b): inner line (1,2) (2,1) (3,1) (4,0)
 ;   (19,4) armed Sapper = enemy 3 (target in frame 3): its blast ring keeps
 ;          A_BLAST_BG, line tiles outside the ring are tinted
 ; First key picks the case: 'm' MODE_MAP with st_target 0 (no line);

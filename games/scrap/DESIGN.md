@@ -97,7 +97,7 @@ show digits 1-8; in MODE_TOGGLE the weapon rows (slots 3-5) show digits 1-3 high
 weapon the player can afford; `Low energy  Dist N` (`A_WARN`) when active in-range ranged
 weapons exist but none has enough energy; `Out of range  Dist N` when active ranged weapons
 are too short; `Weapons held  Dist N` (`A_WARN`) when all ranged weapons are holding fire;
-else `No ranged  Dist N`. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
+else `No ranged  Dist N`. In MODE_TARGET with a visible target, the viewport highlights the target with `A_TARGET_BG` (`BG_RED`) and tints every visible tile strictly between the player and target on the `fov_los` line (`fov_line`) with `A_FIRE_BG` (`BG_BLUE`, preserving glyph/fg); non-visible tiles stay untinted, existing backgrounds (strike zones, armed-Sapper blast rings, armed Sappers, stunned robots) win, and the whole line uses one color because shots are never blocked by walls or robots. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
 with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look --` to
 inspect what is under the cursor: a visible robot (same name/HP/hit preview as Target),
 else a floor item on a visible tile or a previously seen one on a remembered tile (name,
