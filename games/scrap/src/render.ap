@@ -10,9 +10,11 @@
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
 ;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
-;   enemies on visible tiles: ET_CELL of the type, A_ARMED_BG for armed Sappers
+;   enemies on visible tiles: ET_CELL of the type, A_STUN_BG for stunned robots (EF_STUNNED),
+;          A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
-;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE)
+;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
+;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG;
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
@@ -258,6 +260,14 @@ ren_en_vis:
         cmp r0, 0
         brz ren_en_next
         ldr r2, r0, ET_CELL
+        ldr r0, r4, E_FLAGS
+        and r0, r0, EF_STUNNED
+        brz ren_en_arm
+        ld r0, ren_m_nobg
+        and r2, r2, r0
+        ld r0, ren_bg_stun
+        or r2, r0
+ren_en_arm:
         ldr r0, r4, E_TYPE
         cmp r0, EN_SAPPER
         brnz ren_en_put
@@ -291,7 +301,7 @@ ren_en_next:
 ren_strikes:
         ldr r0, fp, -2
         cmp r0, 0
-        brz ren_target
+        brz ren_blasts
         push r4
         lea r4, st_enemies
         mov r3, MAX_ENEMIES
@@ -338,6 +348,65 @@ ren_sk_next:
         add r4, r4, r0
         sub r3, r3, 1
         brp ren_sk_lp
+        pop r4
+
+        ; ---- Layer 4c: armed Sapper blast areas ---------------------
+ren_blasts:
+        push r4
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+ren_bl_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_SAPPER
+        brnz ren_bl_next
+        ldr r0, r4, E_FLAGS
+        and r0, r0, EF_ARMED
+        brz ren_bl_next
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_bl_next         ; an unseen Sapper's blast area stays hidden
+        mov r1, -BLAST_RADIUS   ; dy
+ren_bl_y:
+        mov r0, -BLAST_RADIUS   ; dx
+ren_bl_x:
+        push r0
+        push r1
+        mov r2, r0
+        or r2, r1
+        brz ren_bl_skip         ; the Sapper's own tile keeps A_ARMED_BG
+        ldr r2, r4, E_X
+        add r0, r0, r2
+        ldr r2, r4, E_Y
+        add r1, r1, r2
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_bl_skip
+        ldr r2, r0, 0
+        ld r1, ren_m_nobg
+        and r2, r2, r1
+        ld r1, ren_bg_blast
+        or r2, r1
+        str r2, r0, 0
+ren_bl_skip:
+        pop r1
+        pop r0
+        add r0, r0, 1
+        cmp r0, BLAST_RADIUS
+        brlt ren_bl_x
+        bre ren_bl_x
+        add r1, r1, 1
+        cmp r1, BLAST_RADIUS
+        brlt ren_bl_y
+        bre ren_bl_y
+ren_bl_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        sub r3, r3, 1
+        brp ren_bl_lp
         pop r4
 
         ; ---- Layer 5: target / look highlight -----------------------
@@ -1024,5 +1093,7 @@ ren_c_player:   .word GL_PLAYER|A_PLAYER
 ren_m_nobg:     .word 0x0FFF
 ren_bg_armed:   .word A_ARMED_BG
 ren_bg_strike:  .word A_STRIKE_BG
+ren_bg_blast:   .word A_BLAST_BG
+ren_bg_stun:    .word A_STUN_BG
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY
