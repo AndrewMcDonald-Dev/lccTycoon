@@ -12,7 +12,8 @@
 ;;                   roll hit (P_W_ACC + st_acc_bonus), damage rng_range(DMIN..DMAX) via cbt_damage_enemy; P_W_FX == WFX_STUN on a surviving robot without EF_STUNNED sets EF_STUNNED
 ;;                   and adds STUN_TU to E_NEXT (act_think clears EF_STUNNED); message per shot; stops once the target is destroyed.
 ;; cbt_player_melee  r0=enemy index             -> -        bump attack with every unheld melee weapon slot (each spends P_W_ENERGY if it can, else is skipped; WFX_STUN applies on hit);
-;;                   with none usable, a core ram RAM_DMIN..RAM_DMAX at RAM_ACC. Messages.
+;;                   with none usable, a core ram RAM_DMIN..RAM_DMAX at RAM_ACC; a surviving rammed robot (not AI_TURRET/AI_GUARDIAN) is pushed one tile
+;;                   straight away from the player if that tile is dun_walkable, not T_DOOR and free of robots. Messages.
 ;; cbt_enemy_attack  r0=enemy index             -> -        that enemy attacks the player. AI_SAPPER: if not EF_BLOWN, sets EF_BLOWN, clears st_target if matching, act_kill (no kill/drop),
 ;;                   calls cbt_blast. Others: hit = cbt_hit_chance(ET_ACC, dist) - st_evade (>= HIT_MIN); damage rng_range(ET_DMIN..ET_DMAX) → prt_damage (-2 = fully absorbed by Barrier,
 ;;                   no Leech drain; else reports dealt = rolled - st_absorbed with armor reduction, mentions absorption; EN_LEECH drains min(LEECH_DRAIN, st_energy)); posts "<part> destroyed!"
@@ -467,6 +468,10 @@ cbt_pm_next:
         bl cbt_msg_for_dmg
         ldr r0, fp, -1
         bl cbt_damage_enemy
+        cmp r0, 0
+        brnz cbt_pm_out         ; destroyed: nothing to knock back
+        ldr r0, fp, -1
+        bl cbt_ram_knock
         br cbt_pm_out
 
 cbt_pm_ram_miss:
@@ -483,6 +488,67 @@ cbt_pm_ram_miss:
 cbt_pm_out:
         mov sp, fp
         pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- core ram knockback ----------------------------------------------------
+; r0 = enemy index -> -. Pushes a surviving robot one tile straight away from the
+; player when that tile is walkable, not a closed door and holds no robot.
+; Turrets and guardians are anchored and never move.
+cbt_ram_knock:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_rk_out
+        mov r4, r0              ; r4 = enemy record
+        ldr r0, r4, E_TYPE
+        bl act_type_info
+        cmp r0, 0
+        brz cbt_rk_out
+        ldr r0, r0, ET_AI
+        cmp r0, AI_TURRET
+        brz cbt_rk_out
+        cmp r0, AI_GUARDIAN
+        brz cbt_rk_out
+        ld r0, st_px
+        ldr r2, r4, E_X
+        sub r0, r2, r0          ; dx = ex - px
+        add r2, r2, r0          ; r2 = nx
+        ld r0, st_py
+        ldr r3, r4, E_Y
+        sub r0, r3, r0          ; dy = ey - py
+        add r3, r3, r0          ; r3 = ny
+        mov r0, r2
+        mov r1, r3
+        bl dun_walkable
+        cmp r0, 0
+        brz cbt_rk_out
+        mov r0, r2
+        mov r1, r3
+        bl dun_get
+        cmp r0, T_DOOR
+        brz cbt_rk_out          ; closed doors stop the push
+        mov r0, r2
+        mov r1, r3
+        bl act_at
+        cmp r0, 0
+        brn cbt_rk_free
+        br cbt_rk_out           ; another robot is in the way
+cbt_rk_free:
+        str r2, r4, E_X
+        str r3, r4, E_Y
+cbt_rk_out:
         pop lr
         pop r4
         pop r3
