@@ -251,17 +251,18 @@ class RaceGame extends InterpreterPlus {
     this.timer = setTimeout(() => { this.timer = null; this.resume(); }, this.r[this.sr]);
   }
   // Floor splits: the race time at which each new (shallower) depth was reached.
-  noteDepth() {
+  noteDepth(now = performance.now()) {
     const d = this.peek('st_depth');
     if (d === this.lastDepth) return;
     this.lastDepth = d;
-    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(performance.now() - this.startedAt) });
+    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(now - this.startedAt) });
   }
   markEnd() {
-    if (this.peek('st_game_state') === GAME.WON) this.noteDepth();   // the Surface (depth 0) is the last split
+    const now = performance.now();   // the Surface split and the finish share one reading
+    if (this.peek('st_game_state') === GAME.WON) this.noteDepth(now);   // the Surface (depth 0) is the last split
     const s = this.stats();
     this.endState = s.state;
-    this.endAt = performance.now();
+    this.endAt = now;
     this.endStats = { depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns };
     this.endChronicle = this.chronicle();
   }

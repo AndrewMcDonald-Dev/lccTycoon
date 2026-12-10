@@ -48,7 +48,7 @@ test('every racer\'s splits and finish time run from one race start on the monot
     for (const r of res) assert.strictEqual(r.ms, Math.max(0, Math.round(r.at - t0)), `${r.name}'s time is its finish minus the race start`);
     assert.ok(res[0].ms < res[1].ms, `the first to surface has the shorter time (${res[0].ms} < ${res[1].ms})`);
     const surf = res[0].chronicle.splits.find(s => s.depth === 0);
-    assert.ok(surf && Math.abs(surf.ms - res[0].ms) <= 1, `dan's Surface split (${surf && surf.ms}) is his finish time (${res[0].ms})`);
+    assert.ok(surf && surf.ms === res[0].ms, `dan's Surface split (${surf && surf.ms}) is his finish time (${res[0].ms})`);
   } finally { room.close(); }
 });
 
