@@ -76,6 +76,7 @@ act_type_info:
         .include "../../src/state.ap"
         .include "../../src/rng.ap"
         .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
         .include "../../src/render.ap"
         .include "video.ap"
         .include "util.ap"

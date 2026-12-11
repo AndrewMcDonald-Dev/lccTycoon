@@ -16,7 +16,9 @@
 ;   player GL_PLAYER | A_PLAYER
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
-;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG;
+;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
+;          between the player and it on the fov_los line (fov_line) with no bg yet get A_FIRE_BG
+;          (shots are never blocked, so the whole line is one color);
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
@@ -470,6 +472,44 @@ ren_tgt_ok:
         bl ren_vis_addr
         cmp r0, 0
         brz ren_done
+        push r0                 ; target cell
+
+        ; ---- Layer 5a: line of fire, player -> target (fov_line = the fov_los line)
+        ; Shots are never blocked, so every point gets A_FIRE_BG; only visible
+        ; tiles with no bg yet are tinted.
+        ldr r2, r4, E_X
+        ldr r3, r4, E_Y
+        ld r0, st_px
+        ld r1, st_py
+        lea r4, ren_line_buf
+        bl fov_line
+        mov r3, r0              ; points left
+ren_fl_lp:
+        cmp r3, 0
+        brz ren_fl_end
+        ldr r1, r4, 0           ; packed tile index
+        mov r0, r1
+        srl r1, MAP_SHIFT       ; y
+        mov r2, r1
+        sll r2, MAP_SHIFT
+        sub r0, r0, r2          ; x
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_fl_next
+        ldr r1, r0, 0
+        ld r2, ren_m_bg
+        and r2, r1, r2
+        brnz ren_fl_next        ; keep hazard / robot tints
+        ld r2, ren_bg_fire
+        or r1, r2
+        str r1, r0, 0
+ren_fl_next:
+        add r4, r4, 1
+        sub r3, r3, 1
+        br ren_fl_lp
+ren_fl_end:
+        pop r0
         mov r3, A_TARGET_BG>>8
         br ren_hl_put
 
@@ -1124,6 +1164,9 @@ ren_bg_armed:   .word A_ARMED_BG
 ren_bg_strike:  .word A_STRIKE_BG
 ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
+ren_bg_fire:    .word A_FIRE_BG
+ren_m_bg:       .word 0xF000
+ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY
 ren_c_wreck:    .word GL_WRECK|A_WRECK

@@ -17,6 +17,8 @@
 ;; fov_mark_known r0=x r1=y                 -> -       set FOV_KNOWN on that tile (Relay Deck: the stairs are mapped on arrival); outside → nothing
 ;; fov_los      r0=x0 r1=y0 r2=x1 r3=y1     -> r0=1 if no opaque tile lies strictly between the two points on the Bresenham line (endpoints ignored), else 0; symmetric
 ;;                   enough for enemy shots and sighting
+;; fov_line     r0=x0 r1=y0 r2=x1 r3=y1 r4=buf -> r0=n  writes the n packed tile indices strictly between the two points on fov_los's line into buf[0..n-1],
+;;                   ordered from (x0,y0); n <= MAP_W-2; 0 if outside, equal or adjacent
 ; ---------------------------------------------------------------------
 
 ; ---- local pool 1 (fov_reset, fov_visible, fov_known) ---------------
@@ -983,6 +985,141 @@ fov_los_false:
 fov_los_true:
         mov r0, 1
 fov_los_ret:
+        mov sp, fp
+        pop fp
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ---- fov_line r0=x0 r1=y0 r2=x1 r3=y1 r4=buf -> r0=n --------------------
+; Walks exactly the points fov_los checks (same endpoint ordering and
+; Bresenham steps), writing them to buf in order from (x0,y0).
+; Locals: -1 x1  -2 y1  -3 dx  -4 |dy|  -5 sy  -6 write step  -7 n  -8 write ptr
+fov_line:
+        push r1
+        push r2
+        push r3
+        push r4
+        push fp
+        mov fp, sp
+        sub sp, sp, 8
+        str r4, fp, -8
+
+        cmp r0, 0
+        brn fov_ln_zero
+        mov r4, MAP_W-1
+        cmp r4, r0
+        brlt fov_ln_zero
+        cmp r1, 0
+        brn fov_ln_zero
+        mov r4, MAP_H-1
+        cmp r4, r1
+        brlt fov_ln_zero
+        cmp r2, 0
+        brn fov_ln_zero
+        mov r4, MAP_W-1
+        cmp r4, r2
+        brlt fov_ln_zero
+        cmp r3, 0
+        brn fov_ln_zero
+        mov r4, MAP_H-1
+        cmp r4, r3
+        brlt fov_ln_zero
+
+        mov r4, 1
+        str r4, fp, -6          ; step = +1 (written in walk order)
+        cmp r0, r2
+        brlt fov_ln_ord
+        brgt fov_ln_swap
+        cmp r1, r3
+        brlt fov_ln_ord
+        bre fov_ln_zero
+fov_ln_swap:                    ; walk from (x1,y1) like fov_los, write backwards
+        mov r4, r0
+        mov r0, r2
+        mov r2, r4
+        mov r4, r1
+        mov r1, r3
+        mov r3, r4
+        mov r4, -1
+        str r4, fp, -6
+fov_ln_ord:
+        str r2, fp, -1
+        str r3, fp, -2
+        sub r2, r2, r0
+        str r2, fp, -3          ; dx >= 0
+        mov r4, 1
+        sub r3, r3, r1
+        brp fov_ln_dyp
+        bre fov_ln_dyp
+        not r3, r3
+        add r3, r3, 1
+        mov r4, -1
+fov_ln_dyp:
+        str r3, fp, -4          ; |dy|
+        str r4, fp, -5          ; sy
+        cmp r2, r3
+        brgt fov_ln_mx
+        mov r2, r3
+fov_ln_mx:
+        sub r2, r2, 1           ; n = max(dx,|dy|) - 1
+        brn fov_ln_zero
+        brz fov_ln_zero
+        str r2, fp, -7
+        ldr r4, fp, -6
+        cmp r4, 0
+        brp fov_ln_fwd
+        ldr r4, fp, -8
+        add r4, r4, r2
+        sub r4, r4, 1
+        str r4, fp, -8          ; ptr = buf + n - 1
+fov_ln_fwd:
+        ldr r2, fp, -3
+        ldr r3, fp, -4
+        sub r2, r2, r3          ; err = dx - |dy|
+fov_ln_lp:                      ; r0=x r1=y r2=err r3=e2
+        add r3, r2, r2
+        ldr r4, fp, -4
+        add r4, r3, r4
+        cmp r4, 0
+        brlt fov_ln_nx
+        bre fov_ln_nx
+        ldr r4, fp, -4
+        sub r2, r2, r4
+        add r0, r0, 1
+fov_ln_nx:
+        ldr r4, fp, -3
+        cmp r4, r3              ; skip y step when dx <= e2
+        brlt fov_ln_ny
+        bre fov_ln_ny
+        add r2, r2, r4
+        ldr r4, fp, -5
+        add r1, r1, r4
+fov_ln_ny:
+        ldr r4, fp, -1
+        cmp r4, r0
+        brne fov_ln_put
+        ldr r4, fp, -2
+        cmp r4, r1
+        bre fov_ln_done
+fov_ln_put:
+        mov r4, r1
+        sll r4, MAP_SHIFT
+        or r4, r0
+        ldr r3, fp, -8
+        str r4, r3, 0
+        ldr r4, fp, -6
+        add r3, r3, r4
+        str r3, fp, -8
+        br fov_ln_lp
+fov_ln_done:
+        ldr r0, fp, -7
+        br fov_ln_ret
+fov_ln_zero:
+        mov r0, 0
+fov_ln_ret:
         mov sp, fp
         pop fp
         pop r4

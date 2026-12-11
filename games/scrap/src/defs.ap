@@ -624,6 +624,7 @@
         .define A_ARMED_BG      BG_MAGENTA      ; bg of an armed Sapper (EF_ARMED) on a visible tile (contrasts its bright-yellow 'x')
         .define A_BLAST_BG      BG_RED          ; bg of visible tiles an armed Sapper's blast would hit (BLAST_RADIUS, its own tile keeps A_ARMED_BG)
         .define A_STUN_BG       BG_GRAY         ; bg of a stunned robot (EF_STUNNED) on a visible tile
+        .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW
