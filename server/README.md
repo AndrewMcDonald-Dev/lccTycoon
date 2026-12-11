@@ -64,8 +64,10 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`r`** — once a race has finished since server start, toggle a room-wide rematch on the last race's seed (press **`r`** again for a random seed); clears daily, restarts an active countdown, and is never ranked on the daily board even if the last race was a daily
 - **`s`** — during a race, players not in the current race (late joiners, plus racers who finished, died, or gave up) can spectate any racer still in the race (requires at least a **100x31** window)
 - **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → lobby
+- **`t`** — type a chat line to everyone in the lobby (**`Enter`** sends, **`Esc`** cancels; up to 60 printable ASCII characters, capped at 3 lines per 5 seconds per player, with the last 5 lines shown)
+- **`1`–`4`** — send one of four preset quick taunts to the lobby chat (lobby view only, sharing the same rate limit; unavailable while racing or spectating)
 - **`q` or `Ctrl-C`** — disconnect from the lobby
-- When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together.
+- When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together. The terminal bell rings once on each second of the countdown and again when the race starts.
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
 - Players who connect mid-race wait in the lobby with live standings and join the next race.
 - In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; pressing any key from it returns to the lobby.
