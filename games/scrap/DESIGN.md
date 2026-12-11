@@ -131,6 +131,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
 | `g` | map | pick up the part on your tile into the inventory |
 | `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
+| `e`, `1`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
 | `x` then `1`-`4` | map → drop | drop that inventory part on the floor |
 | `R` then `1`-`4` | map → recycle | scrap that carried part to restore core integrity (`TIME_RECYCLE`) |
@@ -198,8 +199,8 @@ the robot types are `act_types` in actors.ap.
   `st_energy_max`, `st_sight`, `st_acc_bonus`, `st_evade`, `st_repair_turns`, `st_mtype`
   (shared `MT_*` of all attached propulsion, or 0 if none/mixed), plus v2 `st_shield` and
   `st_salvage`.
-- **Game** `st_game_state` (GAME_TITLE/PLAY/DEAD/WON), `st_mode` (MODE_MAP..MODE_BAY_PART,
-  incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART), `st_depth` (10..1), `st_depth_best`, `st_turn`
+- **Game** `st_game_state` (GAME_TITLE/PLAY/DEAD/WON), `st_mode` (MODE_MAP..MODE_EQUIP_SLOT,
+  incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART/DECK/EQUIP_SLOT; `st_eq_inv` is the carried entry being placed in MODE_EQUIP_SLOT), `st_depth` (10..1), `st_depth_best`, `st_turn`
   (player actions), `st_time` (scheduler clock, TU), `st_kills`, `st_target` (enemy index
   or -1), `st_climb`, `st_death_cause` (EN_*), `st_seed`, `st_frame`.
 - **QoL controls** `st_auto` (AUTO_NONE/RUN/REST/TRAVEL/EXPLORE/GOTO), `st_auto_dx/dy`,
@@ -451,7 +452,7 @@ preserved.
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
 | src/combat.ap | cbt_ | WP8 | hit chance, fire, melee, enemy attacks, destruction, drops | cbt_hit_chance cbt_player_fire cbt_player_melee cbt_enemy_attack cbt_damage_enemy cbt_blast | lcc-simulation |
-| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_deck ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
+| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_equip_pick ply_equip_to ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_deck ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
 
 Dependency direction (who calls whom): main → everything. player → dungeon, items,
 parts, actors, combat, ui. actors → dungeon, fov, combat, ui. combat → parts, items,
@@ -611,6 +612,7 @@ rooms are recognized by their shape and contents. Cost: +529 program words (33,0
 In `MODE_EQUIP`, panel rows 18–22 replace `-- Target --` and hide the row 22 status line, showing `-- Equip preview --` and one row per carried entry (`1`–`4`).
 Each occupied row shows `<inv>→<slot>` (1–8), the replaced part's name or `empty`, and non-zero stat deltas (or `same stats` when a replacement changes no stat), colored green when better and red when worse.
 Target slot prediction uses the same rule as attaching: the first free slot of the part's kind, else the attached part of that kind with the lowest integrity ratio (ties go to the last slot).
+When every slot of a part's kind is full and 2+ slots accept it (propulsion, weapons, utility), choosing the carried part opens `MODE_EQUIP_SLOT` instead of swapping immediately: the header becomes `-- Replace slot --`, the loadout numbers only the matching slots, and each matching slot gets a preview row (`<inv>→<slot>`, slot digit highlighted) showing the deltas for replacing it. Pressing one of those slot digits attaches the part there (`TIME_SWAP`); other keys are ignored and `Esc` cancels with no time spent. Parts with a free slot of their kind, or power cells (one slot), still attach immediately.
 Non-weapon deltas (`mv` move cost, `ev` evade, `rg` regen, `en` energy capacity, `si` sight, `ai` aim, `sh` shield, `sv` salvage) come from a side-effect-free trial recompute of derived stats; armor (`ar`) is taken directly from the part, and repair (`rp`) is shown as a `+` or `-` sign only.
 Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accuracy) are always shown, measured against all zeros for an empty weapon slot (higher per-shot energy cost is worse, so positive `e` deltas are colored red), and fit within the 18-cell delta area for every weapon pair or empty slot.
 
