@@ -309,7 +309,7 @@
           {
             "frame": 7,
             "screen": {
-              "contains": ["CONTROLS & GUIDE", "HELP: press any key to close"]
+              "contains": ["CONTROLS & GUIDE", "HELP: ? robots & parts   any other key closes"]
             }
           },
           {

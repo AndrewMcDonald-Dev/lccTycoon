@@ -13,7 +13,8 @@
 ;   MODE_EQUIP_SLOT 1-8 attach it into that slot (other digits ignored), Esc cancel
 ;   MODE_REMOVE 1-8 detach that loadout slot, Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
-;   MODE_HELP   any key closes
+;   MODE_HELP   '?' shows page 2 (MODE_HELP2), any other key closes
+;   MODE_HELP2  any key closes
 ;   MODE_QUIT   y / Y quits, any other key cancels
 ;   MODE_LOOK   vi-keys/arrows move cursor, Shift+vi moves eight tiles,
 ;               Tab or ] next robot, [ previous, f or Enter targets,
@@ -212,6 +213,9 @@ ply_key:
         ldr r3, r4, PLY_ST_MODE
         cmp r3, MODE_HELP
         brz ply_k_cancel
+        mov r1, MODE_HELP2
+        cmp r3, r1
+        brz ply_k_cancel
         cmp r3, MODE_LOG
         brz ply_k_cancel
         cmp r3, MODE_QUIT
@@ -269,13 +273,23 @@ ply_k_modes:
         ldr r1, r4, PLY_ST_MODE
         cmp r1, 0
         brn ply_k_cancel
-        cmp r1, MODE_LAST
+        mov r2, MODE_LAST
+        cmp r1, r2
         brgt ply_k_cancel
 ply_k_mdisp:
         lea r2, ply_mode_jt
         add r2, r2, r1
         ldr r2, r2, 0
         jmp r2, 0
+
+; ---- MODE_HELP: '?' turns to page 2 (MODE_HELP2), any other key closes ------
+ply_k_help:
+        mov r1, KEY_HELP
+        cmp r0, r1
+        brnz ply_k_cancel
+        mov r1, MODE_HELP2
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
 
 ; ---- MODE_QUIT: y/Y quits, any other key cancels ----------------------------
 ply_k_quit:
@@ -2139,7 +2153,7 @@ ply_mode_jt:
         .word ply_k_equip
         .word ply_k_remove
         .word ply_k_drop
-        .word ply_k_cancel
+        .word ply_k_help        ; MODE_HELP
         .word ply_k_quit
         .word ply_k_look
         .word ply_k_cancel      ; MODE_LOG
@@ -2150,6 +2164,7 @@ ply_mode_jt:
         .word ply_k_bay_part
         .word ply_k_deck
         .word ply_k_eq_slot
+        .word ply_k_cancel      ; MODE_HELP2
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP

@@ -543,7 +543,7 @@ ren_done:
 
 ; ---- ren_note_seen () -> - ------------------------------------------
 ; Seen = actually on screen this frame: the item is on the player's tile (Here
-; line), or it is outside any open overlay box (MODE_HELP / MODE_LOG) and its
+; line), or it is outside any open overlay box (MODE_HELP / MODE_HELP2 / MODE_LOG) and its
 ; finished cell (after robots, player, ui) equals its P_CELL, ignoring bg (look cursor).
 ; Stack locals: fp-1 items left
 ren_note_seen:
@@ -595,7 +595,11 @@ ren_ns_screen:
         cmp r2, MODE_HELP
         brz ren_ns_help
         cmp r2, MODE_LOG
-        brnz ren_ns_open
+        brz ren_ns_log
+        add r2, r2, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r2 is free after
+        brz ren_ns_help
+        br ren_ns_open
+ren_ns_log:
         lea r2, ren_ovl_log
         br ren_ns_ovl
 ren_ns_help:
