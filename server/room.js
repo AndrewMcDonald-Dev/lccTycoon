@@ -51,7 +51,7 @@ class Room {
     this.members = [];                // { conn, name, ready, game, result }
     this.chat = [];                   // recent lobby chat: { name, text }, oldest first
     this.phase = 'lobby';             // lobby | countdown | race
-    this.race = null;                 // { seed, racers: [member], startedAt }
+    this.race = null;                 // { seed, racers: [member], startedAt (performance.now() clock) }
     this.lastResults = null;
     this.lastRace = null;             // { seed, daily } of the race in lastResults
     this.countdownTimer = null;
@@ -82,8 +82,8 @@ class Room {
     conn.rows = clamp(conn.rows, 1, MAX_ROWS, 24);
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
     const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
-      watch: null, specPrev: new Map(), frames: [], shown: null,
-      typing: null, sent: [] };   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
+      watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
+      typing: null, sent: [] };   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
     if (this.phase === 'countdown') { this.cancelCountdown(); this.syncAutoStart(); }
@@ -264,7 +264,8 @@ class Room {
     const daily = this.daily ? { date, build: this.buildId, seed: dailySeed(date) } : null;
     const rematch = !daily && this.rematch && !!this.lastRace;
     const seed = daily ? daily.seed : rematch ? this.lastRace.seed : this.nextSeed();
-    this.race = { seed, daily, rematch, racers, startedAt: Date.now() };
+    // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
+    this.race = { seed, daily, rematch, racers, startedAt: performance.now() };
     for (const m of racers) {
       m.conn.write(BEL);            // go
       m.typing = null;
@@ -274,7 +275,7 @@ class Room {
       m.shown = null;
       m.game = new RaceGame({
         build: this.build, seed: this.race.seed, race: true,
-        colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols,
+        colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
@@ -581,12 +582,13 @@ class Room {
     if (this.phase === 'countdown') lines.push(T.countdown(Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000))));
     else if (!inRace && this.autoStartAt) lines.push(T.autoStart(Math.max(1, Math.ceil((this.autoStartAt - Date.now()) / 1000))));
     else if (!inRace) lines.push(T.needAll);
-    const last = this.lastResults && !inRace ? ['', T.lastHeader(this.lastRace), ...this.lastResults.map(r => `  ${r.place}. ${T.standing(r)}`)] : [];
+    // Post-race table: one header and a row per racer (8 racers still fit in 31 rows).
+    const last = this.lastResults && !inRace ? ['', T.lastHeader(this.lastRace), T.resultsHead, ...this.lastResults.map(r => T.resultsRow(r))] : [];
     const chat = this.chat.length ? ['', ...this.chat.map(c => `  ${T.chatLine(c.name, c.text)}`)] : [];
     const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
     // Too tall for the window: the last race's lower places go first (the chronicle has them all), then old chat.
     const fits = () => lines.length + last.length + chat.length + tail.length <= Math.max(1, rows - 1);
-    while (!fits() && last.length > 3) last.pop();
+    while (!fits() && last.length > 4) last.pop();
     while (!fits() && chat.length > 2) chat.splice(1, 1);
     return [...lines, ...last, ...chat, ...tail];
   }

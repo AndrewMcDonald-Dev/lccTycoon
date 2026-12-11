@@ -89,7 +89,8 @@ drv_cases:
         .word -1
 
 ; Stubs required by src/ui.ap
-prt_preview:
+prt_preview_slot:
+prt_slot_ok:
         mov r0, -1
         ret
 prt_recycle_heal:
