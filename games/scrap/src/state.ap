@@ -29,7 +29,7 @@
 ;; fixtures   st_fixtures MAX_FIXTURES × FIX_SIZE (F_*)          W: dungeon (per floor), player (F_CHARGES); st_bay_slot W: player
 ;; specials   st_specials MAX_SPECIALS × SPEC_SIZE (SP_*)        W: dungeon (per floor); read: actors (guards), items (loot)
 ;; run stats  st_stat_salvaged (player) st_stat_lost st_stat_recycled (parts); reset in main_new_game
-;; end stats  st_kill_types[EN_*] (combat) st_depth_turns[depth] (main) st_soaked (parts); RUN_STATS_SIZE words zeroed by main_new_game; read: ui end screen
+;; end stats  st_kill_types[EN_*] (combat) st_depth_turns[depth] (main) st_soaked (parts) st_quiet_floors (main); RUN_STATS_SIZE words zeroed by main_new_game; read: ui end screen
 ;; route      st_route (ROUTE_* deck of this floor)  W: player (MODE_DECK pick), main (new game); read: main (seed, Relay reveal), actors, items, ui
 ;; hatch      st_hatch (depth-1 seal: switches left, 0 open)  W: dungeon, actors; read: player, dungeon (RK_HATCH)
 ;; banner     st_banner (actions left showing the depth banner; set per floor, counted down by main_turn)  W: main; read: ui
@@ -121,6 +121,7 @@ st_specials:    .zero MAX_SPECIALS*SPEC_SIZE ; SP_* records, cleared + stamped b
 st_kill_types:  .zero KILL_TYPES    ; scoring kills per EN_* type (same rule as st_kills), saturates 32767 — W: combat
 st_depth_turns: .zero START_DEPTH+1 ; player actions taken at each depth 1..START_DEPTH (index = depth), saturates — W: main
 st_soaked:      .word 0             ; damage parts took for the core this game: barrier-absorbed + part integrity lost, saturates — W: parts
+st_quiet_floors: .word 0            ; floors left by the stairs with st_alarm_waves == 0 (score bonus), <= START_DEPTH — W: main
 st_map:         .zero MAP_SIZE      ; tile words T_* — W: dungeon
 st_fov:         .zero MAP_SIZE      ; FOV_* bits — W: fov
 st_rmap:        .zero MAP_SIZE      ; RK_* render kind per tile, must follow st_fov (defs invariant 4) — W: dungeon (dun_rk_*)

@@ -17,6 +17,8 @@
 ;   'd'  ui_end_screen in GAME_DEAD (next frame key after grace -> drv_ret, score -> drv_score); kills by type, turns by depth,
 ;        absorbed set; st_mode = MODE_REMOVE; l / L flip to the final loadout and back
 ;   'w'  ui_end_screen in GAME_WON  (next frame key after grace -> drv_ret, score -> drv_score)
+;   'x'  ui_end_screen GAME_WON worst-case score: st_kills 32767 (capped), 10 quiet floors, st_turn 0 -> drv_score
+;   'q'  ui_end_screen GAME_WON slow win: st_turn 1600 (no fast bonus), 3 quiet floors, 12 kills -> drv_score
 ;   'i'  panel with st_depth=0 (Surface), all 4 part kinds in Carried, Rivet Gun on Here:
 ;   'u'  panel with utility subtypes (sensor, repair, target) in Carried, Stub Legs on Here:
 ;   'l'  low-energy target preview (st_energy=1 < Rivet Gun e2) + longest weapon stat (Ram Hammer)
@@ -54,6 +56,12 @@ drv_main:
         mov r1, 'w'
         cmp r0, r1
         brz drv_case_won
+        mov r1, 'x'
+        cmp r0, r1
+        brz drv_case_max
+        mov r1, 'q'
+        cmp r0, r1
+        brz drv_case_slow
         mov r1, 'i'
         cmp r0, r1
         brz drv_case_items
@@ -779,6 +787,50 @@ drv_case_won:
         bl ui_end_screen
         st r0, drv_ret
         halt
+
+; ---- 'x': worst-case score stays 16-bit ------------------------------
+drv_case_max:
+        bl drv_won_state
+        ld r0, drv_k_32767
+        st r0, st_kills
+        mov r0, 10
+        st r0, st_quiet_floors
+        mov r0, 0
+        st r0, st_turn
+        bl ui_score
+        st r0, drv_score
+        bl ui_end_screen
+        st r0, drv_ret
+        halt
+
+; ---- 'q': slow win, quiet floors but no fast bonus --------------------
+drv_case_slow:
+        bl drv_won_state
+        mov r0, 12
+        st r0, st_kills
+        mov r0, 3
+        st r0, st_quiet_floors
+        ld r0, drv_k_1600
+        st r0, st_turn
+        bl ui_score
+        st r0, drv_score
+        bl ui_end_screen
+        st r0, drv_ret
+        halt
+
+drv_won_state:
+        push r0
+        mov r0, GAME_WON
+        st r0, st_game_state
+        mov r0, 0
+        st r0, st_depth
+        st r0, st_depth_best
+        mov r0, CAUSE_NONE
+        st r0, st_death_cause
+        pop r0
+        ret
+drv_k_32767:    .word 32767
+drv_k_1600:     .word 1600
 
 ; ---- populate realistic fake state for ui_draw ----------------------
 drv_setup_world:

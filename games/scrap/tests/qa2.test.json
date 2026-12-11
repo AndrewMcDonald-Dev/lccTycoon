@@ -13,6 +13,7 @@
           "st_depth_best": 0,
           "st_kills": 58,
           "st_turn": 796,
+          "st_quiet_floors": 9,
           "st_core_hp": 34,
           "st_hatch": 0,
           "st_fixtures": [
@@ -34,7 +35,8 @@
           "contains": [
             "SURFACE REACHED!",
             "Shallowest Depth:       Surface",
-            "FINAL SCORE:            2580"
+            "FINAL SCORE:            3734",
+            "+ 9 quiet floors x 50 + fast win 704"
           ],
           "notContains": [
             "Depth 0"
@@ -118,7 +120,8 @@
         "screen": {
           "contains": [
             "SURFACE REACHED!",
-            "FINAL SCORE:            2580"
+            "FINAL SCORE:            3690",
+            "+ 9 quiet floors x 50 + fast win 660"
           ]
         },
         "frames": [

@@ -19,7 +19,8 @@
 ;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD; run stats incl. the RUN_STATS_SIZE end-screen block from st_kill_types), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
 ;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, Relay Deck: fov_mark_known(stairs), fov_update;
 ;;                          player acts first; st_banner = BANNER_TURNS
-;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route); st_depth_turns[st_depth]++ (saturating) first
+;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route); st_depth_turns[st_depth]++ (saturating) first;
+;;                          on a climb, st_quiet_floors++ if st_alarm_waves == 0 (no wave reached the floor being left)
 ;; main_race_seed  r0=salt  if st_race: srand(st_seed + salt*RACE_SALT + st_route*ROUTE_SALT) so every racer on the same deck gets the same draws (r0 clobbered)
 ; =====================================================================
         .lccplus
@@ -158,6 +159,13 @@ main_turn_dt:
         ld r0, st_climb
         cmp r0, 0
         brz main_turn_world
+        ld r0, st_alarm_waves   ; left this floor before any reinforcement wave: quiet floor
+        cmp r0, 0
+        brnz main_turn_up
+        ld r0, st_quiet_floors
+        add r0, r0, 1
+        st r0, st_quiet_floors
+main_turn_up:
         mov r0, 0               ; took the stairs: climb one depth
         st r0, st_climb
         ld r0, st_depth

@@ -12,6 +12,7 @@
           "st_kills": 20,
           "st_turn": 468,
           "st_soaked": 199,
+          "st_quiet_floors": 4,
           "st_kill_types": [
             0,
             4,
@@ -46,8 +47,9 @@
             "by type:  f4 s6 r3 W3 l2 x2",
             "by depth: 10:64 9:118 8:94 7:62 6:130",
             "Parts: picked up 6, lost 9, recycled 0, absorbed 199",
-            "FINAL SCORE:            600",
+            "FINAL SCORE:            800",
             "scoring:  4 depths x 100 + 20 kills x 10",
+            "+ 4 quiet floors x 50",
             "Press any key to play again  |  L loadout  |  Q to quit"
           ],
           "notContains": [
