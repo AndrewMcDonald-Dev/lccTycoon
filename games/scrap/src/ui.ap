@@ -25,6 +25,7 @@
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
 ;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
+;;                   energy row adds "+<st_regen>/t"; move cost is A_BAD + "!" when slots 0/1 hold no propulsion; alarm "Alarm <pts> <bar> <ALARM_MAX-pts>t" (Loadout header col 15)
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills, st_turn, st_depth_best and
 ;;                   ui_score and parts salvaged/lost/recycled; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
@@ -56,6 +57,7 @@
         .define UI_ST_CORE_HP       15
         .define UI_ST_ENERGY        16
         .define UI_ST_MOVE_COST     19
+        .define UI_ST_REGEN         20
         .define UI_ST_ENERGY_MAX    21
         .define UI_ST_SIGHT         22
         .define UI_ST_ACC_BONUS     23
@@ -67,6 +69,7 @@
         .define UI_PR_STATUS        22
         .define UI_PART_NAME_W      PART_NAME_MAX
         .define UI_DECK_W           10      ; deck tag cells on panel row 0 (SCRAPCORE + 1; "Depth" starts at +11)
+        .define UI_ALARM_W          5       ; alarm meter cells on the Loadout header row
 
 ; =====================================================================
 ; Message ring: ui_init, ui_msg, ui_msg_add, ui_msg_addn, ui_msg_attr
@@ -577,6 +580,15 @@ ui_draw_turn:
         add r0, r0, 1
         ldr r2, r4, UI_ST_ENERGY_MAX
         bl ui_put_num
+        add r0, r0, 1           ; " +<st_regen>/t": energy per TIME_TURN (100 TU)
+        mov r1, '+'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        ldr r2, r4, UI_ST_REGEN
+        bl ui_put_num
+        lea r2, ui_s_regen_t
+        bl ui_put_pstr
 
         ; 5. Row PR_STATS (3): append cost, "  Sight ", sight, "  Score Kills ", kills
         ldr r0, fp, -1
@@ -584,9 +596,29 @@ ui_draw_turn:
         add r0, r0, r1
         mov r1, SCR_COLS+6      ; row 3, col +6
         add r0, r0, r1
+        ; no propulsion in slots 0/1 (crawling): cost in A_BAD + '!' marker
+        lea r1, st_slots
+        ldr r2, r1, S_PART
+        ldr r1, r1, SLOT_SIZE+S_PART
+        or r1, r2
         ldr r2, r4, UI_ST_MOVE_COST
+        cmp r1, PART_NONE
+        brnz ui_draw_walk
+        mov r3, A_BAD>>8
+        sll r3, 8
+        bl ui_put_num
+        mov r1, '!'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 2
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        lea r2, ui_s_sight1
+        br ui_draw_sight
+ui_draw_walk:
         bl ui_put_num
         lea r2, ui_s_sight
+ui_draw_sight:
         bl ui_put_pstr
         ldr r2, r4, UI_ST_SIGHT
         bl ui_put_num
@@ -677,11 +709,13 @@ ui_draw_done:
         .pool
 
 ; ---- compact alarm meter at the right of the Loadout header ----------
+; Col PANEL_COL+15: "Alarm <pts, 3 cols> <UI_ALARM_W-cell bar> <turns>t", turns =
+; ALARM_MAX - st_alarm (ALARM_PER_TURN per TIME_TURN) until the next reinforcement wave.
 ; Private: clobbers r0-r4 (its one caller in ui_draw reloads them from its frame).
 ui_draw_alarm:
         push lr
         mov r0, PR_LOAD_HDR
-        mov r1, PANEL_COL+19
+        mov r1, PANEL_COL+15
         bl ui_cell_addr
         ld r1, st_alarm
         mov r3, A_BAD>>8
@@ -699,19 +733,47 @@ ui_da_draw:
         bl ui_put_pstr
         mov r2, ALARM_MAX
         cmp r1, r2
-        brlt ui_da_scale
+        brlt ui_da_clamped
         mov r1, r2
-ui_da_scale:
-        mov r4, BAR_W
+ui_da_clamped:
+        mov r4, ' '             ; right-align the points in 3 cols
+        mov r2, 100
+        cmp r1, r2
+        brlt ui_da_pad1
+        br ui_da_pts
+ui_da_pad1:
+        str r4, r0, 0
+        add r0, r0, 1
+        cmp r1, 10
+        brlt ui_da_pad2
+        br ui_da_pts
+ui_da_pad2:
+        str r4, r0, 0
+        add r0, r0, 1
+ui_da_pts:
+        mov r2, r1
+        bl ui_put_num
+        add r0, r0, 1
+        push r1
+        mov r4, UI_ALARM_W
         mul r1, r4
+        mov r2, ALARM_MAX
         div r1, r2
         mov r4, G_BLOCK
         or r4, r3
         bl ui_fill_run
-        mov r2, BAR_W
+        mov r2, UI_ALARM_W
         sub r1, r2, r1
         ld r4, ui_c_alarm_empty
         bl ui_fill_run
+        pop r1
+        add r0, r0, 1
+        mov r2, ALARM_MAX
+        sub r2, r2, r1
+        bl ui_put_num
+        mov r1, 't'
+        or r1, r3
+        str r1, r0, 0
         pop lr
         ret
 
@@ -4213,7 +4275,9 @@ ui_s_turn:        .pstring "Turn "
 ui_s_core:        .pstring "Core"
 ui_s_energy:      .pstring "Energy"
 ui_s_move:        .pstring "Move "
-ui_s_sight:       .pstring "  Sight "
+ui_s_sight:       .word 0x2020           ; "  " then ui_s_sight1 (one string)
+ui_s_sight1:      .pstring "Sight "
+ui_s_regen_t:     .pstring "/t"
 ui_s_kills:       .pstring "  Score Kills "
 ui_s_load:        .pstring "-- Loadout --"
 ui_s_inv:         .pstring "-- Carried --"
