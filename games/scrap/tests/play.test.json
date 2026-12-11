@@ -291,7 +291,7 @@
           {
             "frame": 1,
             "screen": {
-              "contains": ["EQUIP: 1-4"]
+              "contains": ["EQUIP: attach 1-4"]
             }
           },
           {
