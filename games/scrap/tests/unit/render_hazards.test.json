@@ -2,20 +2,20 @@
   "game": "render_hazards_driver.ap",
   "scenarios": [
     {
-      "name": "visible armed Sappers tint their visible 3x3 blast area red around their magenta tile; hidden Sappers and unseen ring tiles stay untinted; stunned robots get a gray background",
+      "name": "visible armed Sappers tint their visible 3x3 blast area red around their magenta tile; hidden Sappers and unseen ring tiles stay untinted; stunned robots get a gray background; elite robots get a green background (stunned wins over elite)",
       "keys": "_ _",
       "expect": {
         "status": "halted",
         "memory": { "drv_reg_draw": 165 },
-        "screen": { "lines": { "2": "░░░░░x░░░x░░░░░░░░░x░░░░", "4": "░rr░░░░░░░░░░░░░░░░░░░░░" } },
-        "colors": { "lines": { "2": "KKKKKYKKKYKKbKKKKKKYKKKK", "4": "KRRKKKKKKKKKKKKKKKKKKKKK" } },
+        "screen": { "lines": { "2": "░░░░░x░░░x░░░░░░░░░x░░░░", "4": "░rrrr░░░░░░░░░░░░░░░░░x░" } },
+        "colors": { "lines": { "2": "KKKKKYKKKYKKbKKKKKKYKKKK", "4": "KRRRRKKKKKKKKKKKKKKKKKYK" } },
         "bg": {
           "lines": {
             "0": "kkkkkkkkkkkkkkkkkkkkkkkk",
             "1": "kkkkrrrkkkkkkkkkkkrrrkkk",
             "2": "kkkkrmrkkkkkkkkkkkrmrkkk",
             "3": "kkkkrrkkkkkkkkkkkkrrrkkk",
-            "4": "kKkkkkkkkkkkkkkkkkkkkkkk"
+            "4": "kKkgKkkkkkkkkkkkkkkkkkgk"
           }
         }
       }

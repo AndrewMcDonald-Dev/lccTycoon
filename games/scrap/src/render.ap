@@ -11,7 +11,7 @@
 ;   wrecks GL_WRECK|A_WRECK for each st_wrecks record on a visible T_FLOOR tile
 ;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
-;   enemies on visible tiles: ET_CELL of the type, A_STUN_BG for stunned robots (EF_STUNNED),
+;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned robots (EF_STUNNED),
 ;          A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
@@ -291,6 +291,16 @@ ren_en_vis:
         cmp r0, 0
         brz ren_en_next
         ldr r2, r0, ET_CELL
+        ldr r0, r4, E_FLAGS
+        sll r0, 9               ; EF_ELITE (bit 6) -> sign bit
+        brn ren_en_elite
+        br ren_en_stun
+ren_en_elite:
+        ld r0, ren_m_nobg
+        and r2, r2, r0
+        ld r0, ren_bg_elite
+        or r2, r0
+ren_en_stun:
         ldr r0, r4, E_FLAGS
         and r0, r0, EF_STUNNED
         brz ren_en_arm
@@ -1168,6 +1178,7 @@ ren_bg_armed:   .word A_ARMED_BG
 ren_bg_strike:  .word A_STRIKE_BG
 ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
+ren_bg_elite:   .word A_ELITE_BG
 ren_bg_fire:    .word A_FIRE_BG
 ren_m_bg:       .word 0xF000
 ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
