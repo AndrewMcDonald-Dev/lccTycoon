@@ -31,9 +31,9 @@ module.exports = {
   chatPrompt: buf => `Say: ${buf}_  [Enter] send  [Esc] cancel`,
   // the viewer's movement keys (lobby 'm' cycles vi / wasd / numpad); each line at most 96 chars
   keyScheme: {
-    vi: 'Keys: vi -- move hjkl yubn, run HJKL YUBN, arrows too.  [m] WASD / numpad',
-    wasd: 'Keys: WASD -- move wasd qezc, run WASD; equip i, use v, hold fire p, rest Z, close C  [m] change',
-    numpad: 'Keys: numpad -- move 1-9 (5 waits) on the map; menus still take digits.  [m] change',
+    vi: 'Keys: vi -- move hjkl/yubn, run HJKL/YUBN; arrows also work.  [m] WASD / numpad',
+    wasd: 'Keys: WASD -- move wasd/qezc, run WASD; equip i, use v, hold fire p, rest Z, close C  [m] numpad',
+    numpad: 'Keys: numpad -- move 1-9 (5 waits) on map, look & door; menus still take digits.  [m] vi',
   },
   keyTag: s => `keys: ${{ vi: 'vi', wasd: 'WASD', numpad: 'numpad' }[s]} [m]`,   // on the viewer's player row
   // spectator bar on row 31: r is the watched racer's standing row
