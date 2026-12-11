@@ -1,0 +1,144 @@
+{
+  "scenarios": [
+    {
+      "name": "a destroyed Flit leaves a red wreck on its tile, hidden under its drop until the drop is picked up",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j*4 n h*2 h g l _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_kills": 1,
+          "st_px": 8,
+          "st_py": 18,
+          "st_wrecks": [
+            7,
+            18
+          ]
+        },
+        "frames": [
+          {
+            "frame": 24,
+            "screen": {
+              "contains": [
+                "Flit destroyed. Drops Optic Mast."
+              ],
+              "matches": [
+                "^.{7}&@"
+              ]
+            }
+          }
+        ],
+        "screen": {
+          "contains": [
+            "Picked up Optic Mast."
+          ],
+          "matches": [
+            "^.{7}%@"
+          ]
+        },
+        "colors": {
+          "matches": [
+            "^.{7}rW"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a destroyed attached part drops gray broken scrap; it can be picked up, refuses to attach without spending time, and recycles for core +3",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*52 g e 1 R 1 _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_stat_lost": 2,
+          "st_stat_salvaged": 1,
+          "st_stat_recycled": 1,
+          "st_inv": [
+            0,
+            0
+          ]
+        },
+        "frames": [
+          {
+            "frame": 75,
+            "screen": {
+              "contains": [
+                "Spark Prod destroyed!",
+                "Here: Scrap"
+              ],
+              "matches": [
+                "^.{7}~"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^.{7}K"
+              ]
+            }
+          },
+          {
+            "frame": 76,
+            "screen": {
+              "contains": [
+                "Picked up Scrap.",
+                "1 ~ Scrap"
+              ]
+            }
+          },
+          {
+            "frame": 77,
+            "screen": {
+              "contains": [
+                "-- Equip preview --",
+                "│1   can't attach"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^.{64}Kk   K{12}"
+              ]
+            }
+          },
+          {
+            "frame": 78,
+            "screen": {
+              "contains": [
+                "Scrap can't be attached; recycle it or use at a bay."
+              ]
+            }
+          },
+          {
+            "frame": 79,
+            "screen": {
+              "contains": [
+                "1 ~ Scrap        core +3"
+              ]
+            }
+          }
+        ],
+        "screen": {
+          "contains": [
+            "Recycled Scrap. Core +3."
+          ]
+        }
+      }
+    },
+    {
+      "name": "looking at floor scrap shows its name and 1/1 with no empty stat bracket gap",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*52 ; k _",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": [
+            "-- Look --"
+          ],
+          "matches": [
+            "│Scrap$",
+            "│1/1$"
+          ]
+        }
+      }
+    }
+  ]
+}
