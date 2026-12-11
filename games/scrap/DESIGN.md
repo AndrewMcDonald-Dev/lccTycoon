@@ -128,8 +128,9 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `z` | map | rest (`AUTO_REST`) until energy full and repairs done (`Rest complete.`); stops on hostile, message, or key, and stops or refuses within `REST_WAVE_TURNS` of the next reinforcement wave (`st_alarm >= ALARM_MAX - REST_WAVE_TURNS`) |
 | `o` | map | auto-explore (`AUTO_EXPLORE`) toward nearest unexplored tile. Any automatic action stopped by a visible hostile without its own sighting message posts `Hostile in view.`; run/travel/explore/goto stopped by `AUTO_MAX_STEPS` post `Auto-move step limit reached.` |
 | `t` | map | auto-travel (`AUTO_TRAVEL`) toward known `<` stairs |
-| `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
+| `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
+| `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
 | `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
 | `e`, `1`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
