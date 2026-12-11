@@ -595,6 +595,8 @@
         .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
+        .define KEY_SEED        's'     ; title screen: type a hex seed for the next game
+        .define KEY_BS          127     ; Backspace (DEL); 8 (BS) is accepted too
         .define KEY_CSI         91      ; '[' right after ESC: arrow sequence
         .define KEY_ARR_UP      65      ; ESC [ A
         .define KEY_ARR_DOWN    66
