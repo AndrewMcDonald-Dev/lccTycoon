@@ -8,7 +8,7 @@
         "status": "frames-complete",
         "memory": { "st_mode": 2 },
         "screen": {
-          "contains": ["0→6 empty        d+3 r+7 e+2 a+70", "EQUIP: 1-4 carried part, 0 floor part"],
+          "contains": ["0→6 empty        d+3 r+7 e+2 a+70", "EQUIP: attach 1-4 carried or 0 floor"],
           "notContains": ["Here: Rivet Gun"]
         }
       }
@@ -36,7 +36,7 @@
       "expect": {
         "status": "frames-complete",
         "memory": { "st_mode": 0, "st_time": 200, "st_stat_salvaged": 0, "st_inv": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0] },
-        "frames": [ { "frame": 4, "screen": { "contains": ["0 W Rivet Gun    core +0     10/12", "RECYCLE: 1-4 carried part, 0 floor part, for core HP"] } } ],
+        "frames": [ { "frame": 4, "screen": { "contains": ["0 W Rivet Gun    core +0     10/12", "RECYCLE: scrap 1-4 carried or 0 floor for core HP"] } } ],
         "screen": { "contains": ["Here: Rivet Gun"] }
       }
     }

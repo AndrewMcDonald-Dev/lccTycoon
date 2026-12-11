@@ -122,7 +122,7 @@
       "keys": "2",
       "expect": {
         "status": "halted",
-        "screen": { "contains": ["EQUIP: 1-4 carried part, 0 floor part"] },
+        "screen": { "contains": ["EQUIP: attach 1-4 carried or 0 floor"] },
         "bg": {
           "lines": {
             "14": "                                                                kC k kkkkkkkkkkk  kkkkkkkkk   kkkkk",
