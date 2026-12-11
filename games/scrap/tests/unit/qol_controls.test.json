@@ -26,9 +26,9 @@
       }
     },
     {
-      "name": "closing a door refreshes FOV in the same turn even though the player stays put",
+      "name": "c closes the only adjacent open door at once and refreshes FOV in the same turn",
       "clock": 7,
-      "keys": "d c l",
+      "keys": "d c",
       "expect": {
         "memory": { "drv_tile": 3, "drv_initial_sight": 1, "drv_sight": 0, "st_px": 10, "st_py": 10, "st_mode": 0, "st_turn": 1, "st_time": 100 },
         "screen": { "contains": ["Door closed."] }
@@ -37,7 +37,7 @@
     {
       "name": "a floor item blocks door closing",
       "clock": 7,
-      "keys": "i c l",
+      "keys": "i c",
       "expect": {
         "memory": { "drv_tile": 4, "drv_sight": 1, "st_mode": 0, "st_turn": 0 },
         "screen": { "contains": ["Doorway blocked."] }
@@ -46,18 +46,64 @@
     {
       "name": "a robot blocks door closing",
       "clock": 7,
-      "keys": "b c <right>",
+      "keys": "b c",
       "expect": {
         "memory": { "drv_tile": 4, "drv_sight": 1, "st_mode": 0, "st_turn": 0 },
         "screen": { "contains": ["Doorway blocked."] }
       }
     },
     {
-      "name": "Esc cancels door closing without time",
+      "name": "with two open doors c asks for a direction, and Esc cancels without time",
       "clock": 7,
-      "keys": "d c <esc>",
+      "keys": "2 c _ <esc>",
       "expect": {
+        "frames": [{ "frame": 2, "screen": { "contains": ["CLOSE: direction"] } }],
         "memory": { "drv_tile": 4, "st_mode": 0, "st_turn": 0 }
+      }
+    },
+    {
+      "name": "with two open doors c then an arrow closes that door",
+      "clock": 7,
+      "keys": "2 c <right>",
+      "expect": {
+        "memory": { "drv_tile": 3, "st_px": 10, "st_mode": 0, "st_turn": 1, "st_time": 100 },
+        "screen": { "contains": ["Door closed."] }
+      }
+    },
+    {
+      "name": "auto-pickup is off by default: stepping onto a part only names it",
+      "clock": 7,
+      "keys": "g l",
+      "expect": {
+        "memory": { "st_autopick": 0, "st_px": 11, "st_stat_salvaged": 0, "st_time": 100 },
+        "screen": { "contains": ["You see "] }
+      }
+    },
+    {
+      "name": "G turns auto-pickup on for free; stepping onto a part picks it up like g",
+      "clock": 7,
+      "keys": "g G l",
+      "expect": {
+        "memory": { "st_autopick": 1, "st_px": 11, "st_stat_salvaged": 1, "st_time": 200 },
+        "screen": { "contains": ["Auto-pickup on.", "Picked up "] }
+      }
+    },
+    {
+      "name": "G twice turns auto-pickup back off",
+      "clock": 7,
+      "keys": "g G G l",
+      "expect": {
+        "memory": { "st_autopick": 0, "st_stat_salvaged": 0, "st_time": 100 },
+        "screen": { "contains": ["Auto-pickup off.", "You see "] }
+      }
+    },
+    {
+      "name": "auto-pickup leaves the part when every carried slot is full",
+      "clock": 7,
+      "keys": "f G l",
+      "expect": {
+        "memory": { "st_autopick": 1, "st_px": 11, "st_stat_salvaged": 0, "st_time": 100 },
+        "screen": { "contains": ["You see "], "notContains": ["Inventory full."] }
       }
     },
     {

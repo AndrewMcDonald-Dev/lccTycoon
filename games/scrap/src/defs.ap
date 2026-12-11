@@ -586,6 +586,7 @@
         .define KEY_QFIRE       'F'     ; fire at once at the last / nearest target
         .define KEY_RECYCLE     'R'     ; recycle an inventory part
         .define KEY_USE         'a'     ; use the fixture on the player's tile (service bay)
+        .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
         .define KEY_CSI         91      ; '[' right after ESC: arrow sequence
