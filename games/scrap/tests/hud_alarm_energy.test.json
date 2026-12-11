@@ -1,0 +1,30 @@
+{
+  "scenarios": [
+    {
+      "name": "side panel shows alarm points and turns to the next wave, energy regen per 100 TU, and a crawl marker once both legs are off",
+      "clock": 1000,
+      "keys": "<enter> r 1 r 2 r 3",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_move_cost": 250, "st_regen": 1 },
+        "screen": { "contains": ["Energy ██████████ 20/20 +1/t", "Move 250! Sight 8  Score Kills 0"] },
+        "colors": { "matches": ["^.{64}KwwwwwRRRR w{22}"] },
+        "frames": [
+          {
+            "frame": 1,
+            "screen": { "contains": ["Energy ██████████ 40/40 +3/t", "Move 100  Sight 8  Score Kills 0", "-- Loadout -- Alarm   0 ░░░░░ 250t"] },
+            "colors": { "lines": { "3": "                                                                Kwwwwwwwwwwwwwwwwwwwwwwwwwwwwwwww" } }
+          },
+          {
+            "frame": 3,
+            "screen": { "contains": ["Move 130  Sight 8", "-- Loadout -- Alarm   1 ░░░░░ 249t"] }
+          },
+          {
+            "frame": 5,
+            "screen": { "contains": ["Move 250! Sight 8  Score Kills 0", "Energy ██████████ 40/40 +3/t", "-- Loadout -- Alarm   3 ░░░░░ 247t"] }
+          }
+        ]
+      }
+    }
+  ]
+}
