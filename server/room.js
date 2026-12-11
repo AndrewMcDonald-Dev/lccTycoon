@@ -225,7 +225,8 @@ class Room {
       const count = Math.ceil((this.countdownEnds - Date.now()) / 1000);
       if (count !== rung) { rung = count; for (const m of this.members) if (!m.game && !m.watch) m.conn.write(BEL); }   // one ring per count
       this.requestLobbies();
-      this.countdownTimer = setTimeout(step, Math.min(1000, Math.max(0, this.countdownEnds - Date.now())));
+      // Wake at the next whole second left (a timer that fires a little early would otherwise sleep past the last count).
+      this.countdownTimer = setTimeout(step, (Math.max(1, this.countdownEnds - Date.now()) - 1) % 1000 + 1);
     };
     step();
   }
