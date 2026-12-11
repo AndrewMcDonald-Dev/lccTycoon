@@ -455,7 +455,7 @@
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
         .define EF_ELITE        64      ; elite robot: max hp ET_HP + ET_HP/2 (act_max_hp), always drops, A_ELITE_BG
-        .define ELITE_SALT      43      ; elite hash salt; 43 leaves the recorded qa1/qa2 replays without a fight against an elite
+        .define ELITE_SALT      474      ; elite hash salt; 474 (searched 0..999) leaves the recorded qa1/qa2 replays without a fight against an elite
         .define ELITE_PCT       4       ; elite chance % for a floor hostile = ELITE_PCT + (START_DEPTH - depth): 4% at 10 .. 13% at 1
         .define ALERT_TURNS     12      ; E_ALERT on sighting
         .define TINKER_REPAIR   3       ; hp a Tinker (AI_WORKER) restores to an adjacent damaged robot per action

@@ -2,13 +2,13 @@
   "game": "elite_driver.ap",
   "scenarios": [
     {
-      "name": "elite spawns over depths 10..1 (clock 1001): 6 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
+      "name": "elite spawns over depths 10..1 (clock 1001): 5 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
       "clock": 1001,
       "frames": 40,
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_elites": 6,
+          "drv_elites": 5,
           "drv_bad_hp": 0,
           "drv_bad_kind": 0,
           "drv_mh_plain": 40,
@@ -20,13 +20,13 @@
       }
     },
     {
-      "name": "elite spawns over depths 10..1 (clock 2027): 4 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
+      "name": "elite spawns over depths 10..1 (clock 2027): 2 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
       "clock": 2027,
       "frames": 40,
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_elites": 4,
+          "drv_elites": 2,
           "drv_bad_hp": 0,
           "drv_bad_kind": 0,
           "drv_mh_plain": 40,
@@ -38,13 +38,13 @@
       }
     },
     {
-      "name": "elite spawns over depths 10..1 (clock 11): 9 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
+      "name": "elite spawns over depths 10..1 (clock 11): 4 elites, each at ET_HP + ET_HP/2, never a Tinker or guardian; others at ET_HP; act_max_hp; an elite always drops",
       "clock": 11,
       "frames": 40,
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_elites": 9,
+          "drv_elites": 4,
           "drv_bad_hp": 0,
           "drv_bad_kind": 0,
           "drv_mh_plain": 40,
