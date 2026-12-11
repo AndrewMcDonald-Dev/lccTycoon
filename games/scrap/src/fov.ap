@@ -16,7 +16,8 @@
 ;; fov_known    r0=x r1=y                   -> r0=1 if FOV_KNOWN, 0 otherwise or outside
 ;; fov_mark_known r0=x r1=y                 -> -       set FOV_KNOWN on that tile (Relay Deck: the stairs are mapped on arrival); outside → nothing
 ;; fov_los      r0=x0 r1=y0 r2=x1 r3=y1     -> r0=1 if no opaque tile lies strictly between the two points on the Bresenham line (endpoints ignored), else 0; symmetric
-;;                   enough for enemy shots and sighting
+;;                   enough for enemy shots and sighting. T_CANISTER tiles are see-through.
+;; fov_canister r0=x0 r1=y0 r2=x1 r3=y1     -> r0=map index (y<<MAP_SHIFT)|x of the T_CANISTER nearest (x0,y0) strictly between the points on the fov_los line, -1 if none or no line
 ; ---------------------------------------------------------------------
 
 ; ---- local pool 1 (fov_reset, fov_visible, fov_known) ---------------
@@ -974,6 +975,8 @@ fov_los_chk_op:
         and r1, r1, T_KIND_MASK
         cmp r1, T_FLOOR
         bre fov_los_lp
+        cmp r1, T_CANISTER
+        bre fov_los_can
         cmp r1, T_DOOR
         brgt fov_los_lp
 
@@ -988,5 +991,53 @@ fov_los_ret:
         pop r4
         pop r3
         pop r2
+        pop r1
+        ret
+
+        ; T_CANISTER between the points: see-through; note the first and the last one met
+        ; in canonical (swapped) order for fov_canister
+fov_los_can:
+        ld r1, fov_can_a
+        cmp r1, 0
+        brnz fov_los_can2
+        st r4, fov_can_a
+fov_los_can2:
+        st r4, fov_can_b
+        br fov_los_lp
+
+; ---- fov_canister r0=x0 r1=y0 r2=x1 r3=y1 -> r0=map index or -1 ------
+; fov_los walks from the lower (x, y) end, so the canister nearest (x0, y0) is the first
+; one met unless the points were swapped, then the last.
+fov_can_a:      .word 0         ; &st_map of the first / last T_CANISTER fov_los met, 0 none
+fov_can_b:      .word 0
+fov_canister:
+        push r1
+        push r4
+        push lr
+        mov r4, 0
+        st r4, fov_can_a
+        mov r4, r0              ; r4 = x0 (fov_los preserves r1..r4)
+        bl fov_los
+        cmp r0, 0
+        brz fov_can_none
+        ld r0, fov_can_a
+        cmp r0, 0
+        brz fov_can_none
+        cmp r4, r2              ; swapped iff x0 > x1, or x0 == x1 and y0 > y1
+        brlt fov_can_idx
+        brgt fov_can_last
+        cmp r1, r3
+        brlt fov_can_idx
+fov_can_last:
+        ld r0, fov_can_b
+fov_can_idx:
+        lea r1, st_map
+        sub r0, r0, r1
+        br fov_can_out
+fov_can_none:
+        mov r0, -1
+fov_can_out:
+        pop lr
+        pop r4
         pop r1
         ret

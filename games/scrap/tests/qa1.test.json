@@ -39,7 +39,7 @@
     {
       "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, stands in the Kiln Warden's strike zones and is destroyed by it; death screen shows cause and score",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 b j*2 F*5 j n*2 b j b n j b*2 h*6 F*3 b y b h g e12 y k*3 F*12 k y F*2 y b y*2 b y b*2 y*2 h*5 y F*5 k u k*2 y k*3 y*2 h F*16 b*2 y b y*2 b g e2 n b j*2 F n l <lt> 1 l u n l n j n F*6 l*2 n F l u*2 l*3 u F*2 k*9 u l*2 F*4 l*3 u n*3 F*2 j*6 n*2 u l*2 u k*5 u l*2 F*17 l*5 <lt> 2 y k F*4 k F y*4 k y g e2 b j b h*9 F*2 y*2 F*2 b y b g e26 b y*2 b*2 h b j*4 F*5 n b n j*3 <lt> 1 u k*2 u k*7 u*2 l n u l*5 F*5 l n l*4 .*98 _3",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 b j*2 F*5 j n*2 b j b n j b*2 h*6 F*3 b y b h g e12 y k*3 F*12 k y F*2 y b y*2 b y b*2 y*2 h*5 y F*5 k u k*2 y k*3 y h*2 F*18 h*5 b*2 j F*2 j n l <lt> 1 h*3 y h*8 y k y*2 h*2 y*2 F*6 h*10 b j*5 F*3 j*3 g e1 j F*5 b h*3 b h*2 y h*3 F h F h*4 y*4 k*2 F*5 y*3 <lt> 2 k*3 F*3 k u*2 l*3 u*4 k*5 u l*15 n j*2 F*3 j n*4 l*2 n*3 l*3 n j*5 n l*3 u k*8 u*9 y*2 <lt> 1 l u*2 l*10 n j*7 n l*3 n l*3 n j*2 n .*10 _3",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 500000,
@@ -48,21 +48,21 @@
           "st_core_hp": 0,
           "st_depth": 6,
           "st_depth_best": 6,
-          "st_kills": 20,
+          "st_kills": 17,
           "st_death_cause": 10,
-          "st_turn": 468,
-          "st_stat_salvaged": 6
+          "st_turn": 392,
+          "st_stat_salvaged": 3
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
             "Destroyed by: Kiln Warden at Depth 6",
-            "FINAL SCORE:            600"
+            "FINAL SCORE:            570"
           ]
         },
         "frames": [
           {
-            "frame": 374,
+            "frame": 394,
             "screen": {
               "contains": [
                 "Kiln Warden locks a strike! Get off the red tiles!"
@@ -70,7 +70,7 @@
             }
           },
           {
-            "frame": 376,
+            "frame": 395,
             "screen": {
               "contains": [
                 "Kiln Warden hits"
@@ -147,13 +147,13 @@
     {
       "name": "scripted run (clock 4): a Watcher kill drops an Aim Gyro on the floor",
       "clock": 4,
-      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> 2 u*2 k*12 u l u n*2 l*2 F*23 l u n*2 u F*5 n l u l*5 n*3 l n j*4 F*13 l*2 n*2 b*2 h g l u*2 l*10 u k*5 y*3 g u <lt> 1 h b j b*3 h*8 y F*3 j l*3 h y*2 F*2 k*3 g e3 k*4 y*2 b y b y h*8 y*2 u*3 k y*9",
+      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> 2 u*2 k*12 u l*4 n l F*23 l*5 g F*10 l*9 n*4 j*3 n l n F*9 n l*10 u k*7 y*2 <lt> 1 l g n*3 l*4 u l*5 n l*2 u k*5 F*4 u F e2 F*8 l*2 F*5 l*3 F l*12 n j*6 n F*5 l*3 g l*4 F*16 l*4 n <lt> 2 b*3 j*3 b F*13",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
         "memory": {
-          "st_depth": 8,
-          "st_kills": 12
+          "st_depth": 7,
+          "st_kills": 16
         },
         "screen": {
           "contains": [

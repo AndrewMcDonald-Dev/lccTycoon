@@ -24,7 +24,11 @@
 ;;                   random part at rng_range((st_salvage>0?SALVAGE_HP_MIN:DROP_HP_MIN)..100)% integrity, then act_kill.
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = cause), every other living robot within BLAST_RADIUS takes BLAST_ROBOT via
-;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set.
+;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set
+;;                   and every T_CANISTER there detonates (cbt_canister).
+;; cbt_canister      r0=map index               -> -        that T_CANISTER becomes T_RUBBLE (so chains end), then cbt_blast there with cause CAUSE_NONE.
+;;                   cbt_player_fire: a canister on the line to the target (fov_canister) takes the first shot (spends its energy, no roll) and ends the volley.
+;;                   cbt_enemy_attack: a canister on the attacker's line to the player takes the shot instead (no roll).
 ;; cbt_strike        r0=enemy index             -> -        a guardian's marked strike lands: the player within GUARD_RADIUS of its (E_SX, E_SY) takes rng_range(ET_DMIN..ET_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = E_TYPE) reported like an enemy hit; outside it, "<name>'s strike hits nothing." (A_DIM).
 ;;                   cbt_damage_enemy: destroying an EN_HATCH also calls act_hatch_open(1).
@@ -245,6 +249,7 @@ cbt_hc_done:
 ;   fp-5  slot_ptr (&st_slots[slot])
 ;   fp-6  remaining weapon slots
 ;   fp-7  energy_blocked
+;   fp-8  T_CANISTER map index on the line of fire (fov_canister), -1 none
 cbt_player_fire:
         push r1
         push r2
@@ -253,7 +258,7 @@ cbt_player_fire:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 7
+        sub sp, sp, 8
 
         mov r1, 0
         str r1, fp, -4          ; fired = 0
@@ -285,6 +290,11 @@ cbt_player_fire:
         ldr r3, r3, E_Y
         bl dun_dist
         str r0, fp, -2          ; dist
+        lea r4, st_game_state   ; a canister on the line of fire takes the first shot
+        ldr r0, r4, CBT_ST_PX
+        ldr r1, r4, CBT_ST_PY
+        bl fov_canister         ; r2, r3 = target (x, y)
+        str r0, fp, -8
 
         ; Fire every ranged weapon in slot order (SLOT_WEAP0..SLOT_WEAP0+NUM_WEAP-1)
         lea r4, st_slots
@@ -327,6 +337,15 @@ cbt_pf_fire:
         ldr r0, fp, -4
         add r0, r0, 1
         str r0, fp, -4
+        ldr r0, fp, -8
+        cmp r0, 0
+        brn cbt_pf_roll
+        lea r0, cbt_s_can_hit
+        bl ui_pmsg
+        ldr r0, fp, -8
+        bl cbt_canister
+        br cbt_pf_done
+cbt_pf_roll:
         mov r0, r4              ; pinfo
         ldr r1, fp, -2          ; dist
         ldr r2, fp, -1          ; enemy_idx
@@ -781,6 +800,25 @@ cbt_ea_normal:
         brp cbt_ea_can
         br cbt_ea_out
 cbt_ea_can:
+        ; A canister on the attacker's line to the player takes the shot
+        lea r1, st_game_state
+        ldr r2, r1, CBT_ST_PX
+        ldr r3, r1, CBT_ST_PY
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        bl fov_canister
+        cmp r0, 0
+        brn cbt_ea_dist
+        str r0, fp, -6
+        ldr r1, fp, -2
+        ldr r0, r1, ET_NAME
+        bl ui_msg
+        lea r0, cbt_s_can_shot
+        bl ui_pmsg_add
+        ldr r0, fp, -6
+        bl cbt_canister
+        br cbt_ea_out
+cbt_ea_dist:
         ; Distance between enemy and player
         lea r1, st_game_state
         ldr r2, r1, CBT_ST_PX
@@ -1112,10 +1150,18 @@ cbt_bl_wxlp:
         mov r0, r3
         bl dun_get
         cmp r0, T_WALL
-        brne cbt_bl_wxnext
+        brne cbt_bl_wxcan
         mov r0, r3
         mov r2, T_RUBBLE
         bl dun_set
+        br cbt_bl_wxnext
+cbt_bl_wxcan:
+        cmp r0, T_CANISTER      ; chain reaction (cbt_canister clears it before its blast)
+        brne cbt_bl_wxnext
+        mov r0, r1
+        sll r0, MAP_SHIFT
+        or r0, r3
+        bl cbt_canister
 cbt_bl_wxnext:
         add r3, r3, 1
         br cbt_bl_wxlp
@@ -1137,6 +1183,27 @@ cbt_bl_out:
         pop r0
         ret
         .pool
+
+; cbt_canister r0=map index -> - : that T_CANISTER becomes T_RUBBLE, then cbt_blast there
+; (cause CAUSE_NONE). Clearing it first bounds chain reactions by the canister count.
+cbt_canister:
+        push r0
+        push r1
+        push r2
+        push lr
+        mov r1, r0
+        srl r1, MAP_SHIFT
+        mov r2, MAP_XMASK
+        and r0, r0, r2
+        mov r2, T_RUBBLE
+        bl dun_set
+        mov r2, CAUSE_NONE
+        bl cbt_blast
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
 
 ; ---- guardian strike ----------------------------------------------------------
 ; cbt_strike r0=enemy index -> -
@@ -1505,4 +1572,6 @@ cbt_s_bar_abs:    .pstring " hits. Barrier absorbs "
 cbt_s_blast:      .string "Blast"
 cbt_s_sap_expl:   .pstring "Sapper explodes!"
 cbt_s_expl:       .pstring "Explosion!"
+cbt_s_can_hit:    .pstring "Your shot hits a canister!"
+cbt_s_can_shot:   .pstring "'s shot hits a canister!"
 cbt_s_bl_abs1:    .pstring "Barrier absorbs blast ("

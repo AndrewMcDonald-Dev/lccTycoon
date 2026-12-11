@@ -1,0 +1,19 @@
+{
+  "game": "canister_driver.ap",
+  "scenarios": [
+    {
+      "name": "canisters block movement but not sight; a shot through one (player or robot) detonates it instead of reaching the target, and its blast sets off a canister next to it",
+      "clock": 1000,
+      "frames": 10,
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_near_fwd": 652, "drv_near_back": 654, "drv_near_none": -1,
+          "drv_los": 1, "drv_walk": 0, "drv_rk": 30,
+          "drv_fired": 1, "drv_t1": 6, "drv_t2": 6, "drv_hp_lost": 10, "drv_core_lost": 0,
+          "drv_t3": 6, "drv_core_lost2": 0
+        }
+      }
+    }
+  ]
+}

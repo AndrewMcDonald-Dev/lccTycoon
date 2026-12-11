@@ -9,6 +9,8 @@
 ;   - BFS from player over dun_walkable reaches stairs AND 100% of walkable tiles
 ;   - 10 calls to dun_random_floor per seed (600 total) all return room T_FLOOR tiles
 ;   - doors and rubble both appear across the 60 floors
+;   - T_CANISTER: at most CAN_MAX per floor, none at START_DEPTH, some across the 60 floors;
+;     the BFS treats them as solid, so every other walkable tile stays reachable
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -29,6 +31,8 @@ drv_main:
         st r0, drv_fail_rf
         st r0, drv_total_doors
         st r0, drv_total_rubble
+        st r0, drv_total_can
+        st r0, drv_fail_can
         st r0, drv_min_rooms
         mov r0, 99
         st r0, drv_min_rooms
@@ -201,6 +205,8 @@ drv_bad_fix:
         st r0, drv_fail_fix
 
 drv_scan_map:
+        mov r0, 0
+        st r0, drv_floor_can
         lea r0, st_map
         ld r1, drv_k_mapsize
         mov r2, 0               ; stairs count
@@ -233,6 +239,15 @@ drv_sm_rub:
         add r3, r3, 1
         br drv_sm_next
 drv_sm_flr:
+        cmp r4, T_CANISTER
+        brnz drv_sm_fix
+        push r0
+        ld r0, drv_floor_can
+        add r0, r0, 1
+        st r0, drv_floor_can
+        pop r0
+        br drv_sm_next
+drv_sm_fix:
         cmp r4, T_FIXTURE
         brnz drv_sm_flr2
         push r0
@@ -253,6 +268,22 @@ drv_sm_next:
         sub r1, r1, 1
         brp drv_sm_loop
         st r3, drv_walkable_total
+        ld r3, drv_floor_can    ; canisters: <= CAN_MAX, none at START_DEPTH
+        ld r4, drv_total_can
+        add r4, r4, r3
+        st r4, drv_total_can
+        cmp r3, CAN_MAX
+        brgt drv_bad_can
+        cmp r3, 0
+        brz drv_can_ok
+        ld r4, dun_depth
+        cmp r4, START_DEPTH
+        brnz drv_can_ok
+drv_bad_can:
+        ld r4, drv_fail_can
+        add r4, r4, 1
+        st r4, drv_fail_can
+drv_can_ok:
         cmp r2, 1
         bre drv_do_bfs
         ld r0, drv_fail_stairs
@@ -409,6 +440,8 @@ drv_bf_visit:
         bre drv_bf_v_ret
         cmp r2, T_WALL
         bre drv_bf_v_ret
+        cmp r2, T_CANISTER
+        bre drv_bf_v_ret
         mov r2, 1
         str r2, r1, 0
         ld r2, drv_q_tail
@@ -439,6 +472,9 @@ drv_fail_bfs:       .word 99
 drv_fail_rf:        .word 99
 drv_total_doors:    .word 0
 drv_total_rubble:   .word 0
+drv_total_can:      .word 0             ; T_CANISTER tiles over all seeds
+drv_floor_can:      .word 0
+drv_fail_can:       .word 99
 drv_total_fix:      .word 0             ; T_FIXTURE tiles over all seeds (one bay per floor + SWITCH_COUNT gate switches per depth-1 floor)
 drv_fail_fix:       .word 0
 drv_has_doors:      .word 99

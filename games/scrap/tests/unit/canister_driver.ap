@@ -1,0 +1,207 @@
+; Unit driver: explosive canisters (T_CANISTER). Open room, player at (10,10) with the
+; starting loadout. Cases: fov_canister picks the canister nearest the shooter; dun_walkable
+; and st_rmap see it; a player shot at a robot behind a canister detonates it (chain to a
+; second canister in its blast); a robot's shot at the player through a canister detonates it.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 123
+        srand r0
+        bl ui_init
+        bl prt_init
+        bl act_init
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        bl drv_make_open_room
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+
+        ; 1. fov_canister / dun_walkable / st_rmap: canisters at (12,10) and (14,10)
+        mov r0, 12
+        bl drv_can_at
+        mov r0, 14
+        bl drv_can_at
+        mov r0, 10
+        mov r1, 10
+        mov r2, 16
+        mov r3, 10
+        bl fov_canister
+        st r0, drv_near_fwd     ; (12,10) = 652
+        mov r0, 16
+        mov r1, 10
+        mov r2, 10
+        mov r3, 10
+        bl fov_canister
+        st r0, drv_near_back    ; (14,10) = 654
+        mov r0, 10
+        mov r1, 12
+        mov r2, 16
+        mov r3, 12
+        bl fov_canister
+        st r0, drv_near_none    ; -1
+        mov r0, 10
+        mov r1, 10
+        mov r2, 16
+        mov r3, 10
+        bl fov_los
+        st r0, drv_los          ; 1: see-through
+        mov r0, 12
+        mov r1, 10
+        bl dun_walkable
+        st r0, drv_walk         ; 0: solid
+        lea r1, st_rmap
+        ld r0, drv_k_idx_12_10
+        add r1, r1, r0
+        ldr r0, r1, 0
+        st r0, drv_rk           ; RK_CANISTER
+        mov r0, 14              ; leave only (12,10)
+        mov r1, 10
+        mov r2, T_FLOOR
+        bl dun_set
+
+        ; 2. player fires at a Bulwark at (14,10) through the canister at (12,10); a second
+        ;    canister at (13,11) is in that blast and its own blast reaches the Bulwark
+        mov r0, 13
+        mov r1, 11
+        mov r2, T_CANISTER
+        bl dun_set
+        bl act_clear
+        mov r0, EN_BULWARK
+        mov r1, 14
+        mov r2, 10
+        bl act_spawn
+        lea r1, st_fov
+        ld r0, drv_k_idx_14_10
+        add r1, r1, r0
+        mov r0, FOV_VISIBLE
+        str r0, r1, 0
+        lea r2, st_enemies
+        ldr r0, r2, E_HP
+        st r0, drv_hp_before
+        ld r0, st_core_hp
+        st r0, drv_core_before
+        mov r0, 0
+        bl cbt_player_fire
+        st r0, drv_fired        ; 1: one shot, spent on the canister
+        mov r0, 12
+        mov r1, 10
+        bl dun_get
+        st r0, drv_t1           ; T_RUBBLE
+        mov r0, 13
+        mov r1, 11
+        bl dun_get
+        st r0, drv_t2           ; T_RUBBLE (chain)
+        lea r2, st_enemies
+        ldr r0, r2, E_HP
+        ld r1, drv_hp_before
+        sub r0, r1, r0
+        st r0, drv_hp_lost      ; BLAST_ROBOT from the chained blast only
+        ld r0, st_core_hp
+        ld r1, drv_core_before
+        sub r0, r1, r0
+        st r0, drv_core_lost    ; 0: player 2 tiles from the first blast, 3 from the second
+
+        ; 3. a Watcher at (16,10) shoots the player through a canister at (13,10)
+        mov r0, 13
+        bl drv_can_at
+        bl act_clear
+        mov r0, EN_WATCHER
+        mov r1, 16
+        mov r2, 10
+        bl act_spawn
+        ld r0, st_core_hp
+        st r0, drv_core_before
+        mov r0, 0
+        bl cbt_enemy_attack
+        mov r0, 13
+        mov r1, 10
+        bl dun_get
+        st r0, drv_t3           ; T_RUBBLE
+        ld r0, st_core_hp
+        ld r1, drv_core_before
+        sub r0, r1, r0
+        st r0, drv_core_lost2   ; 0: the shot hit the canister, blast 3 tiles away
+        halt
+
+; drv_can_at r0=x -> - : T_CANISTER at (x, 10)
+drv_can_at:
+        push r1
+        push r2
+        push lr
+        mov r1, 10
+        mov r2, T_CANISTER
+        bl dun_set
+        pop lr
+        pop r2
+        pop r1
+        ret
+
+drv_make_open_room:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r2, T_WALL
+drv_mor_w:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_mor_w
+        mov r1, 1
+drv_mor_y:
+        mov r0, 1
+drv_mor_x:
+        mov r2, T_FLOOR
+        bl dun_set
+        add r0, r0, 1
+        mov r3, MAP_W-1
+        cmp r0, r3
+        brlt drv_mor_x
+        add r1, r1, 1
+        mov r3, MAP_H-1
+        cmp r1, r3
+        brlt drv_mor_y
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_k_mapsize:  .word MAP_SIZE
+drv_k_idx_12_10: .word (10<<MAP_SHIFT)|12
+drv_k_idx_14_10: .word (10<<MAP_SHIFT)|14
+drv_near_fwd:   .word 0
+drv_near_back:  .word 0
+drv_near_none:  .word 0
+drv_los:        .word 0
+drv_walk:       .word 9
+drv_rk:         .word 0
+drv_hp_before:  .word 0
+drv_core_before: .word 0
+drv_fired:      .word 0
+drv_t1:         .word 0
+drv_t2:         .word 0
+drv_t3:         .word 0
+drv_hp_lost:    .word 0
+drv_core_lost:  .word 9
+drv_core_lost2: .word 9
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"
+        .include "../../src/combat.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

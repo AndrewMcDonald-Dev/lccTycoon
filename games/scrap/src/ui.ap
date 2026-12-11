@@ -2783,8 +2783,8 @@ ui_ds_done:
         ret
 
 ; ---- internal: ui_tile_name (r1=map idx -> r2=pstr) ----------------
-; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_HATCH
-; (spent bay, gate switch, thrown switch, sealed hatch) read ui_rk_names. Preserves r0, r1, r3, r4.
+; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_CANISTER
+; (spent bay, gate switch, thrown switch, sealed hatch, canister) read ui_rk_names. Preserves r0, r1, r3, r4.
 ui_tile_name:
         push r1
         push r3
@@ -2794,7 +2794,7 @@ ui_tile_name:
         mov r3, RK_FIX_SPENT
         sub r2, r2, r3
         brn ui_tn_kind
-        cmp r2, RK_HATCH-RK_FIX_SPENT
+        cmp r2, RK_CANISTER-RK_FIX_SPENT
         brgt ui_tn_kind
         lea r3, ui_rk_names
         add r2, r2, r3
@@ -3830,11 +3830,12 @@ ui_tile_names:
         .word ui_st_stairs
         .word ui_st_rubble
         .word ui_st_bay
-ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_HATCH
+ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_CANISTER
         .word ui_st_bay_spent
         .word ui_st_switch
         .word ui_st_switch_on
         .word ui_st_hatch
+        .word ui_st_canister
 
 ; Palette indices for ui_draw_ptbl ((UIA_* << 12) | cell_offset)
         .define UIA_TEXT        0
@@ -4142,6 +4143,7 @@ ui_st_bay_spent:  .pstring "Service bay (spent)"
 ui_st_switch:     .pstring "Gate switch (ready)"
 ui_st_switch_on:  .pstring "Gate switch (thrown)"
 ui_st_hatch:      .pstring "Surface hatch (sealed)"
+ui_st_canister:   .pstring "Explosive canister"
 ui_sa_run:        .pstring "Running... (any key stops)"
 ui_sa_rest:       .pstring "Resting... (any key stops)"
 ui_sa_travel:     .pstring "Traveling... (any key stops)"
