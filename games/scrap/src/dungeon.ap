@@ -16,11 +16,13 @@
 ;;                   of each of the last SWITCH_COUNT rooms (highest index first) that are not the start, stairs or bay room; st_hatch = switches placed (0 on every other depth). Then stamps st_specials (defs.ap SK_*) into rooms that are not the start, stairs or bay room:
 ;;                   record 0 = a random dead-end room (exactly one walkable tile on its wall ring) as SK_VAULT (that tile becomes T_DOOR) or SK_SNARE; record 1 = a random
 ;;                   other room as SK_PILLARS (T_WALL pillars mirrored about the center, edge ring left clear), SK_SCRAPYARD (rubble) or SK_TURRETS (RM_W >= 5); SK_NONE when no room
-;;                   fits. Uses the RNG after the rubble; at START_DEPTH both records stay SK_NONE and no RNG is used. Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
+;;                   fits. Uses the RNG after the rubble; at START_DEPTH both records stay SK_NONE and no RNG is used. Below START_DEPTH, up to CAN_MAX T_CANISTER
+;;                   tiles without the RNG: a room that is not the start, stairs, bay or special room gets one when a hash of its RM_X, RM_Y and the depth hits 1 in
+;;                   CAN_ODDS, on a T_FLOOR tile off its interior edge ring (the room stays connected). Then fills st_rmap (render kinds, defs.ap RK_*) from st_map + depth without using the RNG.
 ;; dun_get          r0=x r1=y                  -> r0=tile kind T_*, T_OUT (-1) outside the map
 ;; dun_set          r0=x r1=y r2=kind          -> -        store a tile kind (ignored outside); refreshes st_rmap: the tile only (~100 instr) unless the tile enters or leaves the joinable set {T_WALL, T_DOOR, T_DOOR_OPEN}, then also every wall in its 3x3 (~1K instr)
 ;; dun_rk_all       ()                         -> -        recompute all of st_rmap from st_map; floor accents hash the depth of the last dun_generate (dun_depth), not st_depth (dun_generate calls it; for test drivers that poke st_map)
-;; dun_walkable     r0=x r1=y                  -> r0=1 for T_FLOOR T_DOOR T_DOOR_OPEN T_STAIRS T_RUBBLE T_FIXTURE, 0 otherwise or outside (ignores actors and items)
+;; dun_walkable     r0=x r1=y                  -> r0=1 for T_FLOOR T_DOOR T_DOOR_OPEN T_STAIRS T_RUBBLE T_FIXTURE, 0 otherwise (T_CANISTER, outside) (ignores actors and items)
 ;; dun_fix_at       r0=x r1=y                  -> r0=address of the st_fixtures record (F_*) at (x,y), 0 if none
 ;; dun_opaque       r0=x r1=y                  -> r0=1 for T_ROCK T_WALL T_DOOR or outside, 0 otherwise
 ;; dun_random_floor ()                         -> r0=index (y<<MAP_SHIFT)|x of a random T_FLOOR tile inside a room (callers check occupancy and retry)
@@ -434,6 +436,7 @@ dun_gen_d_ok:
         bl dun_place_rubble
         bl dun_place_fixtures
         bl dun_place_specials
+        bl dun_place_canisters
         bl dun_rk_all
         pop lr
         pop r4
@@ -1525,6 +1528,102 @@ dun_ps_done:
         ret
         .pool
 
+; Explosive canisters (dun_generate contract). No RNG, so the floor's RNG stream is
+; unchanged: h = ((RM_X*37) ^ (RM_Y*83) ^ (depth*59))^2 >> 3 (logical); the room gets one
+; when h % CAN_ODDS == 0, at (RM_X+1 + (h>>4) % (RM_W-2), RM_Y+1 + (h>>7) % (RM_H-2)) if
+; that tile is T_FLOOR. r3 = room index, r4 = &st_rooms[r3], dun_sp_left = canisters left.
+dun_place_canisters:
+        ld r0, dun_depth
+        cmp r0, START_DEPTH
+        brnz dun_pc_go
+        ret
+dun_pc_go:
+        mov r0, CAN_MAX
+        st r0, dun_sp_left
+        lea r4, st_rooms
+        mov r3, 0
+dun_pc_lp:
+        ld r0, st_room_count
+        cmp r3, r0
+        brlt dun_pc_chk
+        ret
+dun_pc_chk:
+        ld r0, st_start_room
+        cmp r3, r0
+        bre dun_pc_next
+        ld r0, dun_best_r
+        cmp r3, r0
+        bre dun_pc_next
+        ld r0, dun_sp_bay
+        cmp r3, r0
+        bre dun_pc_next
+        lea r2, st_specials     ; SK_NONE records hold SP_ROOM 0: check the kind first
+        ldr r0, r2, SP_KIND
+        cmp r0, SK_NONE
+        bre dun_pc_sp1
+        ldr r0, r2, SP_ROOM
+        cmp r3, r0
+        bre dun_pc_next
+dun_pc_sp1:
+        ldr r0, r2, SPEC_SIZE+SP_KIND
+        cmp r0, SK_NONE
+        bre dun_pc_hash
+        ldr r0, r2, SPEC_SIZE+SP_ROOM
+        cmp r3, r0
+        bre dun_pc_next
+dun_pc_hash:
+        ldr r0, r4, RM_X
+        mov r1, 37
+        mul r0, r1
+        ldr r1, r4, RM_Y
+        mov r2, 83
+        mul r1, r2
+        xor r0, r1
+        ld r1, dun_depth
+        mov r2, 59
+        mul r1, r2
+        xor r0, r1
+        mul r0, r0
+        srl r0, 3               ; h >= 0
+        mov r1, r0
+        mov r2, CAN_ODDS
+        rem r1, r2
+        brnz dun_pc_next
+        srl r0, 4
+        mov r2, r0              ; r2 = h >> 4
+        ldr r1, r4, RM_W
+        sub r1, r1, 2           ; RM_W >= 3, so >= 1
+        rem r0, r1
+        ldr r1, r4, RM_X
+        add r0, r0, r1
+        add r0, r0, 1           ; r0 = x
+        srl r2, 3               ; h >> 7
+        ldr r1, r4, RM_H
+        sub r1, r1, 2           ; RM_H >= 3, so >= 1
+        rem r2, r1
+        ldr r1, r4, RM_Y
+        add r1, r2, r1
+        add r1, r1, 1           ; r1 = y
+        sll r1, MAP_SHIFT
+        or r1, r0
+        lea r2, st_map
+        add r2, r2, r1
+        ldr r0, r2, 0
+        cmp r0, T_FLOOR
+        brnz dun_pc_next
+        mov r0, T_CANISTER
+        str r0, r2, 0
+        ld r0, dun_sp_left
+        sub r0, r0, 1
+        st r0, dun_sp_left
+        brz dun_pc_done
+dun_pc_next:
+        add r4, r4, ROOM_SIZE
+        add r3, r3, 1
+        br dun_pc_lp
+dun_pc_done:
+        ret
+
 ; internal: dun_sp_pick (r0=1 dead ends / 0 others) -> r0=room index or -1, r4=&st_rooms[r0].
 ; Starts at a random room and walks the rooms in order (wrapping), skipping the start,
 ; stairs and bay rooms. Clobbers r1..r3.
@@ -1864,6 +1963,9 @@ dun_rk_at:
         brz dun_rka_fix
         cmp r2, T_STAIRS
         brz dun_rka_stairs
+        cmp r2, T_CANISTER
+        brnz dun_rka_put
+        mov r2, RK_CANISTER
 dun_rka_put:
         ld r1, dun_p_rmap6
         add r1, r1, r0

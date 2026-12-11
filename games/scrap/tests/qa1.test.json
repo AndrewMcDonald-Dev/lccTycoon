@@ -39,7 +39,7 @@
     {
       "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, stands in the Kiln Warden's strike zones and is destroyed by it; death screen shows cause and score",
       "clock": 12,
-      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 b j*2 F*5 j n*2 b j b n j b*2 h*6 F*3 b y b h g e12 y k*3 F*12 k y F*2 y b y*2 b y b*2 y*2 h*5 y F*5 k u k*2 y k*3 y*2 h F*16 b*2 y b y*2 b g e2 n b j*2 F n l <lt> 1 l u n l n j n F*6 l*2 n F l u*2 l*3 u F*2 k*9 u l*2 F*4 l*3 u n*3 F*2 j*6 n*2 u l*2 u k*5 u l*2 F*17 l*5 <lt> 2 y k F*4 k F y*4 k y g e2 b j b h*9 F*2 y*2 F*2 b y b g e26 b y*2 b*2 h b j*4 F*5 n b n j*3 <lt> 1 u k*2 u k*7 u*2 l n u l*5 F*5 l n l*4 .*98 _3",
+      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 t b t j F j F*5 t j t b t b t b t j t n t n t n t j t b t h t h t h t h t h t h F y F*3 t o _3 F*13 k y u y*3 g e1 4 t o _22 F*5 t u t u t y t y t k t k t k t y F y F*7 g F e1 F R2 F y F*3 t h t h t h t b t b t b t b F j F j F*3 b*3 g R1 t _4 <lt> 1 o _18 F*7 b g e1 1 j g e2 l g e3 5 o _25 F*7 h F h F h F h F*3 h b*2 g e4 2 o _12 F*3 R1 F e3 F j F j F j F j F l F l F l F l F l F n F g e1 o _8 F*5 y F y F*11 g F e1 7 u l n g e3 4 o _8 F h F*3 o _4 o _2 F*2 t _5 <lt> 2 t u t u t l t l t u t o _18 F*4 t o _9 F*2 t o t o F*2 t u F*5 t l F t o _ F*2 t j t j t n t u t _3 F t _4 <lt> 2 t u t y t k t k t k t y t h t h t h t h t h t h t h t h F*10 z _9 t y t y t h t b t b t h t h t h t h t h t h t h t h t h t h t h t h F h F*16 t y t y t y t h t b t b t b t b t b t h t h t h t _2 F*14 h F h F h F h F h F h F h F h F h F e1 F g F R1 F g F R1 F e2 F e3 F g F R1 F g F R1 F e4 F l F g F R1 F l F g F R1 F h F h F h F g F R1 F g F R1 F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 500000,
@@ -48,22 +48,22 @@
           "st_core_hp": 0,
           "st_depth": 6,
           "st_depth_best": 6,
-          "st_kills": 20,
+          "st_kills": 31,
           "st_death_cause": 10,
-          "st_turn": 468,
+          "st_turn": 586,
           "st_quiet_floors": 4,
-          "st_stat_salvaged": 6
+          "st_stat_salvaged": 20
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
             "Destroyed by: Kiln Warden at Depth 6",
-            "FINAL SCORE:            800"
+            "FINAL SCORE:            910"
           ]
         },
         "frames": [
           {
-            "frame": 374,
+            "frame": 653,
             "screen": {
               "contains": [
                 "Kiln Warden locks a strike! Get off the red tiles!"
@@ -71,7 +71,7 @@
             }
           },
           {
-            "frame": 376,
+            "frame": 656,
             "screen": {
               "contains": [
                 "Kiln Warden hits"
@@ -148,13 +148,13 @@
     {
       "name": "scripted run (clock 4): a Watcher kill drops an Aim Gyro on the floor",
       "clock": 4,
-      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> 2 u*2 k*12 u l u n*2 l*2 F*23 l u n*2 u F*5 n l u l*5 n*3 l n j*4 F*13 l*2 n*2 b*2 h g l u*2 l*10 u k*5 y*3 g u <lt> 1 h b j b*3 h*8 y F*3 j l*3 h y*2 F*2 k*3 g e3 k*4 y*2 b y b y h*8 y*2 u*3 k y*9",
+      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> 2 t u t u t k t k t k t k t k t k t k t k t k t k t k t k t u t u t u t n t n t n t l F*23 u*2 k g e1 F n F*7 j g R1 t u t u t l t n t n t n t l t l t l t u t n t n t n t n t n t j t j t j t n t l t n F*6 b h g e1 t l t u t n t l t l t l t l t l t l t l t l t l t l t u t _3 t _4 <lt> 2 b y b y b y*3 h g e2 t u t n t n t n t n t n t j t j t j t j F j g e2 7 t n t l t n t n F l F*9",
       "tail": 0,
       "expect": {
         "status": "frames-complete",
         "memory": {
           "st_depth": 8,
-          "st_kills": 12
+          "st_kills": 11
         },
         "screen": {
           "contains": [

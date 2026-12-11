@@ -840,7 +840,7 @@ ren_tbl_slag:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
@@ -872,7 +872,7 @@ ren_tbl_slag:
         .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
         .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
-        .word G_SPACE                   ; mem RK 30 unused
+        .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_YELLOW        ; vis RK 1 T_FLOOR
@@ -904,7 +904,7 @@ ren_tbl_slag:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
 
 ; Conduit Works (depths 7-4): single-line walls (─│). Blocks by fov: 0 blank, 1 visible,
@@ -972,7 +972,7 @@ ren_tbl_conduit:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
@@ -1004,7 +1004,7 @@ ren_tbl_conduit:
         .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
         .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
-        .word G_SPACE                   ; mem RK 30 unused
+        .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_GRAY          ; vis RK 1 T_FLOOR
@@ -1036,7 +1036,7 @@ ren_tbl_conduit:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
 
 ; Intake Shafts (depths 3-1): mixed-line walls (═│). Blocks by fov: 0 blank, 1 visible,
@@ -1104,7 +1104,7 @@ ren_tbl_intake:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
@@ -1136,7 +1136,7 @@ ren_tbl_intake:
         .word GL_SWITCH|A_MEMORY        ; mem RK 27 RK_SWITCH
         .word GL_SWITCH|A_MEMORY        ; mem RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
-        .word G_SPACE                   ; mem RK 30 unused
+        .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_WHITE         ; vis RK 1 T_FLOOR
@@ -1168,7 +1168,7 @@ ren_tbl_intake:
         .word GL_SWITCH|A_SWITCH        ; vis RK 27 RK_SWITCH
         .word GL_SWITCH|A_SWITCH_ON     ; vis RK 28 RK_SWITCH_ON
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
-        .word G_SPACE                   ; vis RK 30 unused
+        .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
 
 ren_k_rmap_off: .word MAP_SIZE    ; st_rmap - st_fov (defs invariant 4)

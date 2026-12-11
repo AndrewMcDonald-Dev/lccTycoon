@@ -30,7 +30,7 @@
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
 ;;                   energy row adds "+<st_regen>/t"; move cost is A_BAD + "!" when slots 0/1 hold no propulsion; alarm "Alarm <pts> <bar> <ALARM_MAX-pts>t" (Loadout header col 15)
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
-;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills (+ st_kill_types by robot glyph),
+;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, or "Explosive canister" for CAUSE_CANISTER; depth) or win screen ("Surface" for depth 0) with st_kills (+ st_kill_types by robot glyph),
 ;;                   st_turn (+ st_depth_turns by depth), st_depth_best, ui_score (+ its terms), parts salvaged/lost/recycled/absorbed (st_soaked) and st_seed in hex; drains pending input, ignores keys for
 ;;                   END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, l / L flips the box to the final loadout and back, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
@@ -3070,8 +3070,8 @@ ui_ds_done:
         ret
 
 ; ---- internal: ui_tile_name (r1=map idx -> r2=pstr) ----------------
-; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_HATCH
-; (spent bay, gate switch, thrown switch, sealed hatch) read ui_rk_names. Preserves r0, r1, r3, r4.
+; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_CANISTER
+; (spent bay, gate switch, thrown switch, sealed hatch, canister) read ui_rk_names. Preserves r0, r1, r3, r4.
 ui_tile_name:
         push r1
         push r3
@@ -3081,7 +3081,7 @@ ui_tile_name:
         mov r3, RK_FIX_SPENT
         sub r2, r2, r3
         brn ui_tn_kind
-        cmp r2, RK_HATCH-RK_FIX_SPENT
+        cmp r2, RK_CANISTER-RK_FIX_SPENT
         brgt ui_tn_kind
         lea r3, ui_rk_names
         add r2, r2, r3
@@ -4064,6 +4064,8 @@ ui_end_draw:
         ldr r0, r4, UI_ST_DEATH_CAUSE
         cmp r0, CAUSE_NONE
         brz ui_end_unk
+        cmp r0, CAUSE_CANISTER
+        brz ui_end_can
         bl act_type_info
         cmp r0, 0
         brz ui_end_unk
@@ -4072,6 +4074,13 @@ ui_end_draw:
         mov r3, A_BAD>>8
         sll r3, 8
         bl ui_put_str
+        br ui_end_after_cause
+ui_end_can:
+        pop r0
+        lea r2, ui_se_canister
+        mov r3, A_BAD>>8
+        sll r3, 8
+        bl ui_put_pstr
         br ui_end_after_cause
 ui_end_unk:
         pop r0
@@ -4648,11 +4657,12 @@ ui_tile_names:
         .word ui_st_stairs
         .word ui_st_rubble
         .word ui_st_bay
-ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_HATCH
+ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_CANISTER
         .word ui_st_bay_spent
         .word ui_st_switch
         .word ui_st_switch_on
         .word ui_st_hatch
+        .word ui_st_canister
 
 ; Palette indices for ui_draw_ptbl ((UIA_* << 12) | cell_offset)
         .define UIA_TEXT        0
@@ -5058,6 +5068,7 @@ ui_st_bay_spent:  .pstring "Service bay (spent)"
 ui_st_switch:     .pstring "Gate switch (ready)"
 ui_st_switch_on:  .pstring "Gate switch (thrown)"
 ui_st_hatch:      .pstring "Surface hatch (sealed)"
+ui_st_canister:   .pstring "Explosive canister"
 ui_sa_run:        .pstring "Running... (any key stops)"
 ui_sa_rest:       .pstring "Resting... (any key stops)"
 ui_sa_travel:     .pstring "Traveling... (any key stops)"
@@ -5150,6 +5161,7 @@ ui_se_dead_hdr:   .pstring "====  CORE DESTROYED  ===="
 ui_se_dead_sub:   .pstring "Your salvaged chassis lies silent in the machine depths."
 ui_se_cause:      .pstring "Destroyed by: "
 ui_se_unknown:    .pstring "Unknown hazard"
+ui_se_canister:   .pstring "Explosive canister"
 ui_se_at_depth:   .pstring " at Depth "
 ui_se_won_hdr:    .pstring "====  SURFACE REACHED!  ===="
 ui_se_won_sub:    .pstring "You escaped the buried complex and broke through to open sky."

@@ -100,7 +100,7 @@ with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look 
 inspect what is under the cursor: a visible robot (same inspect rows and hit preview as Target),
 else a floor item on a visible tile or a previously seen one on a remembered tile (name,
 `[<kind> <stat>]  hp/max`, tile kind + distance),
-else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`, `Rubble`,
+else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`, `Rubble`, `Explosive canister`,
 plus `You (core)` on the player or `Remembered` off-LOS), else `Unexplored`. Panel row 22
 is a status line showing the active auto-action (`Running...` / `Resting...` /
 `Traveling...` / `Exploring... (any key stops)` in `A_LABEL`), or else the count of
@@ -172,7 +172,7 @@ the robot types are `act_types` in actors.ap.
 - **Map** `st_map: .zero MAP_SIZE` (64x24 = 1536 words), index `(y<<6)|x`, one T_* kind
   per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
   3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
-  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`). Written only by dungeon (`dun_set`).
+  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast). Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
 - **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_COUNT` = 32. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
@@ -677,6 +677,36 @@ Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accu
   `1 ≤ y ≤ MAP_H-2`) within `BLAST_RADIUS` becomes `T_RUBBLE` via `dun_set` (no RNG used;
   border walls and non-wall tiles are untouched; `st_map_ver` bumps and neighboring wall
   joins refresh automatically).
+
+### Explosive canisters (`T_CANISTER`)
+
+- **Tile & rendering:** `T_CANISTER` (8), render kind `RK_CANISTER` (30), drawn as a bright-red
+  `Θ` (`GL_CANISTER` 233, `A_CANISTER` = `FG_BRED`) in every depth band and named
+  `Explosive canister` in `-- Look --`. Canisters block movement (`dun_walkable` is false, actor
+  BFS treats them as solid, items never land on them) but are see-through (do not block FOV or
+  LOS).
+- **Placement (`dun_place_canisters`):** none on `START_DEPTH` (10). On depths 9–1, `dun_generate`
+  places up to `CAN_MAX` (3) canisters per floor in rooms that are not the start, stairs,
+  service-bay, or special room. A room gets one when a deterministic hash of its `RM_X`, `RM_Y`,
+  and `depth` hits 1 in `CAN_ODDS` (8) — `h = ((RM_X*37) ^ (RM_Y*83) ^ (depth*59))^2 >> 3`,
+  placed when `h % CAN_ODDS == 0` — on a `T_FLOOR` tile off the interior edge ring
+  (`(RM_X+1 + (h>>4) % (RM_W-2), RM_Y+1 + (h>>7) % (RM_H-2))`) so the room stays connected. No RNG
+  is consumed, keeping the floor's RNG stream unchanged.
+- **Ranged fire (`fov_canister`):** when a canister lies strictly between shooter and target on
+  the `fov_los` line, the canister nearest the shooter intercepts the shot (no hit roll):
+  - Player fire (`cbt_player_fire`): the first ranged weapon in the volley hits the canister
+    (spending its energy), posts `Your shot hits a canister!`, and ends the volley.
+  - Robot ranged attack (`cbt_enemy_attack`): the shot hits the canister instead of the player
+    and posts `<Name>'s shot hits a canister!`.
+- **Blast & chain reactions (`cbt_canister`):** the canister tile becomes `T_RUBBLE` via `dun_set`
+  first, then `cbt_blast` runs there with cause `CAUSE_CANISTER` — the same blast as a Sapper
+  (`Explosion!` in `A_BAD`, `st_alarm += ALARM_BLAST` (25), 4–8 damage to the player within
+  `BLAST_RADIUS` 1 through `prt_damage` with Barrier applying, 10 damage to every other living
+  robot in radius, interior walls turned to `T_RUBBLE`). Any blast (Sapper or canister) over
+  another `T_CANISTER` sets it off too; chains always terminate because each canister turns into
+  `T_RUBBLE` before its own blast runs.
+- **Death cause:** `CAUSE_CANISTER` (`ETYPE_COUNT + 1` = 12) identifies a canister blast in
+  `st_death_cause`, displaying `Destroyed by: Explosive canister at Depth N` on the end screen.
 
 ### Floor alarm and reinforcements
 
