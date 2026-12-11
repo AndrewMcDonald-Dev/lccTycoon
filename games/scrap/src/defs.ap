@@ -246,6 +246,8 @@
         .define SLOT_UTIL0      6       ; slots 6,7 utility
         .define NUM_UTIL        2
         .define NUM_INV         4       ; carried, unattached parts, st_inv
+        .define INV_FLOOR       NUM_INV ; hidden st_inv entry after the carried ones: copy of the part underfoot,
+                                        ; loaded by player when a menu opens; key '0' in MODE_EQUIP / MODE_RECYCLE
         .define SLOT_SIZE       2       ; st_slots / st_inv record
         .define SLOT_SHIFT      1
         .define S_PART          0       ; part id, PART_NONE = empty
@@ -352,6 +354,10 @@
         .define PT_JOLT_CASTER  24      ; weapon, tier 2, stuns on hit
         .define PT_BARRIER      25      ; utility shield, tier 2
         .define PT_SALVAGE_RIG  26      ; utility salvage, tier 1
+        .define PT_SCRAP        27      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
+                                        ;   random loot never picks it; prt_info accepts 1..PART_ID_MAX
+        .define PART_ID_MAX     27
+        .define SCRAP_DROP_HP   1       ; integrity of the broken scrap a destroyed attached part drops
 ; barrier / salvage / recycling
         .define SHIELD_COST     2       ; energy per damage point a barrier absorbs
         .define SALVAGE_HP_MIN  75      ; with a salvage part, drops have rng_range(75..100)% integrity
@@ -365,6 +371,8 @@
         .define GL_POWER        '*'
         .define GL_WEAPON       '/'
         .define GL_UTIL         '&'
+        .define GL_SCRAP        '~'     ; broken scrap (PT_SCRAP)
+        .define A_SCRAP         FG_GRAY
         .define A_TIER1         FG_WHITE
         .define A_TIER2         FG_BCYAN
         .define A_TIER3         FG_BMAGENTA
@@ -424,6 +432,13 @@
         .define MAX_ENEMIES     24
         .define ENEMY_SIZE      16
         .define ENEMY_SHIFT     4
+; robot wrecks: st_wrecks ring (cosmetic), right after st_enemies so act_clear zeroes both
+        .define MAX_WRECKS      16      ; power of two (act_kill ring mask), MAX_WRECKS*WRECK_SIZE multiple of 8
+        .define WRECK_SIZE      2
+        .define W_X             0
+        .define W_Y             1
+        .define GL_WRECK        '%'     ; drawn on visible T_FLOOR tiles under items/robots
+        .define A_WRECK         FG_RED
         .define E_TYPE          0       ; EN_* (EN_NONE = free slot)
         .define E_X             1
         .define E_Y             2
@@ -449,7 +464,11 @@
         .define EF_STUNNED      8       ; stunned since its last action: no further stun until it acts (act_think clears)
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
+        .define EF_ELITE        64      ; elite robot: max hp ET_HP + ET_HP/2 (act_max_hp), always drops, A_ELITE_BG
+        .define ELITE_SALT      474      ; elite hash salt; 474 (searched 0..999) leaves the recorded qa1/qa2 replays without a fight against an elite
+        .define ELITE_PCT       4       ; elite chance % for a floor hostile = ELITE_PCT + (START_DEPTH - depth): 4% at 10 .. 13% at 1
         .define ALERT_TURNS     12      ; E_ALERT on sighting
+        .define TINKER_REPAIR   3       ; hp a Tinker (AI_WORKER) restores to an adjacent damaged robot per action
         .define FLEE_PCT        25      ; hp below this % of max → ES_FLEE (not turrets)
         .define SPAWN_BASE      4       ; enemies per floor = SPAWN_BASE + (11-depth)/2 (+ 1 worker)
         .define SPAWN_SAFE      6       ; no spawn within this distance of the player start
@@ -487,6 +506,8 @@
         .define SCORE_KILL      10      ; per robot destroyed
         .define SCORE_WIN       1000    ; reaching the surface
         .define START_DEPTH     10
+        .define KILL_TYPES      12      ; st_kill_types entries: EN_NONE..EN_HATCH
+        .define RUN_STATS_SIZE  24      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked): words main_new_game zeroes
         .define RACE_SALT       251     ; versus race: floor seed = st_seed + depth*RACE_SALT + st_route*ROUTE_SALT (main_race_seed)
 
 ; ---- forked climb: st_route, the deck picked on the stairs (MODE_DECK) ----------------
@@ -512,7 +533,7 @@
         .define MODE_EQUIP      2       ; 'e': pick inventory 1-4 to attach
         .define MODE_REMOVE     3       ; 'r': pick slot 1-8 to detach
         .define MODE_DROP       4       ; 'x': pick inventory 1-4 to drop
-        .define MODE_HELP       5       ; '?': help overlay, any key closes
+        .define MODE_HELP       5       ; '?': help overlay page 1, '?' again → MODE_HELP2, any other key closes
         .define MODE_QUIT       6       ; 'Q': "Quit? y/n"
         .define MODE_LOOK       7       ; ';': look cursor at (st_look_x, st_look_y); moves with vi-keys/arrows
         .define MODE_LOG        8       ; 'm': message history overlay, any key closes
@@ -523,7 +544,8 @@
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
         .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
-        .define MODE_LAST       15      ; highest MODE_* (table bounds)
+        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), any key closes
+        .define MODE_LAST       16      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0
@@ -558,6 +580,7 @@
         .define KEY_WAIT2       ' '
         .define KEY_PICKUP      'g'
         .define KEY_EQUIP       'e'
+        .define KEY_FLOOR       '0'     ; MODE_EQUIP / MODE_RECYCLE: the part underfoot (INV_FLOOR)
         .define KEY_REMOVE      'r'
         .define KEY_DROP        'x'
         .define KEY_FIRE        'f'
@@ -580,8 +603,11 @@
         .define KEY_QFIRE       'F'     ; fire at once at the last / nearest target
         .define KEY_RECYCLE     'R'     ; recycle an inventory part
         .define KEY_USE         'a'     ; use the fixture on the player's tile (service bay)
+        .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
+        .define KEY_SEED        's'     ; title screen: type a hex seed for the next game
+        .define KEY_BS          127     ; Backspace (DEL); 8 (BS) is accepted too
         .define KEY_CSI         91      ; '[' right after ESC: arrow sequence
         .define KEY_ARR_UP      65      ; ESC [ A
         .define KEY_ARR_DOWN    66
@@ -620,6 +646,8 @@
         .define A_ARMED_BG      BG_MAGENTA      ; bg of an armed Sapper (EF_ARMED) on a visible tile (contrasts its bright-yellow 'x')
         .define A_BLAST_BG      BG_RED          ; bg of visible tiles an armed Sapper's blast would hit (BLAST_RADIUS, its own tile keeps A_ARMED_BG)
         .define A_STUN_BG       BG_GRAY         ; bg of a stunned robot (EF_STUNNED) on a visible tile
+        .define A_ELITE_BG      BG_GREEN        ; bg of an elite robot (EF_ELITE) on a visible tile (under stunned/armed)
+        .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW

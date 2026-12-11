@@ -6,7 +6,8 @@
 ; (st_inv), attaching/detaching, derived stats, energy and self-repair,
 ; and how incoming damage is spread over the attached parts and the core.
 ; Readers may access st_slots/st_inv records directly (S_PART, S_HP);
-; only this module writes them.
+; only this module writes them. Inventory-index routines also accept
+; INV_FLOOR (the hidden entry after the carried ones); prt_inv_add never fills it.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; prt_init         ()               -> -        new game: starting loadout (2× PT_STUB_LEGS, PT_CELL_PACK, PT_RIVET_GUN, PT_SPARK_PROD, all at full integrity), empty
@@ -15,7 +16,8 @@
 ;;                   P_M_EVADE), st_mtype (shared MT_* of all attached propulsion, 0 if none or mixed), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP;
 ;;                   clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus (targeting), st_repair_turns (best repair part), st_shield and st_salvage
 ;;                   (best matching P_U_VALUE, 0 none)
-;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_COUNT
+;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_ID_MAX (PT_SCRAP = PART_COUNT+1 is broken scrap:
+;;                   PK_NONE, tier 0, never attachable or random loot; recycles for 1 + RECYCLE_BASE)
 ;; prt_name         r0=part id       -> r0=name string ("-" for PART_NONE / invalid)
 ;; prt_kind         r0=part id       -> r0=PK_* (PK_NONE for invalid)
 ;; prt_slot_kind    r0=slot          -> r0=PK_* that slot 0..NUM_SLOTS-1 accepts
@@ -32,12 +34,14 @@
 ;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc.
 ;; prt_inv_add      r0=part r1=hp    -> r0=inventory index used, -1 inventory full
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
+;; prt_inv_set      r0=inv index r1=part r2=hp -> -  overwrite an entry (player loads the part underfoot into INV_FLOOR)
 ;; prt_recycle      r0=inv index     -> r0=core HP restored, 0 empty, -1 core full. Heal = 1 + (RECYCLE_BASE + RECYCLE_TIER × tier) × hp / maxhp, capped at missing core HP.
 ;;                   On success, clears the entry and increments st_stat_recycled.
 ;; prt_recycle_heal r0=inv index     -> r0=core HP prt_recycle would restore now (0 empty entry or core full; nothing changed)
 ;; prt_bay_repair   r0=slot r1=inv index -> r0=integrity restored to that slot's part, 0 (empty slot or entry, or the part is undamaged; nothing changed).
 ;;                   Repair = BAY_MULT × the entry's recycle heal (formula above, uncapped), capped at missing integrity; clears the entry.
-;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none)
+;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none);
+;;                   adds the shield-absorbed damage and the integrity a hit part loses (min(dmg, hp)) to st_soaked (saturating)
 ;;                   and spends SHIELD_COST energy per point absorbed. If r1 != 0, stores destroyed part id (1..PART_COUNT) or -1 (none) to [r1]. Core hit chance
 ;;                   CORE_HIT_PCT + CORE_HIT_EMPTY × empty slots, else a random attached part weighted by P_COVER; armor reduces damage to itself by P_U_VALUE (min 1).
 ;;                   Part at 0 → slot emptied, hold-fire bit cleared, st_stat_lost incremented, prt_recalc. Core at 0 → st_core_hp=0 and st_game_state=GAME_DEAD (caller sets st_death_cause).
@@ -73,7 +77,7 @@ prt_init:
         lea r0, st_slots
         mov r1, 0
         st r1, st_absorbed
-        mov r2, (NUM_SLOTS+NUM_INV)*SLOT_SIZE
+        mov r2, (NUM_SLOTS+NUM_INV+1)*SLOT_SIZE
 prt_init_z:
         str r1, r0, 0
         add r0, r0, 1
@@ -372,7 +376,7 @@ prt_info:
         push r1
         cmp r0, 1
         brlt prt_info_bad
-        mov r1, PART_COUNT
+        mov r1, PART_ID_MAX
         cmp r0, r1
         brgt prt_info_bad
         sub r0, r0, 1
@@ -462,7 +466,7 @@ prt_slot_ok:
         push lr
         cmp r0, 0
         brn prt_so_fail
-        cmp r0, NUM_INV
+        cmp r0, INV_FLOOR+1
         brlt prt_so_in
         br prt_so_fail
 prt_so_in:
@@ -558,7 +562,7 @@ prt_attach_slot:
 
         cmp r0, 0
         brn prt_as_fail
-        cmp r0, NUM_INV
+        cmp r0, INV_FLOOR+1
         brlt prt_as_in
         br prt_as_fail
 prt_as_in:
@@ -946,24 +950,33 @@ prt_ia_out:
         ret
 
 prt_inv_clear:
-        push r0
         push r1
         push r2
-        cmp r0, 0
-        brn prt_ic_out
-        cmp r0, NUM_INV
-        brlt prt_ic_ok
-        br prt_ic_out
-prt_ic_ok:
-        sll r0, SLOT_SHIFT
-        lea r1, st_inv
-        add r1, r1, r0
-        mov r2, PART_NONE
-        str r2, r1, S_PART
-        str r2, r1, S_HP        ; PART_NONE == 0
-prt_ic_out:
+        push lr
+        mov r1, PART_NONE
+        mov r2, 0
+        bl prt_inv_set
+        pop lr
         pop r2
         pop r1
+        ret
+
+prt_inv_set:
+        push r0
+        push r3
+        cmp r0, 0
+        brn prt_is_out
+        cmp r0, INV_FLOOR+1
+        brlt prt_is_ok
+        br prt_is_out
+prt_is_ok:
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r3, r3, r0
+        str r1, r3, S_PART
+        str r2, r3, S_HP
+prt_is_out:
+        pop r3
         pop r0
         ret
 
@@ -1036,7 +1049,7 @@ prt_inv_value:
         push lr
         cmp r0, 0
         brn prt_iv_none
-        cmp r0, NUM_INV-1
+        cmp r0, INV_FLOOR
         brgt prt_iv_none
         sll r0, SLOT_SHIFT
         lea r1, st_inv
@@ -1114,6 +1127,19 @@ prt_br_out:
         pop r1
         ret
 
+; prt_soak_add (r0=amount >= 0) -> -  st_soaked += amount, saturating at 32767
+prt_soak_add:
+        push r0
+        push r1
+        ld r1, st_soaked
+        add r0, r0, r1
+        brn prt_soak_ret
+        st r0, st_soaked
+prt_soak_ret:
+        pop r1
+        pop r0
+        ret
+
 ; ---- damage spread over parts & core ----------------------------------------
 ; r0 = damage, r1 = out_destroyed ptr (0 to ignore)
 ; -> r0 = slot hit, -1 (core), or -2 (fully absorbed)
@@ -1160,6 +1186,10 @@ prt_dmg_cap:
         mov r2, r0
 prt_dmg_absorb:
         str r2, r4, ST2_ABSORBED
+        push r0
+        mov r0, r2
+        bl prt_soak_add
+        pop r0
         sub r0, r0, r2
         str r0, fp, -1
         mul r2, r3
@@ -1264,6 +1294,14 @@ prt_dmg_min1:
         mov r1, 1
 prt_dmg_apply:
         ldr r2, r4, S_HP
+        push r0                 ; st_soaked += integrity this part loses (min(dmg, hp))
+        mov r0, r1
+        cmp r0, r2
+        brlt prt_dmg_soak
+        mov r0, r2
+prt_dmg_soak:
+        bl prt_soak_add
+        pop r0
         sub r2, r2, r1
         brp prt_dmg_survive
         ; part destroyed: report destroyed part id, empty slot, recalc
@@ -1676,6 +1714,7 @@ prt_n_23:       .string "Aim Gyro"
 prt_n_24:       .string "Jolt Caster"
 prt_n_25:       .string "Barrier Grid"
 prt_n_26:       .string "Salvage Rig"
+prt_n_27:       .string "Scrap"
 
 ; ---- part catalog (PART_COUNT = 26 records × PART_SIZE = 16 words) ----------
 ; Fields: P_KIND, P_NAME, P_CELL, P_MAXHP, P_TIER, P_COVER, P_S0..P_S5, 4 pad
@@ -2006,3 +2045,13 @@ prt_catalog:
         .word UT_SALVAGE
         .word 25
         .zero 8
+
+        ; 27: PT_SCRAP — broken scrap (dropped when an attached part is destroyed): no kind, tier 0, hp 1;
+        ; outside PART_COUNT so prt_random_part/prt_random_tier never pick it; recycles for 1 + RECYCLE_BASE
+        .word PK_NONE
+        .word prt_n_27
+        .word GL_SCRAP|A_SCRAP
+        .word SCRAP_DROP_HP
+        .word 0
+        .word 0
+        .zero 10

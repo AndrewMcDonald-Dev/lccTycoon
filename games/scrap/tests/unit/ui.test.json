@@ -122,7 +122,7 @@
       "keys": "2",
       "expect": {
         "status": "halted",
-        "screen": { "contains": ["EQUIP: 1-4 attach carried part"] },
+        "screen": { "contains": ["EQUIP: attach 1-4 carried or 0 floor"] },
         "bg": {
           "lines": {
             "14": "                                                                kC k kkkkkkkkkkk  kkkkkkkkk   kkkkk",
@@ -174,7 +174,7 @@
         "maxStepsPerFrame": 120000,
         "screen": {
           "contains": [
-            "HELP: press any key to close",
+            "HELP (1/2): ? robots & parts   any other key closes",
             "SCRAPCORE - CONTROLS & GUIDE",
             "MOVEMENT & WORLD",
             "Shift + dir",
@@ -576,6 +576,57 @@
       }
     },
     {
+      "name": "ui_end_screen dead: kills by type (robot glyphs), turns by depth, damage absorbed, score terms",
+      "keys": "d _10 Q",
+      "expect": {
+        "status": "halted",
+        "memory": { "drv_ret": 0, "drv_score": 450 },
+        "screen": {
+          "contains": [
+            "by type:  r3 t2",
+            "by depth: 10:40 9:30 8:25 7:20 6:27",
+            "absorbed 37",
+            "FINAL SCORE:            450",
+            "scoring:  4 depths x 100 + 5 kills x 10",
+            "L loadout"
+          ],
+          "notContains": ["+ win", "FINAL LOADOUT"]
+        }
+      }
+    },
+    {
+      "name": "ui_end_screen dead: l shows the final loadout (slot letters, names, integrity) and stays; Q still quits",
+      "keys": "d _10 l _2 Q",
+      "expect": {
+        "status": "halted",
+        "memory": { "drv_ret": 0 },
+        "screen": {
+          "contains": [
+            "FINAL LOADOUT",
+            "P Stub Legs    ████████ 20",
+            "E Cell Pack    ██████░░ 13",
+            "W Spark Prod   █████░░░ 11",
+            "W -",
+            "U -",
+            "Destroyed by: Rifler at Depth 6"
+          ],
+          "notContains": ["RUN SUMMARY", "FINAL SCORE", "1 Stub Legs"]
+        }
+      }
+    },
+    {
+      "name": "ui_end_screen dead: L returns from the loadout to the summary; another key then plays again",
+      "keys": "d _10 l _2 L _2 <space>",
+      "expect": {
+        "status": "halted",
+        "memory": { "drv_ret": 1 },
+        "screen": {
+          "contains": ["RUN SUMMARY", "by type:  r3 t2"],
+          "notContains": ["FINAL LOADOUT"]
+        }
+      }
+    },
+    {
       "name": "ui_end_screen won: victory text, Surface (not Depth 0), score with SCORE_WIN, returns 0 on Q",
       "keys": "w _10 Q",
       "expect": {
@@ -586,7 +637,8 @@
             "SURFACE REACHED!",
             "VICTORY",
             "Shallowest Depth:       Surface",
-            "2120"
+            "2120",
+            "scoring:  10 depths x 100 + 12 kills x 10 + win 1000"
           ],
           "notContains": [
             "Shallowest Depth:       0",

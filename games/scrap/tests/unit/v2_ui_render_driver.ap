@@ -82,5 +82,6 @@ drv_type_rifler:
 drv_armed_cell: .word 0
 
         .include "../../src/state.ap"
+        .include "../../src/fov.ap"
         .include "../../src/render.ap"
         .include "video.ap"

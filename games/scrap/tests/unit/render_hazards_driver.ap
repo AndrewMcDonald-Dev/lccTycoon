@@ -6,6 +6,8 @@
 ;   (19,2) armed and stunned Sapper -> own tile A_ARMED_BG, ring A_BLAST_BG
 ;   (1,4)  stunned Rifler -> A_STUN_BG;  (2,4) Rifler -> no bg
 ;   (9,2)  unarmed Sapper -> no bg
+;   (3,4)  elite Rifler -> A_ELITE_BG;  (4,4) elite stunned Rifler -> A_STUN_BG wins
+;   (22,4) elite unarmed Sapper -> A_ELITE_BG
 ; The player is at (0,0), outside every blast area.
         .lccplus
         .start drv_main
@@ -58,6 +60,17 @@ drv_vis_x:
         bl drv_enemy
         mov r1, 2
         mov r3, 0
+        bl drv_enemy
+        mov r1, 3
+        mov r3, EF_ELITE
+        bl drv_enemy
+        mov r1, 4
+        mov r3, EF_ELITE|EF_STUNNED
+        bl drv_enemy
+        mov r0, EN_SAPPER
+        mov r1, 22
+        mov r2, 4
+        mov r3, EF_ELITE
         bl drv_enemy
 
         mov r0, 11
@@ -125,5 +138,6 @@ drv_type_rifler:
 drv_reg_draw: .word 0
 
         .include "../../src/state.ap"
+        .include "../../src/fov.ap"
         .include "../../src/render.ap"
         .include "video.ap"

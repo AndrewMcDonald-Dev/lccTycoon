@@ -4,7 +4,9 @@
 ; (MSG_ROW..MSG_ROW+MSG_ROWS-1, oldest at top, newest at the bottom; a run of
 ; identical consecutive messages shares one row with an " xN" count),
 ; help row (HELP_ROW, text per st_mode), menu hints inside the panel
-; (MODE_EQUIP/MODE_DROP/MODE_RECYCLE/MODE_BAY_PART highlight inventory digits 1-4, MODE_REMOVE
+; (MODE_EQUIP/MODE_DROP/MODE_RECYCLE/MODE_BAY_PART highlight inventory digits 1-4; in MODE_EQUIP
+; (preview row) and MODE_RECYCLE (carried-style row) the part underfoot, st_inv INV_FLOOR, is row '0'
+; on the Here row; MODE_REMOVE
 ; and MODE_BAY_SLOT number the loadout rows 1-8, MODE_EQUIP_SLOT numbers the rows that take the part, MODE_BAY_PART numbers only st_bay_slot, MODE_TOGGLE numbers weapon rows 1-3, highlighted
 ; A_SELECT; held weapons in st_wpn_off are dimmed and tagged [HOLD]),
 ; row 22 status line (auto action or visible hostile count), MODE_LOOK
@@ -17,17 +19,20 @@
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; ui_init        ()                -> -       new game: clear the message ring
-;; ui_title       ()                -> r0=1 start, 0 quit   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
+;; ui_title       ()                -> r0=1 start, 0 quit, 2 new seed (r1 = seed)   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
+;;                   shows st_seed as 4 hex digits; unless st_race, KEY_SEED opens seed entry (up to 4 hex digits, Backspace, Enter accepts -> r0=2, Esc / empty Enter cancels);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
-;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection,
+;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
 ;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
-;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
+;;                   menu highlights and MODE_HELP/MODE_HELP2 (robot + part legend)/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
+;;                   energy row adds "+<st_regen>/t"; move cost is A_BAD + "!" when slots 0/1 hold no propulsion; alarm "Alarm <pts> <bar> <ALARM_MAX-pts>t" (Loadout header col 15)
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
-;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills, st_turn, st_depth_best and
-;;                   ui_score and parts salvaged/lost/recycled; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
+;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills (+ st_kill_types by robot glyph),
+;;                   st_turn (+ st_depth_turns by depth), st_depth_best, ui_score (+ its terms), parts salvaged/lost/recycled/absorbed (st_soaked) and st_seed in hex; drains pending input, ignores keys for
+;;                   END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, l / L flips the box to the final loadout and back, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_msg         r0=str            -> -       start a new message: copy the string (truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
 ;; ui_pmsg        r0=pstr           -> -       same as ui_msg for a packed .pstring
@@ -43,6 +48,7 @@
 
 ; Offsets from st_game_state (see src/state.ap)
         .define UI_ST_GAME_STATE    0
+        .define UI_SEED_ROW         23  ; title screen row for the seed / seed entry
         .define UI_ST_FRAME         1
         .define UI_ST_MODE          2
         .define UI_ST_DEPTH         3
@@ -56,6 +62,7 @@
         .define UI_ST_CORE_HP       15
         .define UI_ST_ENERGY        16
         .define UI_ST_MOVE_COST     19
+        .define UI_ST_REGEN         20
         .define UI_ST_ENERGY_MAX    21
         .define UI_ST_SIGHT         22
         .define UI_ST_ACC_BONUS     23
@@ -67,6 +74,7 @@
         .define UI_PR_STATUS        22
         .define UI_PART_NAME_W      PART_NAME_MAX
         .define UI_DECK_W           10      ; deck tag cells on panel row 0 (SCRAPCORE + 1; "Depth" starts at +11)
+        .define UI_ALARM_W          5       ; alarm meter cells on the Loadout header row
 
 ; =====================================================================
 ; Message ring: ui_init, ui_msg, ui_msg_add, ui_msg_addn, ui_msg_attr
@@ -577,6 +585,15 @@ ui_draw_turn:
         add r0, r0, 1
         ldr r2, r4, UI_ST_ENERGY_MAX
         bl ui_put_num
+        add r0, r0, 1           ; " +<st_regen>/t": energy per TIME_TURN (100 TU)
+        mov r1, '+'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        ldr r2, r4, UI_ST_REGEN
+        bl ui_put_num
+        lea r2, ui_s_regen_t
+        bl ui_put_pstr
 
         ; 5. Row PR_STATS (3): append cost, "  Sight ", sight, "  Score Kills ", kills
         ldr r0, fp, -1
@@ -584,9 +601,29 @@ ui_draw_turn:
         add r0, r0, r1
         mov r1, SCR_COLS+6      ; row 3, col +6
         add r0, r0, r1
+        ; no propulsion in slots 0/1 (crawling): cost in A_BAD + '!' marker
+        lea r1, st_slots
+        ldr r2, r1, S_PART
+        ldr r1, r1, SLOT_SIZE+S_PART
+        or r1, r2
         ldr r2, r4, UI_ST_MOVE_COST
+        cmp r1, PART_NONE
+        brnz ui_draw_walk
+        mov r3, A_BAD>>8
+        sll r3, 8
+        bl ui_put_num
+        mov r1, '!'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 2
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        lea r2, ui_s_sight1
+        br ui_draw_sight
+ui_draw_walk:
         bl ui_put_num
         lea r2, ui_s_sight
+ui_draw_sight:
         bl ui_put_pstr
         ldr r2, r4, UI_ST_SIGHT
         bl ui_put_num
@@ -657,9 +694,14 @@ ui_draw_nobanner:
         brz ui_draw_do_help
         cmp r0, MODE_LOG
         brz ui_draw_do_log
+        add r0, r0, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r0 is free after
+        brz ui_draw_do_help2
         br ui_draw_done
 ui_draw_do_help:
         bl ui_draw_help_overlay
+        br ui_draw_done
+ui_draw_do_help2:
+        bl ui_draw_help2_overlay
         br ui_draw_done
 ui_draw_do_log:
         bl ui_draw_log_overlay
@@ -677,11 +719,13 @@ ui_draw_done:
         .pool
 
 ; ---- compact alarm meter at the right of the Loadout header ----------
+; Col PANEL_COL+15: "Alarm <pts, 3 cols> <UI_ALARM_W-cell bar> <turns>t", turns =
+; ALARM_MAX - st_alarm (ALARM_PER_TURN per TIME_TURN) until the next reinforcement wave.
 ; Private: clobbers r0-r4 (its one caller in ui_draw reloads them from its frame).
 ui_draw_alarm:
         push lr
         mov r0, PR_LOAD_HDR
-        mov r1, PANEL_COL+19
+        mov r1, PANEL_COL+15
         bl ui_cell_addr
         ld r1, st_alarm
         mov r3, A_BAD>>8
@@ -699,19 +743,47 @@ ui_da_draw:
         bl ui_put_pstr
         mov r2, ALARM_MAX
         cmp r1, r2
-        brlt ui_da_scale
+        brlt ui_da_clamped
         mov r1, r2
-ui_da_scale:
-        mov r4, BAR_W
+ui_da_clamped:
+        mov r4, ' '             ; right-align the points in 3 cols
+        mov r2, 100
+        cmp r1, r2
+        brlt ui_da_pad1
+        br ui_da_pts
+ui_da_pad1:
+        str r4, r0, 0
+        add r0, r0, 1
+        cmp r1, 10
+        brlt ui_da_pad2
+        br ui_da_pts
+ui_da_pad2:
+        str r4, r0, 0
+        add r0, r0, 1
+ui_da_pts:
+        mov r2, r1
+        bl ui_put_num
+        add r0, r0, 1
+        push r1
+        mov r4, UI_ALARM_W
         mul r1, r4
+        mov r2, ALARM_MAX
         div r1, r2
         mov r4, G_BLOCK
         or r4, r3
         bl ui_fill_run
-        mov r2, BAR_W
+        mov r2, UI_ALARM_W
         sub r1, r2, r1
         ld r4, ui_c_alarm_empty
         bl ui_fill_run
+        pop r1
+        add r0, r0, 1
+        mov r2, ALARM_MAX
+        sub r2, r2, r1
+        bl ui_put_num
+        mov r1, 't'
+        or r1, r3
+        str r1, r0, 0
         pop lr
         ret
 
@@ -1077,8 +1149,7 @@ ui_di_lp:
         ldr r1, r4, S_PART
         ldr r2, r4, S_HP
         ldr r3, fp, -2
-        mov r4, '1'
-        add r3, r3, r4
+        bl ui_inv_digit
         ldr r0, fp, -4          ; is_select_mode
         cmp r0, 0
         brnz ui_di_sel
@@ -1203,6 +1274,21 @@ ui_di_next:
         str r0, fp, -2
         cmp r0, NUM_INV
         brlt ui_di_lp
+        brgt ui_di_fin
+        ldr r1, fp, -6          ; MODE_RECYCLE: the part underfoot as row '0' on the Here row
+        cmp r1, MODE_RECYCLE
+        brnz ui_di_fin
+        ldr r1, fp, -3
+        ldr r1, r1, S_PART
+        cmp r1, PART_NONE
+        brz ui_di_fin
+        ldr r0, fp, -1
+        mov r1, ((PR_HERE-PR_INV-NUM_INV)*SCR_COLS)>>2
+        sll r1, 2
+        add r0, r0, r1
+        str r0, fp, -1
+        br ui_di_lp
+ui_di_fin:
 
         mov sp, fp
         pop fp
@@ -1212,6 +1298,19 @@ ui_di_next:
         pop r2
         pop r1
         pop r0
+        ret
+
+; ui_inv_digit (r3=inv index) -> r3 = its menu key: '1'+index, '0' for INV_FLOOR
+ui_inv_digit:
+        cmp r3, INV_FLOOR
+        brz ui_idg_floor
+        push r0
+        mov r0, '1'
+        add r3, r3, r0
+        pop r0
+        ret
+ui_idg_floor:
+        mov r3, KEY_FLOOR
         ret
 
 ; ---- MODE_EQUIP / MODE_EQUIP_SLOT preview over the target panel rows
@@ -1272,6 +1371,12 @@ ui_deq_lp:
 ui_deq_inv:
         str r1, fp, -4          ; inv
         mov r2, -1              ; automatic slot
+        cmp r1, INV_FLOOR       ; the part underfoot: a row only when there is one
+        brnz ui_deq_row
+        lea r3, st_inv
+        ldr r3, r3, INV_FLOOR*SLOT_SIZE+S_PART
+        cmp r3, PART_NONE
+        brz ui_deq_next
 ui_deq_row:
         ldr r0, fp, -1
         mov r3, SCR_COLS
@@ -1281,11 +1386,18 @@ ui_deq_row:
         lea r1, ui_pv_buf
         bl prt_preview_slot     ; r0 = slot, -1 empty entry
         ldr r1, fp, -1          ; row pointer
-        ldr r2, fp, -4
-        mov r3, '1'
-        add r2, r2, r3          ; carried digit
+        ldr r3, fp, -4
+        bl ui_inv_digit
+        mov r2, r3              ; carried digit
         cmp r0, -1
         brnz ui_deq_full
+        ldr r0, fp, -4          ; -1 (MODE_EQUIP only): carried PT_SCRAP or empty entry
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r0, r0, r3
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brnz ui_deq_noatt       ; carried but no slot takes it (PT_SCRAP)
         mov r3, A_DIM>>8        ; empty entry: dim "<digit> -"
         sll r3, 8
         or r2, r3
@@ -1334,6 +1446,17 @@ ui_deq_sattr:
         bl ui_put_str_n
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
+ui_deq_noatt:
+        mov r3, A_SELECT>>8
+        sll r3, 8
+        or r2, r3
+        str r2, r1, 0           ; digit (r1 = row pointer)
+        lea r2, ui_s_eq_noatt
+        add r0, r1, UI_EQ_NAME
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        br ui_deq_next
 ui_deq_slot_empty:
         lea r2, ui_s_eq_empty
         add r0, r1, UI_EQ_NAME
@@ -1353,7 +1476,7 @@ ui_deq_next:
         ldr r0, fp, -2
         add r0, r0, 1
         str r0, fp, -2
-        mov r1, NUM_INV
+        mov r1, INV_FLOOR+1
         ldr r2, fp, -3
         cmp r2, 0
         brz ui_deq_lim
@@ -2012,7 +2135,7 @@ ui_ptbl_attrs:
 ; ---- helper: ui_kind_char (r0=PK_*) -> r0='P'|'E'|'W'|'U'|'?' -------
 ui_kind_char:
         push r1
-        cmp r0, PK_PROP
+        cmp r0, PK_NONE         ; PK_NONE = broken scrap (PT_SCRAP) -> GL_SCRAP
         brlt ui_kc_unk
         cmp r0, PK_UTIL
         brgt ui_kc_unk
@@ -2154,12 +2277,15 @@ ui_dps_done:
         .pool
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
-; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat.
+; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat; nothing for PK_NONE (scrap has no stat).
 ui_put_bracket_stat:
         push r1
         push r2
         push r3
         push lr
+        ldr r1, r4, P_KIND
+        cmp r1, PK_NONE
+        brz ui_pbs_out
         mov r3, A_DIM>>8
         sll r3, 8
         mov r1, '['
@@ -2186,6 +2312,7 @@ ui_put_bracket_stat:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
+ui_pbs_out:
         pop lr
         pop r3
         pop r2
@@ -2279,6 +2406,7 @@ ui_dt_show_enemy:
         ldr r2, r0, ET_NAME
         ldr r0, fp, -1
         bl ui_put_str
+        bl ui_dt_inspect        ; robot state, next action, speed/damage/range
 
         ; Row PR_TGT+1 (20): hp bar + hp/max
         ldr r0, fp, -1
@@ -2289,10 +2417,19 @@ ui_dt_show_enemy:
         ldr r4, fp, -3          ; trec
         push r3
         ldr r3, r4, ET_HP
+        ldr r4, r1, E_FLAGS
+        sll r4, 9               ; EF_ELITE (bit 6) -> sign bit
+        brn ui_dt_elite
+        br ui_dt_hpmax
+ui_dt_elite:
+        mov r4, r3              ; max = ET_HP + ET_HP/2 (as act_max_hp)
+        srl r4, 1
+        add r3, r3, r4
+ui_dt_hpmax:
         push r3
         mov r4, BAR_W
         bl ui_bar_ptr
-        pop r4                  ; ET_HP
+        pop r4                  ; max hp
         pop r3                  ; A_TEXT
         add r0, r0, 11          ; col +12
         bl ui_put_num
@@ -2576,8 +2713,12 @@ ui_dt_lseen:
         ldr r0, fp, -1
         mov r1, SCR_COLS
         add r0, r0, r1
+        mov r1, r0
         bl ui_put_bracket_stat
+        cmp r0, r1
+        brz ui_dt_lb_none       ; nothing drawn (scrap): no gap
         add r0, r0, 2
+ui_dt_lb_none:
         ldr r2, fp, -5
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -2675,6 +2816,107 @@ ui_dt_none:
 ui_dt_done:
         mov sp, fp
         pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- robot inspect (fp = ui_draw_target frame: fp-1 row_ptr, fp-2 erec, fp-3 trec)
+; Row PR_TGT  col 13: state word (Armed > Stunned > Fleeing > Hunting > Idle);
+;             col 21: "Acts in N" (N = E_NEXT - st_ply_next, clamped >= 0).
+; Row PR_TGT+1 col 17: "Spd S Dmg a-b Rn" (ET_RANGE 0: "Spd S No attack"; ET_SPEED 0: "No move ...").
+; Max widths: col 13+7, col 21+11, col 17+18 = 35 (fits the 35-column panel).
+; All registers preserved.
+ui_dt_inspect:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ldr r4, fp, -2          ; erec
+        ldr r1, r4, E_FLAGS
+        mov r3, A_BAD>>8
+        lea r2, ui_s_es_armed
+        and r0, r1, EF_ARMED
+        brnz ui_di_put
+        mov r3, A_TEXT>>8
+        lea r2, ui_s_es_stun
+        and r0, r1, EF_STUNNED
+        brnz ui_di_put
+        ldr r1, r4, E_STATE
+        lea r2, ui_s_es_flee
+        cmp r1, ES_FLEE
+        brz ui_di_put
+        lea r2, ui_s_es_hunt
+        cmp r1, ES_HUNT
+        brz ui_di_put
+        lea r2, ui_s_es_idle
+ui_di_put:
+        sll r3, 8
+        ldr r0, fp, -1
+        add r0, r0, 13
+        bl ui_put_pstr
+        ; "Acts in N"
+        ldr r0, fp, -1
+        mov r1, 21
+        add r0, r0, r1
+        lea r2, ui_s_acts_in
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        ldr r2, r4, E_NEXT
+        ld r1, st_ply_next
+        sub r2, r2, r1
+        brp ui_di_tok
+        mov r2, 0
+ui_di_tok:
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_num
+        ; Row 20 col 17: "Spd S Dmg a-b Rn"
+        ldr r0, fp, -1
+        mov r1, SCR_COLS+17
+        add r0, r0, r1
+        ldr r4, fp, -3          ; trec
+        ldr r2, r4, ET_SPEED
+        cmp r2, 0
+        brnz ui_di_spd
+        lea r2, ui_s_nomove     ; ET_SPEED 0 (Watcher): never moves
+        bl ui_put_pstr
+        br ui_di_atk
+ui_di_spd:
+        lea r2, ui_s_spd
+        bl ui_put_pstr
+        ldr r2, r4, ET_SPEED
+        bl ui_put_num
+ui_di_atk:
+        ldr r1, r4, ET_RANGE
+        cmp r1, 0
+        brnz ui_di_dmg
+        lea r2, ui_s_noatk
+        bl ui_put_pstr
+        br ui_di_done
+ui_di_dmg:
+        lea r2, ui_s_dmg
+        bl ui_put_pstr
+        ldr r2, r4, ET_DMIN
+        bl ui_put_num
+        mov r1, '-'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        ldr r2, r4, ET_DMAX
+        bl ui_put_num
+        lea r2, ui_s_rng
+        bl ui_put_pstr
+        ldr r2, r4, ET_RANGE
+        bl ui_put_num
+ui_di_done:
         pop lr
         pop r4
         pop r3
@@ -2828,6 +3070,17 @@ ui_draw_here:
         push r4
         push lr
         add r0, r0, 1           ; col PANEL_COL+1
+        ldr r2, r1, UI_ST_MODE  ; MODE_EQUIP / MODE_RECYCLE draw the part underfoot as row '0' here
+        cmp r2, MODE_EQUIP
+        brz ui_dh_menu
+        cmp r2, MODE_RECYCLE
+        brnz ui_dh_go
+ui_dh_menu:
+        lea r2, st_inv
+        ldr r2, r2, INV_FLOOR*SLOT_SIZE+S_PART
+        cmp r2, PART_NONE
+        brnz ui_dh_skip
+ui_dh_go:
         push r0                 ; sp+0 = dst_ptr
         ldr r0, r1, UI_ST_PX
         ldr r1, r1, UI_ST_PY
@@ -2898,6 +3151,7 @@ ui_dh_fix:
 ui_dh_pop:
         pop r0
 ui_dh_done:
+ui_dh_skip:
         pop lr
         pop r4
         pop r3
@@ -3109,7 +3363,8 @@ ui_draw_help_row:
         ldr r1, r1, UI_ST_MODE
         cmp r1, 0
         brn ui_dhr_def
-        cmp r1, MODE_LAST
+        mov r2, MODE_LAST
+        cmp r1, r2
         brgt ui_dhr_def
         br ui_dhr_ok
 ui_dhr_def:
@@ -3147,6 +3402,71 @@ ui_draw_help_overlay:
         bl ui_dbox
         lea r4, ui_help_lines
         bl ui_draw_ptbl
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- help overlay page 2 (MODE_HELP2): robot legend + part legend ----
+; Same box as page 1. Robot rows 2.. come from the actors type table
+; (act_type_info: ET_CELL glyph+color, ET_NAME); the trait text and the
+; part rows are ui tables (ui_help2_lines, ui_help2_cells).
+ui_draw_help2_overlay:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, OVL_HELP_ROW
+        mov r1, OVL_HELP_COL
+        mov r2, OVL_HELP_ROWS
+        mov r3, OVL_HELP_COLS
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        mov r4, A_LABEL>>8
+        sll r4, 8
+        bl ui_dbox
+        lea r4, ui_help2_lines
+        bl ui_draw_ptbl
+        mov r4, 1               ; robot type 1..ETYPE_COUNT on row 1+type
+ui_dh2_robot:
+        mov r0, r4
+        bl act_type_info
+        cmp r0, 0
+        brz ui_dh2_next
+        mov r2, r0              ; type record
+        add r0, r4, 1
+        mov r1, 7
+        bl ui_cell_addr
+        ldr r1, r2, ET_CELL
+        str r1, r0, 0           ; glyph in its own color
+        add r0, r0, 2
+        ldr r2, r2, ET_NAME
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_str
+ui_dh2_next:
+        add r4, r4, 1
+        cmp r4, ETYPE_COUNT
+        brlt ui_dh2_robot
+        brz ui_dh2_robot
+        lea r4, ui_help2_cells  ; part glyphs: (screen offset, cell) pairs, ended by -1
+ui_dh2_cell:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn ui_dh2_done
+        lea r1, st_cells
+        add r0, r0, r1
+        ldr r1, r4, 1
+        str r1, r0, 0
+        add r4, r4, 2
+        br ui_dh2_cell
+ui_dh2_done:
         pop lr
         pop r4
         pop r3
@@ -3368,6 +3688,7 @@ ui_title:
         bl ui_draw_ptbl
         lea r4, ui_title_cells
         bl ui_draw_ctbl
+        bl ui_title_seed_row
 
         bl video_present
         lea r1, st_game_state
@@ -3387,6 +3708,76 @@ ui_title_lp:
         mov r1, KEY_QUIT
         cmp r0, r1
         brz ui_title_quit
+        mov r1, KEY_SEED
+        cmp r0, r1
+        brnz ui_title_start
+        ld r1, st_race          ; versus race: the server's seed, no entry ('s' starts)
+        cmp r1, 0
+        brnz ui_title_start
+        mov r2, 0               ; r2 = typed value, r4 = digits typed
+        mov r4, 0
+ui_tse_draw:
+        bl ui_title_seed_edit
+        bl video_present
+ui_tse_lp:
+        mov r0, FRAME_MS
+        sleep r0
+        nbain r0
+        cmp r0, 0
+        brz ui_tse_lp
+        mov r1, KEY_ESC
+        cmp r0, r1
+        brz ui_tse_cancel
+        cmp r0, KEY_ENTER
+        brz ui_tse_accept
+        cmp r0, 13
+        brz ui_tse_accept
+        cmp r0, 8
+        brz ui_tse_bs
+        mov r1, KEY_BS
+        cmp r0, r1
+        brz ui_tse_bs
+        mov r1, '0'             ; hex digit -> r1 = 0..15
+        sub r1, r0, r1
+        brn ui_tse_lp
+        cmp r1, 10
+        brlt ui_tse_digit
+        mov r1, 32              ; fold to lower case
+        or r0, r1
+        mov r1, 'a'
+        sub r1, r0, r1
+        brn ui_tse_lp
+        cmp r1, 5
+        brgt ui_tse_lp
+        add r1, r1, 10
+ui_tse_digit:
+        cmp r4, 3
+        brgt ui_tse_lp
+        sll r2, 4
+        add r2, r2, r1
+        add r4, r4, 1
+        br ui_tse_draw
+ui_tse_bs:
+        cmp r4, 0
+        brz ui_tse_lp
+        srl r2, 4
+        sub r4, r4, 1
+        br ui_tse_draw
+ui_tse_accept:
+        cmp r4, 0
+        brz ui_tse_cancel
+        str r2, sp, 4           ; returned in r1 (saved r1 slot)
+        mov r0, 2
+        br ui_title_out
+ui_tse_cancel:
+        bl ui_title_seed_row
+        bl video_present
+ui_tse_drain:                   ; drop the rest of an ESC sequence
+        nbain r0
+        cmp r0, 0
+        brnz ui_tse_drain
+        br ui_title_lp
+ui_title_start:
         mov r0, 1
         br ui_title_out
 ui_title_quit:
@@ -3399,11 +3790,201 @@ ui_title_out:
         pop r1
         ret
 
+; ui_title_seed_row () -> -  title row UI_SEED_ROW: "Seed XXXX" (+ the entry key unless st_race)
+ui_title_seed_row:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl ui_seed_row_clear
+        mov r0, UI_SEED_ROW
+        mov r1, 36
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed
+        bl ui_put_pstr
+        ld r2, st_seed
+        mov r4, 4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
+        ld r1, st_race
+        cmp r1, 0
+        brnz ui_tsr_done
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed_key
+        bl ui_put_pstr
+ui_tsr_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_title_seed_edit (r2=value, r4=digits typed) -> -  title row UI_SEED_ROW: entry prompt
+ui_title_seed_edit:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl ui_seed_row_clear
+        mov r0, UI_SEED_ROW
+        mov r1, 26
+        bl ui_cell_addr
+        mov r3, A_LABEL>>8
+        sll r3, 8
+        push r2
+        lea r2, ui_st_seed_in
+        bl ui_put_pstr
+        pop r2
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
+        mov r1, '_'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed_help
+        bl ui_put_pstr
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_seed_row_clear () -> -  blank the title's seed row inside the frame
+ui_seed_row_clear:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, UI_SEED_ROW
+        mov r1, 6
+        mov r2, 1
+        mov r3, 88
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_put_hexn (r0=dst_ptr, r2=val, r3=attr, r4=digits 0..4 -> r0=next_dst_ptr)
+; the low r4 hex digits of r2, upper case, most significant first
+ui_put_hexn:
+        push r1
+        push r2
+        push r4
+        add r0, r0, r4
+        push r0
+ui_phx_lp:
+        cmp r4, 0
+        brz ui_phx_done
+        sub r0, r0, 1
+        and r1, r2, 15
+        cmp r1, 10
+        brlt ui_phx_dig
+        add r1, r1, 7           ; 'A'-'0'-10
+ui_phx_dig:
+        push r2
+        mov r2, '0'
+        add r1, r1, r2
+        pop r2
+        or r1, r3
+        str r1, r0, 0
+        srl r2, 4
+        sub r4, r4, 1
+        br ui_phx_lp
+ui_phx_done:
+        pop r0
+        pop r4
+        pop r2
+        pop r1
+        ret
+        .pool
+
 ; =====================================================================
 ; End screen: ui_end_screen () -> r0=1 play again, 0 quit
 ; =====================================================================
 
 ui_end_screen:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, 0               ; open on the run summary
+        st r0, ui_end_view
+        bl ui_end_draw
+ui_end_drain:
+        nbain r0
+        cmp r0, 0
+        brnz ui_end_drain
+        mov r4, END_GRACE_FRAMES
+ui_end_lp:
+        mov r0, FRAME_MS
+        sleep r0
+        cmp r4, 0
+        brz ui_end_read
+        sub r4, r4, 1
+ui_end_ign:
+        nbain r0
+        cmp r0, 0
+        brnz ui_end_ign
+        br ui_end_lp
+ui_end_read:
+        nbain r0
+        cmp r0, 0
+        brz ui_end_lp
+        mov r1, KEY_QUIT
+        cmp r0, r1
+        brz ui_end_quit
+        mov r1, 'l'             ; l / L: flip between the summary and the final loadout
+        cmp r0, r1
+        brz ui_end_flip
+        mov r1, 'L'
+        cmp r0, r1
+        brnz ui_end_again
+ui_end_flip:
+        ld r0, ui_end_view
+        mov r1, 1
+        sub r0, r1, r0
+        st r0, ui_end_view
+        bl ui_end_draw
+        br ui_end_lp
+ui_end_again:
+        mov r0, 1
+        br ui_end_out
+ui_end_quit:
+        mov r0, 0
+ui_end_out:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ui_end_draw () -> -  draw and present the end screen; ui_end_view 0 = run summary, 1 = final loadout
+ui_end_draw:
+        push r0
         push r1
         push r2
         push r3
@@ -3474,21 +4055,35 @@ ui_end_won:
         lea r4, ui_end_won_tbl
         bl ui_draw_ptbl
 
-        ; ---- Shared Run Summary box ----
+        ; ---- Shared box: run summary or final loadout (rows 10-20) ----
 ui_end_summary:
-        mov r0, 12
-        mov r1, 24
-        mov r2, 9
-        mov r3, 52
+        mov r0, 10
+        mov r1, 16
+        mov r2, 11
+        mov r3, 68
         mov r4, A_DIM>>8
         sll r4, 8
         bl video_box
+        ld r0, ui_end_view
+        cmp r0, 0
+        brz ui_end_sum
+        lea r4, ui_end_load_tbl
+        bl ui_draw_ptbl
+        mov r0, 12
+        mov r1, 32
+        bl ui_cell_addr
+        lea r1, ui_k_mode_map   ; loadout rows as in play (MODE_MAP tags)
+        sub r1, r1, UI_ST_MODE
+        bl ui_draw_loadout
+        br ui_end_drawn
+
+ui_end_sum:
         lea r4, ui_end_sum_tbl
         bl ui_draw_ptbl
 
         lea r4, st_game_state
-        mov r0, 14
-        mov r1, 52
+        mov r0, 11
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_DEPTH_BEST
         cmp r2, 0
@@ -3505,36 +4100,30 @@ ui_end_best_n:
 ui_end_kills:
         mov r3, A_TEXT>>8
         sll r3, 8
-        mov r0, 15
-        mov r1, 52
+        mov r0, 12
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_KILLS
         bl ui_put_num
-        mov r0, 16
-        mov r1, 52
+        mov r0, 14
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_TURN
         bl ui_put_num
-        mov r0, 17
-        mov r1, 26
-        mov r3, 48
-        mov r4, A_DIM>>8
-        sll r4, 8
-        mov r2, G_HORIZ
-        or r4, r2
-        mov r2, 1
-        bl ui_fast_fill
+        bl ui_end_kill_types
+        bl ui_end_depth_turns
         bl ui_score
         mov r2, r0
         mov r0, 18
-        mov r1, 52
+        mov r1, 44
         bl ui_cell_addr
         mov r3, A_TITLE>>8
         sll r3, 8
         bl ui_put_num
+        bl ui_end_breakdown
 
-        mov r0, 19
-        mov r1, 28
+        mov r0, 17
+        mov r1, 20
         bl ui_cell_addr
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -3550,42 +4139,195 @@ ui_end_kills:
         bl ui_put_pstr
         ld r2, st_stat_recycled
         bl ui_put_num
+        lea r2, ui_se_soaked
+        bl ui_put_pstr
+        ld r2, st_soaked
+        bl ui_put_num
+
+ui_end_drawn:
+        mov r0, 21
+        mov r1, 45
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed
+        bl ui_put_pstr
+        ld r2, st_seed
+        mov r4, 4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
 
         bl video_present
-ui_end_drain:
-        nbain r0
-        cmp r0, 0
-        brnz ui_end_drain
-        mov r4, END_GRACE_FRAMES
-ui_end_lp:
-        mov r0, FRAME_MS
-        sleep r0
-        cmp r4, 0
-        brz ui_end_read
-        sub r4, r4, 1
-ui_end_ign:
-        nbain r0
-        cmp r0, 0
-        brnz ui_end_ign
-        br ui_end_lp
-ui_end_read:
-        nbain r0
-        cmp r0, 0
-        brz ui_end_lp
-        mov r1, KEY_QUIT
-        cmp r0, r1
-        brz ui_end_quit
-        mov r0, 1
-        br ui_end_out
-ui_end_quit:
-        mov r0, 0
-ui_end_out:
         pop lr
         pop r4
         pop r3
         pop r2
         pop r1
+        pop r0
         ret
+        .pool
+
+; ui_end_kill_types () -> -  row 13 from col 32: "<robot glyph><kills>" for each EN_* type with st_kill_types > 0, "none" if no kills
+ui_end_kill_types:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, 13
+        mov r1, 32
+        bl ui_cell_addr
+        mov r4, r0              ; r4 = start (nothing drawn while r0 == r4)
+        mov r1, 1               ; type
+        mov r3, A_TEXT>>8
+        sll r3, 8
+ui_ekt_lp:
+        lea r2, st_kill_types
+        add r2, r2, r1
+        ldr r2, r2, 0
+        cmp r2, 0
+        brz ui_ekt_next
+        push r2
+        push r0
+        mov r0, r1
+        bl act_type_info
+        mov r2, r0
+        pop r0
+        cmp r2, 0
+        brz ui_ekt_skip
+        ldr r2, r2, ET_CELL
+        str r2, r0, 0
+        add r0, r0, 1
+        pop r2
+        bl ui_put_num
+        add r0, r0, 1
+        br ui_ekt_next
+ui_ekt_skip:
+        pop r2
+ui_ekt_next:
+        add r1, r1, 1
+        cmp r1, KILL_TYPES
+        brlt ui_ekt_lp
+        cmp r4, r0
+        brnz ui_ekt_ret
+        lea r2, ui_se_none
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+ui_ekt_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_end_depth_turns () -> -  "<depth>:<turns>" for each depth with st_depth_turns > 0,
+; depths 10-6 on row 15 and 5-1 on row 16, from col 32
+ui_end_depth_turns:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, 15
+        mov r1, 32
+        bl ui_cell_addr
+        mov r1, START_DEPTH     ; depth
+ui_edt_lp:
+        cmp r1, 5
+        brnz ui_edt_get
+        mov r0, 16
+        push r1
+        mov r1, 32
+        bl ui_cell_addr
+        pop r1
+ui_edt_get:
+        lea r4, st_depth_turns
+        add r4, r4, r1
+        ldr r4, r4, 0
+        cmp r4, 0
+        brz ui_edt_next
+        mov r2, r1
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_num
+        mov r2, ':'
+        or r2, r3
+        str r2, r0, 0
+        add r0, r0, 1
+        mov r2, r4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_num
+        add r0, r0, 1
+ui_edt_next:
+        sub r1, r1, 1
+        brp ui_edt_lp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_end_breakdown () -> -  row 19 from col 32: the ui_score terms,
+; "<climbed> depths x SCORE_DEPTH + <kills> kills x SCORE_KILL" (+ " + win SCORE_WIN" if GAME_WON)
+ui_end_breakdown:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r4, st_game_state
+        mov r0, 19
+        mov r1, 32
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        mov r2, START_DEPTH
+        ldr r1, r4, UI_ST_DEPTH_BEST
+        sub r2, r2, r1
+        brp ui_ebd_d
+        mov r2, 0
+ui_ebd_d:
+        bl ui_put_num
+        lea r2, ui_se_bd_depth
+        bl ui_put_pstr
+        mov r2, SCORE_DEPTH
+        bl ui_put_num
+        lea r2, ui_se_bd_plus
+        bl ui_put_pstr
+        ldr r2, r4, UI_ST_KILLS
+        bl ui_put_num
+        lea r2, ui_se_bd_kills
+        bl ui_put_pstr
+        mov r2, SCORE_KILL
+        bl ui_put_num
+        ldr r1, r4, UI_ST_GAME_STATE
+        cmp r1, GAME_WON
+        brnz ui_ebd_ret
+        lea r2, ui_se_bd_win
+        bl ui_put_pstr
+        ld r2, ui_k_score_win
+        bl ui_put_num
+ui_ebd_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+ui_end_view:    .word 0         ; 0 = run summary, 1 = final loadout (l / L flips)
+ui_k_mode_map:  .word MODE_MAP
         .pool
 
 ; =====================================================================
@@ -3790,7 +4532,7 @@ ui_slot_letters:
         .word 'U'
 
 ui_kind_chars:
-        .word '?'
+        .word GL_SCRAP
         .word 'P'
         .word 'E'
         .word 'W'
@@ -3813,6 +4555,7 @@ ui_help_tbl:
         .word ui_s_help_bay_part
         .word ui_s_help_deck
         .word ui_s_help_eq_slot
+        .word ui_s_help_help2
 
 ui_auto_strs:
         .word ui_sa_run
@@ -3914,6 +4657,78 @@ ui_help_lines:
         .word ui_sh_l17
         .word -1
 
+; Help page 2 text (robot glyphs + names are drawn from act_types)
+ui_help2_lines:
+        .word (UIA_TITLE<<12)|(0*SCR_COLS+18)
+        .word ui_sh2_title
+        .word (UIA_LABEL<<12)|(1*SCR_COLS+5)
+        .word ui_sh2_robots
+        .word (UIA_DIM<<12)|(2*SCR_COLS+22)
+        .word ui_sh2_t1
+        .word (UIA_DIM<<12)|(3*SCR_COLS+22)
+        .word ui_sh2_t2
+        .word (UIA_DIM<<12)|(4*SCR_COLS+22)
+        .word ui_sh2_t3
+        .word (UIA_DIM<<12)|(5*SCR_COLS+22)
+        .word ui_sh2_t4
+        .word (UIA_DIM<<12)|(6*SCR_COLS+22)
+        .word ui_sh2_t5
+        .word (UIA_DIM<<12)|(7*SCR_COLS+22)
+        .word ui_sh2_t6
+        .word (UIA_DIM<<12)|(8*SCR_COLS+22)
+        .word ui_sh2_t7
+        .word (UIA_DIM<<12)|(9*SCR_COLS+22)
+        .word ui_sh2_t8
+        .word (UIA_DIM<<12)|(10*SCR_COLS+22)
+        .word ui_sh2_t9
+        .word (UIA_DIM<<12)|(11*SCR_COLS+22)
+        .word ui_sh2_t10
+        .word (UIA_DIM<<12)|(12*SCR_COLS+22)
+        .word ui_sh2_t11
+        .word (UIA_DIM<<12)|(13*SCR_COLS+7)
+        .word ui_sh2_elite
+        .word (UIA_LABEL<<12)|(14*SCR_COLS+5)
+        .word ui_sh2_parts
+        .word (UIA_TEXT<<12)|(15*SCR_COLS+9)
+        .word ui_sh2_p1
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+9)
+        .word ui_sh2_p2
+        .word (UIA_TEXT<<12)|(17*SCR_COLS+9)
+        .word ui_sh2_p3
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+9)
+        .word ui_sh2_p4
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+9)
+        .word ui_sh2_p5
+        .word (UIA_TEXT<<12)|(20*SCR_COLS+9)
+        .word ui_sh2_p6
+        .word (UIA_DIM<<12)|(21*SCR_COLS+9)
+        .word ui_sh2_p7
+        .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
+        .word ui_sh2_close
+        .word -1
+
+; Help page 2 part glyphs: (row*SCR_COLS + col, cell) pairs, ended by -1
+ui_help2_cells:
+        .word 15*SCR_COLS+7
+        .word GL_PROP|A_TIER1
+        .word 16*SCR_COLS+7
+        .word GL_POWER|A_TIER1
+        .word 17*SCR_COLS+7
+        .word GL_WEAPON|A_TIER1
+        .word 18*SCR_COLS+7
+        .word GL_UTIL|A_TIER1
+        .word 19*SCR_COLS+7
+        .word GL_SCRAP|A_SCRAP
+        .word 20*SCR_COLS+7
+        .word GL_WRECK|A_WRECK
+        .word 21*SCR_COLS+20
+        .word GL_WEAPON|A_TIER1
+        .word 21*SCR_COLS+21
+        .word GL_WEAPON|A_TIER2
+        .word 21*SCR_COLS+22
+        .word GL_WEAPON|A_TIER3
+        .word -1
+
 ; Title screen text table: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
 ui_title_texts:
         .word (UIA_LABEL<<12)|(1*SCR_COLS+36)
@@ -4012,20 +4827,32 @@ ui_end_won_tbl:
         .word -1
 
 ui_end_sum_tbl:
-        .word (UIA_LABEL<<12)|(12*SCR_COLS+44)
+        .word (UIA_LABEL<<12)|(10*SCR_COLS+43)
         .word ui_se_sum_hdr
-        .word (UIA_TEXT<<12)|(14*SCR_COLS+28)
+        .word (UIA_TEXT<<12)|(11*SCR_COLS+20)
         .word ui_se_best
-        .word (UIA_TEXT<<12)|(15*SCR_COLS+28)
+        .word (UIA_TEXT<<12)|(12*SCR_COLS+20)
         .word ui_se_kills
-        .word (UIA_TEXT<<12)|(16*SCR_COLS+28)
+        .word (UIA_DIM<<12)|(13*SCR_COLS+22)
+        .word ui_se_by_type
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+20)
         .word ui_se_turns
-        .word (UIA_TITLE<<12)|(18*SCR_COLS+28)
+        .word (UIA_DIM<<12)|(15*SCR_COLS+22)
+        .word ui_se_by_depth
+        .word (UIA_TITLE<<12)|(18*SCR_COLS+20)
         .word ui_se_score
-        .word (UIA_PROMPT<<12)|(23*SCR_COLS+27)
+        .word (UIA_DIM<<12)|(19*SCR_COLS+22)
+        .word ui_se_bd_hdr
+        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
         .word ui_se_prompt
         .word -1
 
+ui_end_load_tbl:
+        .word (UIA_LABEL<<12)|(10*SCR_COLS+42)
+        .word ui_se_load_hdr
+        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
+        .word ui_se_prompt
+        .word -1
 
 ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 chars/row)
         ; row 0
@@ -4081,17 +4908,18 @@ ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 char
 
 ui_s_help_map:    .pstring "hjkl/yubn/arrows move  f/F fire  g/e/r/x/R parts  ; look  m log  z rest  o explore  < up  ? help"
 ui_s_help_target: .pstring "TARGET: Tab / ] / [ cycle target   f or Enter fire   Esc cancel"
-ui_s_help_equip:  .pstring "EQUIP: 1-4 attach carried part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
+ui_s_help_equip:  .pstring "EQUIP: attach 1-4 carried or 0 floor   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
-ui_s_help_help:   .pstring "HELP: press any key to close"
+ui_s_help_help:   .pstring "HELP (1/2): ? robots & parts   any other key closes"
+ui_s_help_help2:  .pstring "HELP (2/2): press any key to close"
 ui_s_help_quit:   .pstring "Quit? y = yes, any other key = no"
 ui_s_help_look:   .pstring "LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f/Enter target  t travel  Esc/; exit"
 ui_s_help_log:    .pstring "LOG: press any key to close"
 ui_s_help_toggle: .pstring "WEAPONS: 1-3 toggle hold-fire on weapon slot   Esc cancel"
 ui_s_help_close:  .pstring "CLOSE: direction (hjkl/yubn/arrows) to close door   Esc cancel"
-ui_s_help_recycle: .pstring "RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"
+ui_s_help_recycle: .pstring "RECYCLE: scrap 1-4 carried or 0 floor for core HP   Esc cancel"
 ui_s_help_bay_slot: .pstring "SERVICE BAY (1/2): 1-8 pick damaged part to repair   Esc cancel"
 ui_s_help_deck:   .pstring "NEXT DECK: 1 Supply (more parts, more robots)   2 Relay (stairs marked, more Watchers)   Esc stay"
 ui_s_deck_supply: .pstring "SUPPLY"
@@ -4112,7 +4940,9 @@ ui_s_turn:        .pstring "Turn "
 ui_s_core:        .pstring "Core"
 ui_s_energy:      .pstring "Energy"
 ui_s_move:        .pstring "Move "
-ui_s_sight:       .pstring "  Sight "
+ui_s_sight:       .word 0x2020           ; "  " then ui_s_sight1 (one string)
+ui_s_sight1:      .pstring "Sight "
+ui_s_regen_t:     .pstring "/t"
 ui_s_kills:       .pstring "  Score Kills "
 ui_s_load:        .pstring "-- Loadout --"
 ui_s_inv:         .pstring "-- Carried --"
@@ -4130,6 +4960,17 @@ ui_s_unexp:       .pstring "Unexplored"
 ui_s_remem:       .pstring "Remembered"
 ui_s_you:         .pstring "You (core)"
 ui_s_dist:        .pstring "Dist "
+ui_s_es_armed:    .pstring "Armed"
+ui_s_es_stun:     .pstring "Stunned"
+ui_s_es_flee:     .pstring "Fleeing"
+ui_s_es_hunt:     .pstring "Hunting"
+ui_s_es_idle:     .pstring "Idle"
+ui_s_acts_in:     .pstring "Acts in "
+ui_s_spd:         .pstring "Spd "
+ui_s_dmg:         .pstring " Dmg "
+ui_s_rng:         .pstring " R"
+ui_s_noatk:       .pstring " No attack"
+ui_s_nomove:      .pstring "No move"
 ui_s_sp_dist:     .pstring "  Dist "
 ui_st_rock:       .pstring "Rock"
 ui_st_floor:      .pstring "Floor"
@@ -4169,12 +5010,12 @@ ui_sh_l2:         .pstring "  hjkl/yubn/arrows   Move or melee bump (8-way)"
 ui_sh_l3:         .pstring "  Shift + dir        Run in direction (HJKL/YUBN)"
 ui_sh_l4:         .pstring "  . or Space / z     Wait one turn / Rest to full"
 ui_sh_l5:         .pstring "  o / t              Auto-explore / Travel to stairs"
-ui_sh_l5b:        .pstring "  c + dir / <        Close open door / Climb stairs"
+ui_sh_l5b:        .pstring "  c / <              Close open door / Climb stairs"
 ui_sh_l6:         .pstring "PARTS & SALVAGE"
-ui_sh_l7:         .pstring "  g                  Pick up part on your tile"
-ui_sh_l8:         .pstring "  e 1-4 / r 1-8      Equip carried / Remove slot"
+ui_sh_l7:         .pstring "  g / G              Pick up part / Toggle auto-pickup"
+ui_sh_l8:         .pstring "  e 0-4 / r 1-8      Equip (0 = floor) / Remove slot"
 ui_sh_l9:         .pstring "  x 1-4 / w 1-3      Drop carried / Hold weapon fire"
-ui_sh_recycle:    .pstring "  R 1-4              Recycle carried part for core HP"
+ui_sh_recycle:    .pstring "  R 0-4              Recycle for core HP (0 = floor)"
 ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Throw gate switch"
 ui_sh_l11:        .pstring "COMBAT & SYSTEM"
 ui_sh_l12:        .pstring "  f / F              Target robot / Quick-fire"
@@ -4183,7 +5024,30 @@ ui_sh_l14:        .pstring "  f or Enter / Esc   Fire ranged / Cancel"
 ui_sh_l14b:       .pstring "  ; / m              Look cursor / Message log"
 ui_sh_l15:        .pstring "  Parts absorb hits. Empty slots expose your core!"
 ui_sh_l16:        .pstring "  Q+y quits.  Parts: = prop * pwr / wpn & util"
-ui_sh_l17:        .pstring "            Press any key to close help"
+ui_sh_l17:        .pstring "    ? for robots & parts  |  Any other key closes"
+ui_sh2_title:     .pstring " SCRAPCORE - ROBOTS & PARTS "
+ui_sh2_robots:    .pstring "ROBOTS"
+ui_sh2_t1:        .pstring "fast, fragile melee drone"
+ui_sh2_t2:        .pstring "steady melee crawler"
+ui_sh2_t3:        .pstring "ranged, keeps its distance"
+ui_sh2_t4:        .pstring "turret, raises alarm on sight"
+ui_sh2_t5:        .pstring "slow tank, heavy melee"
+ui_sh2_t6:        .pstring "fast ranged hunter, long sight"
+ui_sh2_t7:        .pstring "flees; repairs adjacent robots"
+ui_sh2_t8:        .pstring "melee, drains energy on hit"
+ui_sh2_t9:        .pstring "arms up close; blasts on death"
+ui_sh2_t10:       .pstring "depth 6; strikes, tier-3 drop"
+ui_sh2_t11:       .pstring "depth 1; strikes, seals hatch"
+ui_sh2_elite:     .pstring "Green background = elite (+50% HP, 100% drop rate)"
+ui_sh2_parts:     .pstring "PARTS ON THE FLOOR"
+ui_sh2_p1:        .pstring "P  propulsion: move speed, evade, terrain"
+ui_sh2_p2:        .pstring "E  power: energy capacity and regen"
+ui_sh2_p3:        .pstring "W  weapon: ranged (f / F) or melee (bump)"
+ui_sh2_p4:        .pstring "U  utility: armor, shields, sensors, repair"
+ui_sh2_p5:        .pstring "scrap: broken; recycle (R) or use at a bay"
+ui_sh2_p6:        .pstring "wreck: where a robot was destroyed"
+ui_sh2_p7:        .pstring "tiers 1-3:     (white, cyan, magenta)"
+ui_sh2_close:     .pstring "             Press any key to close help"
 ui_st_frame_hdr:  .pstring " [ SUB-COMPLEX DEPTH 10 ] "
 ui_st_sub:        .pstring "---  SCRAPCORE  *  SALVAGE  *  REBUILD  *  ASCEND  ---"
 ui_st_pitch1:     .pstring "Awaken as a salvaged robot core at Depth 10 of a buried machine complex."
@@ -4225,7 +5089,21 @@ ui_se_score:      .pstring "FINAL SCORE:     "
 ui_se_salvaged:   .pstring "Parts: picked up "
 ui_se_lost:       .pstring ", lost "
 ui_se_recycled:   .pstring ", recycled "
-ui_se_prompt:     .pstring "  Press any key to play again  |  Q to quit  "
+ui_st_seed:       .pstring "Seed "
+ui_st_seed_key:   .pstring "  |  s to set seed"
+ui_st_seed_in:    .pstring "New seed: "
+ui_st_seed_help:  .pstring "  |  0-9 A-F, Enter set, Esc cancel"
+ui_se_soaked:     .pstring ", absorbed "
+ui_se_by_type:    .pstring "by type:"
+ui_se_by_depth:   .pstring "by depth:"
+ui_se_none:       .pstring "none"
+ui_se_bd_hdr:     .pstring "scoring:"
+ui_se_bd_depth:   .pstring " depths x "
+ui_se_bd_plus:    .pstring " + "
+ui_se_bd_kills:   .pstring " kills x "
+ui_se_bd_win:     .pstring " + win "
+ui_se_load_hdr:   .pstring " FINAL LOADOUT "
+ui_se_prompt:     .pstring "  Press any key to play again  |  L loadout  |  Q to quit  "
 
 ; MODE_EQUIP preview: scratch for prt_preview and compact delta table
 ; (2 words/entry: (c0<<8)|c1 label, PV_idx|(UI_PVF_*<<8)), drawn in this order
@@ -4261,5 +5139,6 @@ ui_pv_tbl:
         .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
+ui_s_eq_noatt:  .pstring "can't attach"
 ui_s_eqs_hdr:   .pstring "-- Replace slot --"
 ui_s_eq_same:   .pstring "same stats"

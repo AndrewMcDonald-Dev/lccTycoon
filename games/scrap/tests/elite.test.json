@@ -1,0 +1,39 @@
+{
+  "scenarios": [
+    {
+      "name": "elite Scuttler on depth 10 (clock 58): max hp 18 (a plain Scuttler has 12); destroyed, it always drops a part",
+      "clock": 58,
+      "keys": "<enter> o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F o o F F _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_kills": 1
+        },
+        "screen": {
+          "contains": [
+            "Scuttler destroyed. Drops Cell Pack."
+          ]
+        },
+        "frames": [
+          {
+            "frame": 151,
+            "screen": {
+              "contains": [
+                "Scuttler",
+                "18/18"
+              ]
+            }
+          },
+          {
+            "frame": 164,
+            "screen": {
+              "contains": [
+                "5/18"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

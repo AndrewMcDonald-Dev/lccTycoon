@@ -12,8 +12,9 @@
 ;; st_rmap    MAP_SIZE render kinds RK_* (walls joined, floor accents) W: dungeon
 ;; st_rooms   MAX_ROOMS × ROOM_SIZE (RM_*), st_room_count        W: dungeon
 ;; st_slots   NUM_SLOTS × SLOT_SIZE (S_PART, S_HP) loadout       W: parts
-;; st_inv     NUM_INV × SLOT_SIZE carried parts                  W: parts
+;; st_inv     (NUM_INV+1) × SLOT_SIZE carried parts + INV_FLOOR  W: parts
 ;; st_enemies MAX_ENEMIES × ENEMY_SIZE (E_*)                     W: actors, combat (E_HP, kill)
+;; st_wrecks  MAX_WRECKS × WRECK_SIZE (W_X, W_Y) robot wreck ring W: actors (act_kill adds, act_clear zeroes)
 ;; st_items   MAX_ITEMS × ITEM_SIZE (I_*) parts on the floor     W: items
 ;; st_item_seen MAX_ITEMS words, 1 = item i was on screen (ren_note_seen)  W: items (0 on itm_place), render (1)
 ;; st_msg_text MSG_COUNT × MSG_LEN strings + st_msg_attr/head   W: ui_msg*
@@ -21,13 +22,14 @@
 ;; player     st_px st_py st_ply_next st_core_hp st_energy      W: player (pos/time), parts (hp/energy), combat
 ;; derived    st_move_cost st_regen st_energy_max st_sight st_acc_bonus st_evade st_repair_turns st_mtype  W: prt_recalc only
 ;; game       st_game_state st_mode st_depth st_turn st_time st_kills st_target st_climb st_death_cause
-;; controls   st_auto st_auto_dx st_auto_dy st_auto_steps st_look_x st_look_y st_wpn_off  W: player (st_wpn_off also parts, when a slot is emptied)
+;; controls   st_auto st_auto_dx st_auto_dy st_auto_steps st_look_x st_look_y st_wpn_off st_autopick  W: player (st_wpn_off also parts, when a slot is emptied)
 ;; alarm      st_alarm st_alarm_acc st_alarm_waves                W: actors (reset per floor in act_spawn_floor), combat (cbt_blast adds ALARM_BLAST to st_alarm)
 ;; v2 derived st_shield st_salvage (prt_recalc), st_absorbed (prt_damage)  W: parts
-;; race       st_race (poked by the versus server; read: main_race_seed)
+;; race       st_race, st_race_depth (poked by the versus server; read: main_race_seed, main_new_game)
 ;; fixtures   st_fixtures MAX_FIXTURES × FIX_SIZE (F_*)          W: dungeon (per floor), player (F_CHARGES); st_bay_slot W: player
 ;; specials   st_specials MAX_SPECIALS × SPEC_SIZE (SP_*)        W: dungeon (per floor); read: actors (guards), items (loot)
 ;; run stats  st_stat_salvaged (player) st_stat_lost st_stat_recycled (parts); reset in main_new_game
+;; end stats  st_kill_types[EN_*] (combat) st_depth_turns[depth] (main) st_soaked (parts); RUN_STATS_SIZE words zeroed by main_new_game; read: ui end screen
 ;; route      st_route (ROUTE_* deck of this floor)  W: player (MODE_DECK pick), main (new game); read: main (seed, Relay reveal), actors, items, ui
 ;; hatch      st_hatch (depth-1 seal: switches left, 0 open)  W: dungeon, actors; read: player, dungeon (RK_HATCH)
 ;; banner     st_banner (actions left showing the depth banner; set per floor, counted down by main_turn)  W: main; read: ui
@@ -45,7 +47,7 @@ st_kills:       .word 0             ; robots destroyed this game — W: combat
 st_target:      .word -1            ; enemy index targeted in MODE_TARGET, -1 none — W: player
 st_climb:       .word 0             ; 1 = player took the stairs this action; main climbs — W: player (set), main (clear)
 st_death_cause: .word CAUSE_NONE    ; EN_* that destroyed the core — W: combat
-st_seed:        .word 0             ; RNG seed used for this game (millis) — W: main
+st_seed:        .word 0             ; RNG seed of the next / current game (millis, or typed on the title screen); shown in hex on title and end screens — W: main
 
 ; ---- player ----------------------------------------------------------------
 st_px:          .word 0             ; player tile x 0..MAP_W-1 — W: dungeon (floor start), player (moves)
@@ -96,7 +98,9 @@ st_mtype:       .word 0             ; shared MT_* of all attached propulsion, 0 
 st_route:       .word ROUTE_STANDARD ; ROUTE_* deck of the current floor (picked on the stairs) — W: player (MODE_DECK), main (new game); read: main, actors, items, ui
 st_hatch:       .word 0             ; depth-1 hatch: gate switches still to throw, 0 = open (the stairs work) — W: dungeon (per floor), actors (act_hatch_open); read: player, render kinds
 st_dirty:       .word 1             ; 1 = screen needs redraw this frame (cleared by main after ren_draw+ui_draw) — W: main, player
+st_autopick:    .word 0             ; 1 = stepping onto a part picks it up when a carried slot is free ('G' toggles; kept across games) — W: player
 st_eq_inv:      .word 0             ; inventory entry picked in MODE_EQUIP, attached in MODE_EQUIP_SLOT — W: player; read: ui
+st_race_depth:  .word 0             ; versus sprint start depth 1..START_DEPTH, 0 = START_DEPTH (main_new_game) — W: server (server/), never the game
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon
 
@@ -107,12 +111,17 @@ st_msg_text:    .zero MSG_COUNT*MSG_LEN ; slot i at st_msg_text + (i << MSG_SHIF
 
 ; ---- tables -------------------------------------------------------------------------------
 st_slots:       .zero NUM_SLOTS*SLOT_SIZE ; loadout: slot i at st_slots + (i << SLOT_SHIFT) — W: parts
-st_inv:         .zero NUM_INV*SLOT_SIZE   ; carried parts, same layout — W: parts
+st_inv:         .zero (NUM_INV+1)*SLOT_SIZE ; carried parts, same layout, + the hidden INV_FLOOR entry — W: parts
 st_enemies:     .zero MAX_ENEMIES*ENEMY_SIZE ; E_* records — W: actors (all), combat (E_HP, act_kill via actors)
+st_wrecks:      .zero MAX_WRECKS*WRECK_SIZE ; where robots died this floor (cosmetic; (0,0) never T_FLOOR = unused); must follow st_enemies — W: actors
 st_items:       .zero MAX_ITEMS*ITEM_SIZE ; I_* records — W: items
 st_item_seen:   .zero MAX_ITEMS     ; 1 = st_items[i] was shown on a visible tile: under the player, or uncovered outside the help/log box (render remembers it) — W: items (0 on itm_place), render (ren_note_seen: 1)
 st_fixtures:    .zero MAX_FIXTURES*FIX_SIZE ; F_* records, cleared + placed by dun_generate — W: dungeon, player (F_CHARGES)
 st_specials:    .zero MAX_SPECIALS*SPEC_SIZE ; SP_* records, cleared + stamped by dun_generate — W: dungeon; read: actors, items
+; ---- end-screen run stats (contiguous: main_new_game zeroes RUN_STATS_SIZE words from st_kill_types) ----
+st_kill_types:  .zero KILL_TYPES    ; scoring kills per EN_* type (same rule as st_kills), saturates 32767 — W: combat
+st_depth_turns: .zero START_DEPTH+1 ; player actions taken at each depth 1..START_DEPTH (index = depth), saturates — W: main
+st_soaked:      .word 0             ; damage parts took for the core this game: barrier-absorbed + part integrity lost, saturates — W: parts
 st_map:         .zero MAP_SIZE      ; tile words T_* — W: dungeon
 st_fov:         .zero MAP_SIZE      ; FOV_* bits — W: fov
 st_rmap:        .zero MAP_SIZE      ; RK_* render kind per tile, must follow st_fov (defs invariant 4) — W: dungeon (dun_rk_*)

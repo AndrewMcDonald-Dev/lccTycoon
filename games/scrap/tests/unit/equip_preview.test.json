@@ -112,7 +112,7 @@
             "2→2 Stub Legs    mv-5 ev+3",
             "3→7 empty        si+3",
             "4→3 Cell Pack    rg+1 en+15",
-            "EQUIP: 1-4 attach carried part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
+            "EQUIP: attach 1-4 carried or 0 floor   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
           ]
         },
         "colors": {
