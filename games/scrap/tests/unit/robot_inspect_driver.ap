@@ -126,7 +126,8 @@ drv_type:
 act_type_info:
         lea r0, drv_type
         ret
-prt_preview:
+prt_preview_slot:
+prt_slot_ok:
         mov r0, -1
         ret
 prt_recycle_heal:
