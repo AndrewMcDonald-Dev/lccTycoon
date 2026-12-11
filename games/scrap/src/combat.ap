@@ -20,7 +20,7 @@
 ;;                   if prt_damage destroyed a part, or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
 ;; cbt_damage_enemy  r0=enemy index r1=damage   -> r0=1 destroyed, 0 still alive. On survival: alerts via act_alert (skipped for blast collateral from cbt_blast). On destruction:
 ;;                   message "<name> destroyed." (A_GOOD), st_kills++ (skipped if EF_REINF), clears st_target if matching. AI_SAPPER with EF_BLOWN clear sets EF_BLOWN, calls act_kill
-;;                   then cbt_blast (no drop; still detonates if EF_REINF). Others without EF_REINF and with non-empty ET_DROP roll min(100, ET_DROP_PCT + st_salvage)% to itm_place one
+;;                   then cbt_blast (no drop; still detonates if EF_REINF). Others without EF_REINF and with non-empty ET_DROP roll min(100, ET_DROP_PCT + st_salvage)% (100% with EF_ELITE) to itm_place one
 ;;                   random part at rng_range((st_salvage>0?SALVAGE_HP_MIN:DROP_HP_MIN)..100)% integrity, then act_kill.
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = cause), every other living robot within BLAST_RADIUS takes BLAST_ROBOT via
@@ -1390,6 +1390,14 @@ cbt_de_chance:
 cbt_de_add_salv:
         add r2, r2, r0
 cbt_de_ch_chk:
+        ; Elite robots (EF_ELITE) always drop (the roll still runs: same rand draws)
+        ldr r0, fp, -7          ; eflags
+        mov r1, EF_ELITE
+        and r0, r0, r1
+        brz cbt_de_ch_norm
+        mov r2, 100
+        br cbt_de_roll
+cbt_de_ch_norm:
         cmp r2, 0
         brp cbt_de_ch_cap
         br cbt_de_kill

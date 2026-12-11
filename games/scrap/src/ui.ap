@@ -2289,10 +2289,19 @@ ui_dt_show_enemy:
         ldr r4, fp, -3          ; trec
         push r3
         ldr r3, r4, ET_HP
+        ldr r4, r1, E_FLAGS
+        sll r4, 9               ; EF_ELITE (bit 6) -> sign bit
+        brn ui_dt_elite
+        br ui_dt_hpmax
+ui_dt_elite:
+        mov r4, r3              ; max = ET_HP + ET_HP/2 (as act_max_hp)
+        srl r4, 1
+        add r3, r3, r4
+ui_dt_hpmax:
         push r3
         mov r4, BAR_W
         bl ui_bar_ptr
-        pop r4                  ; ET_HP
+        pop r4                  ; max hp
         pop r3                  ; A_TEXT
         add r0, r0, 11          ; col +12
         bl ui_put_num

@@ -11,7 +11,8 @@
 ;; act_init         ()                  -> -        new game: act_clear and zero st_alarm/st_alarm_acc/st_alarm_waves
 ;; act_clear        ()                  -> -        free every enemy record (E_TYPE = EN_NONE)
 ;; act_spawn_floor  r0=depth            -> -        reset floor alarm (st_alarm, st_alarm_acc, st_alarm_waves = 0), then spawn SPAWN_BASE + (11-depth)/2 hostile enemies (types whose
-;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
+;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT; each one elite (EF_ELITE, hp = act_max_hp) when a hash of st_seed, its tile and depth (no rand draw,
+;;                   so floors are unchanged) rolls < ELITE_PCT + START_DEPTH - depth %) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
 ;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
 ;;                   left of the room center; SK_SNARE an EN_SAPPER at (1, 1); SK_SCRAPYARD an EN_TINKER scavenger at (1, 1).
 ;;                   Forked climb (st_route): ROUTE_SUPPLY adds SUPPLY_FOES to the hostile count; ROUTE_RELAY spawns RELAY_WATCHERS EN_WATCHERs after the EN_TINKER (same tile rule)
@@ -38,6 +39,7 @@
 ;; act_hatch_open   r0=1 all / 0 one    -> -        depth-1 hatch: st_hatch = 0 (r0=1: the Hatch Warden fell) or st_hatch - 1 (r0=0: a gate switch was thrown); no-op at 0.
 ;;                   On reaching 0: dun_set(stairs, T_STAIRS) refreshes its look, posts the unsealed message (A_GOOD)
 ;; act_type_info    r0=type             -> r0=address of the type record, 0 if invalid
+;; act_max_hp       r0=enemy record     -> r0=max hp: ET_HP, + ET_HP/2 with EF_ELITE; 0 if the type is invalid
 ;; act_name         r0=index            -> r0=name string of that enemy's type
 ;; act_kill         r0=index            -> -        free the record (combat calls it after drops)
 ;; act_alert        r0=index            -> -        alert a living enemy to (st_px,st_py): E_TX=st_px, E_TY=st_py, E_ALERT=ALERT_TURNS; if ES_IDLE switch to ES_HUNT (AI_WORKER → ES_FLEE)
@@ -121,6 +123,30 @@ act_type_info:
         ret
 act_ti_bad:
         mov r0, 0
+        pop r1
+        ret
+
+; act_max_hp r0=enemy record -> r0=max hp (ET_HP, +ET_HP/2 if EF_ELITE), 0 invalid type
+act_max_hp:
+        push r1
+        push r2
+        push lr
+        mov r2, r0
+        ldr r0, r2, E_TYPE
+        bl act_type_info
+        cmp r0, 0
+        brz act_mh_ret
+        ldr r0, r0, ET_HP
+        ldr r1, r2, E_FLAGS
+        mov r2, EF_ELITE
+        and r1, r1, r2
+        brz act_mh_ret
+        mov r1, r0
+        srl r1, 1
+        add r0, r0, r1
+act_mh_ret:
+        pop lr
+        pop r2
         pop r1
         ret
 
@@ -285,6 +311,9 @@ act_sf_depth:   .word 0
 act_sf_wsum:    .word 0
 act_sf_left:    .word 0
 act_sf_tile:    .word 0
+act_c_elite_k1: .word 0x9E37    ; elite hash multipliers (odd)
+act_c_elite_k2: .word 0x6F4B
+act_c_elite_salt: .word ELITE_SALT
 
 ; act_spawn r0=type r1=x r2=y -> r0=enemy index, -1 invalid or pool full
 act_spawn:
@@ -431,6 +460,51 @@ act_sf_do_one:
         and r1, r1, r3
         srl r2, MAP_SHIFT
         bl act_spawn
+        cmp r0, 0
+        brn act_sf_hostile_lp
+        ; Elite roll from its own hash stream (st_seed, tile, depth): no rand draw
+        sll r0, ENEMY_SHIFT
+        ld r4, act_p_enemies2
+        add r4, r4, r0
+        ld r0, st_seed
+        ld r1, act_c_elite_salt
+        add r0, r0, r1
+        ld r1, act_sf_tile
+        ld r2, act_c_elite_k1
+        mul r1, r2
+        add r0, r0, r1
+        ld r1, act_sf_depth
+        mov r2, RACE_SALT
+        mul r1, r2
+        add r0, r0, r1
+        ld r2, act_c_elite_k2
+        mul r0, r2
+        mov r1, r0
+        srl r1, 8
+        xor r0, r1
+        ld r2, act_c_elite_k1
+        mul r0, r2
+        mov r1, r0
+        srl r1, 7
+        xor r0, r1
+        srl r0, 8               ; high byte 0..255
+        mov r1, 100
+        mul r0, r1
+        srl r0, 8               ; 0..99
+        ld r1, act_sf_depth
+        mov r2, ELITE_PCT+START_DEPTH
+        sub r1, r2, r1          ; chance %
+        cmp r0, r1
+        brlt act_sf_elite
+        br act_sf_hostile_lp
+act_sf_elite:
+        ldr r0, r4, E_FLAGS
+        mov r1, EF_ELITE
+        or r0, r1
+        str r0, r4, E_FLAGS
+        mov r0, r4
+        bl act_max_hp
+        str r0, r4, E_HP
         br act_sf_hostile_lp
 act_sf_tinker:
         bl act_find_spawn_tile
@@ -1961,13 +2035,15 @@ act_th_seen_ok:
         bre act_th_set_hunt
         cmp r0, AI_GUARDIAN
         bre act_th_set_hunt
+        mov r0, r4
+        bl act_max_hp
+        mov r1, r0
+        mov r2, FLEE_PCT
+        mul r1, r2
         ldr r0, r4, E_HP
         mov r2, 100
         mul r0, r2
         ld r3, act_th_tptr
-        ldr r1, r3, ET_HP
-        mov r2, FLEE_PCT
-        mul r1, r2
         cmp r0, r1
         brlt act_th_set_flee
         br act_th_set_hunt
@@ -2005,13 +2081,15 @@ act_th_unseen:
         bre act_th_decay
         cmp r1, AI_GUARDIAN
         bre act_th_decay
+        mov r0, r4
+        bl act_max_hp
+        mov r1, r0
+        mov r2, FLEE_PCT
+        mul r1, r2
         ldr r0, r4, E_HP
         mov r2, 100
         mul r0, r2
         ld r3, act_th_tptr
-        ldr r1, r3, ET_HP
-        mov r2, FLEE_PCT
-        mul r1, r2
         cmp r0, r1
         brlt act_th_u_flee
         br act_th_decay
