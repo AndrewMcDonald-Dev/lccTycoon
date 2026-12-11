@@ -6,7 +6,8 @@
 ; (st_inv), attaching/detaching, derived stats, energy and self-repair,
 ; and how incoming damage is spread over the attached parts and the core.
 ; Readers may access st_slots/st_inv records directly (S_PART, S_HP);
-; only this module writes them.
+; only this module writes them. Inventory-index routines also accept
+; INV_FLOOR (the hidden entry after the carried ones); prt_inv_add never fills it.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; prt_init         ()               -> -        new game: starting loadout (2× PT_STUB_LEGS, PT_CELL_PACK, PT_RIVET_GUN, PT_SPARK_PROD, all at full integrity), empty
@@ -33,6 +34,7 @@
 ;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc.
 ;; prt_inv_add      r0=part r1=hp    -> r0=inventory index used, -1 inventory full
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
+;; prt_inv_set      r0=inv index r1=part r2=hp -> -  overwrite an entry (player loads the part underfoot into INV_FLOOR)
 ;; prt_recycle      r0=inv index     -> r0=core HP restored, 0 empty, -1 core full. Heal = 1 + (RECYCLE_BASE + RECYCLE_TIER × tier) × hp / maxhp, capped at missing core HP.
 ;;                   On success, clears the entry and increments st_stat_recycled.
 ;; prt_recycle_heal r0=inv index     -> r0=core HP prt_recycle would restore now (0 empty entry or core full; nothing changed)
@@ -74,7 +76,7 @@ prt_init:
         lea r0, st_slots
         mov r1, 0
         st r1, st_absorbed
-        mov r2, (NUM_SLOTS+NUM_INV)*SLOT_SIZE
+        mov r2, (NUM_SLOTS+NUM_INV+1)*SLOT_SIZE
 prt_init_z:
         str r1, r0, 0
         add r0, r0, 1
@@ -463,7 +465,7 @@ prt_slot_ok:
         push lr
         cmp r0, 0
         brn prt_so_fail
-        cmp r0, NUM_INV
+        cmp r0, INV_FLOOR+1
         brlt prt_so_in
         br prt_so_fail
 prt_so_in:
@@ -559,7 +561,7 @@ prt_attach_slot:
 
         cmp r0, 0
         brn prt_as_fail
-        cmp r0, NUM_INV
+        cmp r0, INV_FLOOR+1
         brlt prt_as_in
         br prt_as_fail
 prt_as_in:
@@ -947,24 +949,33 @@ prt_ia_out:
         ret
 
 prt_inv_clear:
-        push r0
         push r1
         push r2
-        cmp r0, 0
-        brn prt_ic_out
-        cmp r0, NUM_INV
-        brlt prt_ic_ok
-        br prt_ic_out
-prt_ic_ok:
-        sll r0, SLOT_SHIFT
-        lea r1, st_inv
-        add r1, r1, r0
-        mov r2, PART_NONE
-        str r2, r1, S_PART
-        str r2, r1, S_HP        ; PART_NONE == 0
-prt_ic_out:
+        push lr
+        mov r1, PART_NONE
+        mov r2, 0
+        bl prt_inv_set
+        pop lr
         pop r2
         pop r1
+        ret
+
+prt_inv_set:
+        push r0
+        push r3
+        cmp r0, 0
+        brn prt_is_out
+        cmp r0, INV_FLOOR+1
+        brlt prt_is_ok
+        br prt_is_out
+prt_is_ok:
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r3, r3, r0
+        str r1, r3, S_PART
+        str r2, r3, S_HP
+prt_is_out:
+        pop r3
         pop r0
         ret
 
@@ -1037,7 +1048,7 @@ prt_inv_value:
         push lr
         cmp r0, 0
         brn prt_iv_none
-        cmp r0, NUM_INV-1
+        cmp r0, INV_FLOOR
         brgt prt_iv_none
         sll r0, SLOT_SHIFT
         lea r1, st_inv

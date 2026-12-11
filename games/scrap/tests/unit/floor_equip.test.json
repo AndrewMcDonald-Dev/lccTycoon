@@ -1,0 +1,20 @@
+{
+  "game": "floor_equip_driver.ap",
+  "scenarios": [
+    {
+      "name": "'0' in the equip / recycle menus uses the part underfoot: recycle, slot pick with full carried (replaced part dropped on the tile), auto swap into a free carried entry, nothing underfoot, broken scrap",
+      "expect": {
+        "status": "halted",
+        "screen": { "contains": ["-- Replace slot --", "0→4 Rivet Gun", "0→6 Spark Prod", "Here: Pulse Rifle"] },
+        "memory": {
+          "drv_a_pr": 1, "drv_a_core": 14, "drv_a_item": -1, "drv_a_finv": 0, "drv_a_next": 150, "drv_a_salv": 1, "drv_a_mode": 0,
+          "drv_b_pr1": 0, "drv_b_mode1": 15, "drv_b_pr2": 1, "drv_b_s3": 15, "drv_b_s3hp": 7,
+          "drv_b_fpart": 13, "drv_b_fhp": 12, "drv_b_finv": 0, "drv_b_next": 150, "drv_b_inv3": 1,
+          "drv_c_pr": 1, "drv_c_s2": 10, "drv_c_inv0": 9, "drv_c_inv0hp": 15, "drv_c_item": -1,
+          "drv_d_pr": 0, "drv_d_mode": 2,
+          "drv_e_pr": 0, "drv_e_item": 0, "drv_e_finv": 0, "drv_e_next": 0
+        }
+      }
+    }
+  ]
+}

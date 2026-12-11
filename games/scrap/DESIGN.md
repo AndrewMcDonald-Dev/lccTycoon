@@ -95,7 +95,7 @@ show digits 1-8; in MODE_TOGGLE the weapon rows (slots 3-5) show digits 1-3 high
 weapon the player can afford; `Low energy  Dist N` (`A_WARN`) when active in-range ranged
 weapons exist but none has enough energy; `Out of range  Dist N` when active ranged weapons
 are too short; `Weapons held  Dist N` (`A_WARN`) when all ranged weapons are holding fire;
-else `No ranged  Dist N`. In MODE_TARGET with a visible target, the viewport highlights the target with `A_TARGET_BG` (`BG_RED`) and tints every visible tile strictly between the player and target on the `fov_los` line (`fov_line`) with `A_FIRE_BG` (`BG_BLUE`, preserving glyph/fg); non-visible tiles stay untinted, existing backgrounds (strike zones, armed-Sapper blast rings, armed Sappers, stunned robots) win, and the whole line uses one color because shots are never blocked by walls or robots. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
+else `No ranged  Dist N`. In MODE_TARGET with a visible target, the viewport highlights the target with `A_TARGET_BG` (`BG_RED`) and tints every visible tile strictly between the player and target on the `fov_los` line (`fov_line`) with `A_FIRE_BG` (`BG_BLUE`, preserving glyph/fg); non-visible tiles stay untinted, existing backgrounds (strike zones, armed-Sapper blast rings, armed Sappers, stunned robots, elite robots) win, and the whole line uses one color because shots are never blocked by walls or robots. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
 with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look --` to
 inspect what is under the cursor: a visible robot (same inspect rows and hit preview as Target),
 else a floor item on a visible tile or a previously seen one on a remembered tile (name,
@@ -129,11 +129,11 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
 | `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
-| `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
-| `e`, `1`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
+| `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
+| `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
 | `x` then `1`-`4` | map → drop | drop that inventory part on the floor |
-| `R` then `1`-`4` | map → recycle | scrap that carried part to restore core integrity (`TIME_RECYCLE`) |
+| `R` then `1`-`4` or `0` | map → recycle | scrap that carried part (`1`-`4`) or the part underfoot (`0`, no free carried slot needed; ignored with nothing underfoot) to restore core integrity (`TIME_RECYCLE`) |
 | `a` then `1`-`8`, `1`-`4` | map → bay slot → bay part | at a service bay, sacrifice a carried part to repair a damaged attached part (`TIME_BAY`) |
 | `w` then `1`-`3` | map → toggle | toggle hold-fire (`st_wpn_off`) on weapon slot 3-5 (held weapons do not fire or swing) |
 | `f` | map → target | targeting: reuses current target if still visible, else nearest visible hostile (Tinkers only if no hostiles visible) |
@@ -188,7 +188,7 @@ the robot types are `act_types` in actors.ap.
   ET_DHI, ET_DROP (address of `count, id, id, ...`), ET_DROP_PCT, ET_SIGHT, ET_WEIGHT.
 - **Enemies** `st_enemies` MAX_ENEMIES 24 × ENEMY_SIZE 16: E_TYPE (0 = free), E_X,
   E_Y, E_HP, E_NEXT (next-act time), E_STATE (ES_IDLE/HUNT/FLEE), E_TX, E_TY,
-  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED), 10-15 spare for actors. Written by actors. Combat writes
+  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE), 10-15 spare for actors. Written by actors. Combat writes
   E_HP and frees records through `act_kill`.
 - **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 4: I_PART (0 = free), I_X, I_Y,
   I_HP. One item per tile. Written by items.
@@ -306,6 +306,8 @@ reinforcements, and special-room robots. Per floor: SPAWN_BASE 4 + (11 − depth
 weighted by ET_WEIGHT), plus one Tinker. None spawn in the start room or within
 SPAWN_SAFE 6 tiles of the player.
 
+- **Elite robots (`EF_ELITE`):** each normal floor hostile spawned in `act_spawn_floor` has an `ELITE_PCT + (START_DEPTH - depth)`% chance (4% at depth 10 up to 13% at depth 1) to spawn as an elite, rolled from a salted hash of `st_seed`, its tile, and `depth` (`ELITE_SALT` = 474, no `rand` draw so floors and other RNG streams stay unchanged). Special-room guards, guardians, Tinkers, Relay-deck Watchers, and reinforcement-wave robots are never elite. An elite has `act_max_hp` = `ET_HP + ET_HP/2` starting and max HP (used by the flee threshold, Tinker repairs, and the target/look HP bar), a 100% drop chance from its normal drop table when non-empty (the drop roll still runs to keep the RNG stream unchanged), and a green background (`A_ELITE_BG` = `BG_GREEN`) on visible tiles, beneath `A_STUN_BG` (gray) and `A_ARMED_BG` (magenta).
+
 ## Turn system
 
 - One clock `st_time` in TU, where TIME_TURN = 100 TU is one normal action. The
@@ -368,7 +370,7 @@ the field valid so the next rebuild clears it in full instead of using the visit
   attacks if in range with LOS, else approaches.
 - **AI_TURRET:** never moves; attacks when in range with LOS, else waits.
 - **AI_WORKER:** never attacks. If another adjacent robot (8-way; first in pool order)
-  is damaged (E_HP < ET_HP), it repairs it for TINKER_REPAIR (3) hp, capped at max hp,
+  is damaged (E_HP < act_max_hp), it repairs it for TINKER_REPAIR (3) hp, capped at max hp,
   costing TIME_WAIT — never itself or the player. A visible Tinker posts
   "Tinker repairs <name>." (A_WARN). Otherwise it flees when it sees the player (highest
   distance value), or wanders.
