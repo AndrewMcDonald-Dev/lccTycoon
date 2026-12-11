@@ -67,6 +67,14 @@ test('profiles and daily boards save atomically and reload; a board keeps each p
   assert.deepStrictEqual(r.board('2026-11-25', 'other', 4242).entries, [], 'another build has its own board');
 });
 
+test('a sprint counts as a race and a win but never sets best depth or fastest win', () => {
+  const dir = tmpDir();
+  const s = new Store(dir);
+  s.recordRace([run('fpA', 'ann', 1, 'dead', 6, 9000)], null);
+  s.recordRace([{ ...run('fpA', 'ann', 1, 'won', 0, 20000), sprint: 5 }], null);
+  assert.deepStrictEqual(new Store(dir).profile('fpA'), { handle: 'ann', races: 2, wins: 1, bestDepth: 6, fastestWinMs: null });
+});
+
 test('a damaged profiles file is moved aside, not overwritten', () => {
   const dir = tmpDir();
   fs.writeFileSync(path.join(dir, 'profiles.json'), '{ not json');
