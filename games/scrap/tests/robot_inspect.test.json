@@ -1,0 +1,34 @@
+{
+  "scenarios": [
+    {
+      "name": "look cursor on a visible robot shows its state, time to its next action, speed, damage and range",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*8 ; <tab>",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": ["-- Look --"],
+          "matches": [
+            "│Flit         Hunting Acts in 44 *$",
+            "│█{10} 6/6   Spd 50 Dmg 1-3 R1"
+          ]
+        }
+      }
+    },
+    {
+      "name": "targeting mode shows the same robot inspect rows",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*8 f",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": ["-- Target --", "Hit 70%  Dist 1"],
+          "matches": [
+            "│Flit         Hunting Acts in 47 *$",
+            "│█{10} 6/6   Spd 50 Dmg 1-3 R1"
+          ]
+        }
+      }
+    }
+  ]
+}

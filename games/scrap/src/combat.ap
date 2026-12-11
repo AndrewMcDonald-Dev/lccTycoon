@@ -17,14 +17,16 @@
 ;; cbt_enemy_attack  r0=enemy index             -> -        that enemy attacks the player. AI_SAPPER: if not EF_BLOWN, sets EF_BLOWN, clears st_target if matching, act_kill (no kill/drop),
 ;;                   calls cbt_blast. Others: hit = cbt_hit_chance(ET_ACC, dist) - st_evade (>= HIT_MIN); damage rng_range(ET_DMIN..ET_DMAX) → prt_damage (-2 = fully absorbed by Barrier,
 ;;                   no Leech drain; else reports dealt = rolled - st_absorbed with armor reduction, mentions absorption; EN_LEECH drains min(LEECH_DRAIN, st_energy)); posts "<part> destroyed!"
-;;                   if prt_damage destroyed a part, or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
+;;                   and drops PT_SCRAP (SCRAP_DROP_HP) at the player via itm_place if prt_damage destroyed a part (cbt_strike too; cbt_blast after its walls turn to rubble),
+;;                   or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
 ;; cbt_damage_enemy  r0=enemy index r1=damage   -> r0=1 destroyed, 0 still alive. On survival: alerts via act_alert (skipped for blast collateral from cbt_blast). On destruction:
 ;;                   message "<name> destroyed." (A_GOOD), st_kills++ (skipped if EF_REINF), clears st_target if matching. AI_SAPPER with EF_BLOWN clear sets EF_BLOWN, calls act_kill
 ;;                   then cbt_blast (no drop; still detonates if EF_REINF). Others without EF_REINF and with non-empty ET_DROP roll min(100, ET_DROP_PCT + st_salvage)% (100% with EF_ELITE) to itm_place one
 ;;                   random part at rng_range((st_salvage>0?SALVAGE_HP_MIN:DROP_HP_MIN)..100)% integrity, then act_kill.
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = cause), every other living robot within BLAST_RADIUS takes BLAST_ROBOT via
-;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set.
+;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set,
+;;                   then a part the player lost to this blast drops its PT_SCRAP (cbt_drop_scrap; the rubble can give itm_place a free tile).
 ;; cbt_strike        r0=enemy index             -> -        a guardian's marked strike lands: the player within GUARD_RADIUS of its (E_SX, E_SY) takes rng_range(ET_DMIN..ET_DMAX)
 ;;                   via prt_damage (never misses; Barrier applies; core death sets st_death_cause = E_TYPE) reported like an enemy hit; outside it, "<name>'s strike hits nothing." (A_DIM).
 ;;                   cbt_damage_enemy: destroying an EN_HATCH also calls act_hatch_open(1).
@@ -688,14 +690,22 @@ cbt_pph_attr:
         ret
         .pool
 
-; cbt_post_part_dest (r0=destroyed_pid): if > 0 posts "<part> destroyed!" in A_BAD
+; cbt_post_part_dest (r0=destroyed_pid): cbt_post_part_msg then cbt_drop_scrap
 cbt_post_part_dest:
+        push lr
+        bl cbt_post_part_msg
+        bl cbt_drop_scrap
+        pop lr
+        ret
+
+; cbt_post_part_msg (r0=destroyed_pid): if > 0 posts "<part> destroyed!" in A_BAD
+cbt_post_part_msg:
         push r0
         push lr
         cmp r0, 0
-        brp cbt_ppd_go
-        br cbt_ppd_done
-cbt_ppd_go:
+        brp cbt_ppm_go
+        br cbt_ppm_done
+cbt_ppm_go:
         bl prt_name
         bl ui_msg
         lea r0, cbt_s_part_dest
@@ -703,8 +713,33 @@ cbt_ppd_go:
         mov r0, A_BAD>>8
         sll r0, 8
         bl ui_msg_attr
-cbt_ppd_done:
+cbt_ppm_done:
         pop lr
+        pop r0
+        ret
+
+; cbt_drop_scrap (r0=destroyed_pid): if > 0 drops PT_SCRAP at SCRAP_DROP_HP on the
+; player's tile (itm_place moves it to a free tile within 2; none if nowhere / pool full)
+cbt_drop_scrap:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        cmp r0, 0
+        brp cbt_ds_go
+        br cbt_ds_done
+cbt_ds_go:
+        ld r0, st_px
+        ld r1, st_py
+        mov r2, PT_SCRAP
+        mov r3, SCRAP_DROP_HP
+        bl itm_place
+cbt_ds_done:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
         pop r0
         ret
 
@@ -927,7 +962,8 @@ cbt_blast_depth: .word 0
 ;   fp-5  slot hit
 ;   fp-6  destroyed part id
 ;   fp-7  enemy scan index 0..MAX_ENEMIES-1
-;   fp-8..-15  snapshot of st_slots[0..7].S_PART (8 words, sp = fp-15)
+;   fp-8  destroyed part id kept for the scrap drop after step 5 (-1 none)
+;   fp-9..-16  snapshot of st_slots[0..7].S_PART (8 words, sp = fp-16)
 cbt_blast:
         push r0
         push r1
@@ -937,11 +973,14 @@ cbt_blast:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 7+NUM_SLOTS
+        sub sp, sp, 8
+        sub sp, sp, NUM_SLOTS   ; 8 locals + slot snapshot (imm5 limit)
 
         str r0, fp, -1          ; bx
         str r1, fp, -2          ; by
         str r2, fp, -3          ; cause
+        mov r0, -1
+        str r0, fp, -8          ; no scrap to drop yet
 
         ; 1. Blast message in A_BAD
         cmp r2, EN_SAPPER
@@ -1025,7 +1064,8 @@ cbt_bl_pmsg:
         mov r4, 0               ; drain = 0
         bl cbt_post_player_hit
         ldr r0, fp, -6
-        bl cbt_post_part_dest
+        bl cbt_post_part_msg
+        str r0, fp, -8          ; scrap drops after step 5 (the blast may open free tiles)
 
         ; 4. Every living robot within BLAST_RADIUS takes BLAST_ROBOT via cbt_damage_enemy
 cbt_bl_robots:
@@ -1124,6 +1164,9 @@ cbt_bl_wynext:
         br cbt_bl_wylp
 
 cbt_bl_out:
+        ; 6. scrap from a part this blast destroyed, now that walls are rubble
+        ldr r0, fp, -8
+        bl cbt_drop_scrap
         ld r0, cbt_blast_depth
         sub r0, r0, 1
         st r0, cbt_blast_depth

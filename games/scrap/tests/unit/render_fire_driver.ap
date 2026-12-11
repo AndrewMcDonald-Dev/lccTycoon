@@ -1,0 +1,167 @@
+; Unit driver for the line of fire (render.ap Layer 5a).
+; Rows 0..4, cols 0..23 visible unless noted; the player is at (0,2).
+;   (12,2) Rifler = st_target (enemy 0)   (3,2) Rifler on the line
+;   (6,2)  T_WALL on the line: shots are not blocked, so it is tinted like the rest
+;   (8,2)  remembered only -> never tinted
+;   (5,0)  Rifler = enemy 2 (diagonal target, case b): inner line (1,2) (2,1) (3,1) (4,0)
+;   (19,4) armed Sapper = enemy 3 (target in frame 3): its blast ring keeps
+;          A_BLAST_BG, line tiles outside the ring are tinted
+; First key picks the case: 'm' MODE_MAP with st_target 0 (no line);
+; 'a' target 0; 'b' target 2; 'c' target 3; 'n' MODE_TARGET, st_target -1.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        lea r0, st_screen
+        bl video_bind
+        ; whole map floor; rows 0..4, cols 0..23 visible
+        lea r4, st_map
+        ld r3, drv_c_size
+        mov r0, T_FLOOR
+drv_fl:
+        str r0, r4, 0
+        add r4, r4, 1
+        sub r3, r3, 1
+        brp drv_fl
+        mov r1, 0
+drv_vis_y:
+        mov r0, 0
+drv_vis_x:
+        mov r2, FOV_VISIBLE|FOV_KNOWN
+        bl drv_set_fov
+        add r0, r0, 1
+        mov r3, 24
+        cmp r0, r3
+        brlt drv_vis_x
+        add r1, r1, 1
+        cmp r1, 5
+        brlt drv_vis_y
+        mov r0, 8
+        mov r1, 2
+        mov r2, FOV_KNOWN
+        bl drv_set_fov
+        mov r0, 6
+        mov r1, 2
+        bl drv_map_idx
+        mov r1, T_WALL
+        str r1, r0, 0
+
+        mov r0, 0
+        st r0, st_px
+        mov r0, 2
+        st r0, st_py
+
+        lea r4, st_enemies
+        mov r0, EN_RIFLER
+        mov r1, 12
+        mov r2, 2
+        mov r3, 0
+        bl drv_enemy
+        mov r1, 3
+        bl drv_enemy
+        mov r1, 5
+        mov r2, 0
+        bl drv_enemy
+        mov r0, EN_SAPPER
+        mov r1, 19
+        mov r2, 4
+        mov r3, EF_ARMED
+        bl drv_enemy
+
+        ; case key: 'm' MODE_MAP, target 0 | 'a' target 0 | 'b' target 2 |
+        ;           'c' target 3 | 'n' MODE_TARGET, st_target = -1
+        mov r1, MODE_TARGET
+        mov r2, 0
+        nbain r0
+        mov r3, 'm'
+        cmp r0, r3
+        brne drv_k_b
+        mov r1, MODE_MAP
+drv_k_b:
+        mov r3, 'b'
+        cmp r0, r3
+        brne drv_k_c
+        mov r2, 2
+drv_k_c:
+        mov r3, 'c'
+        cmp r0, r3
+        brne drv_k_n
+        mov r2, 3
+drv_k_n:
+        mov r3, 'n'
+        cmp r0, r3
+        brne drv_k_go
+        mov r2, -1
+drv_k_go:
+        st r1, st_mode
+        st r2, st_target
+        bl ren_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        halt
+
+; r0=x r1=y -> r0=&st_map[idx]
+drv_map_idx:
+        push r1
+        sll r1, MAP_SHIFT
+        add r0, r0, r1
+        lea r1, st_map
+        add r0, r0, r1
+        pop r1
+        ret
+
+; r0=x r1=y r2=fov value
+drv_set_fov:
+        push r1
+        push r3
+        sll r1, MAP_SHIFT
+        add r1, r1, r0
+        lea r3, st_fov
+        add r3, r3, r1
+        str r2, r3, 0
+        pop r3
+        pop r1
+        ret
+
+; r0=type r1=x r2=y r3=flags r4=next enemy slot; advances r4.
+drv_enemy:
+        str r0, r4, E_TYPE
+        str r1, r4, E_X
+        str r2, r4, E_Y
+        str r3, r4, E_FLAGS
+        push r3
+        mov r3, 8
+        str r3, r4, E_HP
+        mov r3, ENEMY_SIZE
+        add r4, r4, r3
+        pop r3
+        ret
+
+prt_info:
+        mov r0, 0
+        ret
+
+act_type_info:
+        cmp r0, EN_SAPPER
+        brz drv_type_sapper
+        lea r0, drv_type_rifler
+        ret
+drv_type_sapper:
+        lea r0, drv_sapper
+        ret
+
+drv_sapper:
+        .word 0
+        .word 'x'|FG_BYELLOW
+drv_type_rifler:
+        .word 0
+        .word 'r'|FG_BRED
+drv_c_size: .word MAP_SIZE
+
+        .include "../../src/state.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/render.ap"
+        .include "video.ap"

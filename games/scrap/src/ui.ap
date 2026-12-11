@@ -20,7 +20,7 @@
 ;; ui_title       ()                -> r0=1 start, 0 quit   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
-;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection,
+;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
 ;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
 ;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
@@ -1286,6 +1286,13 @@ ui_deq_row:
         add r2, r2, r3          ; carried digit
         cmp r0, -1
         brnz ui_deq_full
+        ldr r0, fp, -4          ; -1 (MODE_EQUIP only): carried PT_SCRAP or empty entry
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r0, r0, r3
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brnz ui_deq_noatt       ; carried but no slot takes it (PT_SCRAP)
         mov r3, A_DIM>>8        ; empty entry: dim "<digit> -"
         sll r3, 8
         or r2, r3
@@ -1334,6 +1341,17 @@ ui_deq_sattr:
         bl ui_put_str_n
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
+ui_deq_noatt:
+        mov r3, A_SELECT>>8
+        sll r3, 8
+        or r2, r3
+        str r2, r1, 0           ; digit (r1 = row pointer)
+        lea r2, ui_s_eq_noatt
+        add r0, r1, UI_EQ_NAME
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        br ui_deq_next
 ui_deq_slot_empty:
         lea r2, ui_s_eq_empty
         add r0, r1, UI_EQ_NAME
@@ -2012,7 +2030,7 @@ ui_ptbl_attrs:
 ; ---- helper: ui_kind_char (r0=PK_*) -> r0='P'|'E'|'W'|'U'|'?' -------
 ui_kind_char:
         push r1
-        cmp r0, PK_PROP
+        cmp r0, PK_NONE         ; PK_NONE = broken scrap (PT_SCRAP) -> GL_SCRAP
         brlt ui_kc_unk
         cmp r0, PK_UTIL
         brgt ui_kc_unk
@@ -2154,12 +2172,15 @@ ui_dps_done:
         .pool
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
-; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat.
+; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat; nothing for PK_NONE (scrap has no stat).
 ui_put_bracket_stat:
         push r1
         push r2
         push r3
         push lr
+        ldr r1, r4, P_KIND
+        cmp r1, PK_NONE
+        brz ui_pbs_out
         mov r3, A_DIM>>8
         sll r3, 8
         mov r1, '['
@@ -2186,6 +2207,7 @@ ui_put_bracket_stat:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
+ui_pbs_out:
         pop lr
         pop r3
         pop r2
@@ -2279,6 +2301,7 @@ ui_dt_show_enemy:
         ldr r2, r0, ET_NAME
         ldr r0, fp, -1
         bl ui_put_str
+        bl ui_dt_inspect        ; robot state, next action, speed/damage/range
 
         ; Row PR_TGT+1 (20): hp bar + hp/max
         ldr r0, fp, -1
@@ -2585,8 +2608,12 @@ ui_dt_lseen:
         ldr r0, fp, -1
         mov r1, SCR_COLS
         add r0, r0, r1
+        mov r1, r0
         bl ui_put_bracket_stat
+        cmp r0, r1
+        brz ui_dt_lb_none       ; nothing drawn (scrap): no gap
         add r0, r0, 2
+ui_dt_lb_none:
         ldr r2, fp, -5
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -2684,6 +2711,107 @@ ui_dt_none:
 ui_dt_done:
         mov sp, fp
         pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- robot inspect (fp = ui_draw_target frame: fp-1 row_ptr, fp-2 erec, fp-3 trec)
+; Row PR_TGT  col 13: state word (Armed > Stunned > Fleeing > Hunting > Idle);
+;             col 21: "Acts in N" (N = E_NEXT - st_ply_next, clamped >= 0).
+; Row PR_TGT+1 col 17: "Spd S Dmg a-b Rn" (ET_RANGE 0: "Spd S No attack"; ET_SPEED 0: "No move ...").
+; Max widths: col 13+7, col 21+11, col 17+18 = 35 (fits the 35-column panel).
+; All registers preserved.
+ui_dt_inspect:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ldr r4, fp, -2          ; erec
+        ldr r1, r4, E_FLAGS
+        mov r3, A_BAD>>8
+        lea r2, ui_s_es_armed
+        and r0, r1, EF_ARMED
+        brnz ui_di_put
+        mov r3, A_TEXT>>8
+        lea r2, ui_s_es_stun
+        and r0, r1, EF_STUNNED
+        brnz ui_di_put
+        ldr r1, r4, E_STATE
+        lea r2, ui_s_es_flee
+        cmp r1, ES_FLEE
+        brz ui_di_put
+        lea r2, ui_s_es_hunt
+        cmp r1, ES_HUNT
+        brz ui_di_put
+        lea r2, ui_s_es_idle
+ui_di_put:
+        sll r3, 8
+        ldr r0, fp, -1
+        add r0, r0, 13
+        bl ui_put_pstr
+        ; "Acts in N"
+        ldr r0, fp, -1
+        mov r1, 21
+        add r0, r0, r1
+        lea r2, ui_s_acts_in
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        ldr r2, r4, E_NEXT
+        ld r1, st_ply_next
+        sub r2, r2, r1
+        brp ui_di_tok
+        mov r2, 0
+ui_di_tok:
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_num
+        ; Row 20 col 17: "Spd S Dmg a-b Rn"
+        ldr r0, fp, -1
+        mov r1, SCR_COLS+17
+        add r0, r0, r1
+        ldr r4, fp, -3          ; trec
+        ldr r2, r4, ET_SPEED
+        cmp r2, 0
+        brnz ui_di_spd
+        lea r2, ui_s_nomove     ; ET_SPEED 0 (Watcher): never moves
+        bl ui_put_pstr
+        br ui_di_atk
+ui_di_spd:
+        lea r2, ui_s_spd
+        bl ui_put_pstr
+        ldr r2, r4, ET_SPEED
+        bl ui_put_num
+ui_di_atk:
+        ldr r1, r4, ET_RANGE
+        cmp r1, 0
+        brnz ui_di_dmg
+        lea r2, ui_s_noatk
+        bl ui_put_pstr
+        br ui_di_done
+ui_di_dmg:
+        lea r2, ui_s_dmg
+        bl ui_put_pstr
+        ldr r2, r4, ET_DMIN
+        bl ui_put_num
+        mov r1, '-'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        ldr r2, r4, ET_DMAX
+        bl ui_put_num
+        lea r2, ui_s_rng
+        bl ui_put_pstr
+        ldr r2, r4, ET_RANGE
+        bl ui_put_num
+ui_di_done:
         pop lr
         pop r4
         pop r3
@@ -3799,7 +3927,7 @@ ui_slot_letters:
         .word 'U'
 
 ui_kind_chars:
-        .word '?'
+        .word GL_SCRAP
         .word 'P'
         .word 'E'
         .word 'W'
@@ -4138,6 +4266,17 @@ ui_s_unexp:       .pstring "Unexplored"
 ui_s_remem:       .pstring "Remembered"
 ui_s_you:         .pstring "You (core)"
 ui_s_dist:        .pstring "Dist "
+ui_s_es_armed:    .pstring "Armed"
+ui_s_es_stun:     .pstring "Stunned"
+ui_s_es_flee:     .pstring "Fleeing"
+ui_s_es_hunt:     .pstring "Hunting"
+ui_s_es_idle:     .pstring "Idle"
+ui_s_acts_in:     .pstring "Acts in "
+ui_s_spd:         .pstring "Spd "
+ui_s_dmg:         .pstring " Dmg "
+ui_s_rng:         .pstring " R"
+ui_s_noatk:       .pstring " No attack"
+ui_s_nomove:      .pstring "No move"
 ui_s_sp_dist:     .pstring "  Dist "
 ui_st_rock:       .pstring "Rock"
 ui_st_floor:      .pstring "Floor"
@@ -4268,5 +4407,6 @@ ui_pv_tbl:
         .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
+ui_s_eq_noatt:  .pstring "can't attach"
 ui_s_eqs_hdr:   .pstring "-- Replace slot --"
 ui_s_eq_same:   .pstring "same stats"

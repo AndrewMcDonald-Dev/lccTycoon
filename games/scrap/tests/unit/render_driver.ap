@@ -739,5 +739,6 @@ drv_guard_col:  .word 0
 drv_guard_row:  .word 0
 
         .include "../../src/state.ap"
+        .include "../../src/fov.ap"
         .include "../../src/render.ap"
         .include "video.ap"
