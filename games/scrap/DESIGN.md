@@ -65,8 +65,8 @@ cols 0-63                                                         cols 64-99
 |                                                                | 14 1 W Pulse Rifle  4-7 r8 e4   14/18 |
 |                                                                | 15 2 -   (16: 3 -, 17: 4 -)        |
 |                                                                | 18 -- Target --                    |
-|                                                                | 19 Rifler                          |
-|                                                                | 20 ██████░░░░ 9/14                 |
+|                                                                | 19 Rifler       Hunting Acts in 40 |
+|                                                                | 20 ██████░░░░ 9/14  Spd 100 Dmg 2-5 R6|
 |                                                                | 21 Hit 64%  Dist 5                 |
 |                                                                | 22 1 hostile in view               |
 |                                                                | 23 Here: Hex Armor [U a2]          |
@@ -93,13 +93,13 @@ and `drop +N%`), and `hp/max` at panel
 col 30; `Here:` shows the floor part name with `[<kind> <stat>]`. In MODE_EQUIP/DROP/RECYCLE the
 inventory rows show their digit highlighted `A_SELECT`; in MODE_REMOVE the loadout rows
 show digits 1-8; in MODE_TOGGLE the weapon rows (slots 3-5) show digits 1-3 highlighted
-`A_SELECT`. Target row 21 shows `Hit NN%  Dist N` for the best active (non-held) in-range
+`A_SELECT`. Target row 19 shows the robot's name, its state at panel col 13 (`Armed` in `A_BAD` > `Stunned` > `Fleeing` / `Hunting` / `Idle`), and `Acts in N` at panel col 21 (TU until its next action, `E_NEXT - st_ply_next`, clamped to 0). Target row 20 shows its HP bar and `hp/max`, followed at panel col 17 by `Spd S Dmg a-b Rn` (`No move` when `ET_SPEED` is 0; `No attack` when `ET_RANGE` is 0). Target row 21 shows `Hit NN%  Dist N` for the best active (non-held) in-range
 weapon the player can afford; `Low energy  Dist N` (`A_WARN`) when active in-range ranged
 weapons exist but none has enough energy; `Out of range  Dist N` when active ranged weapons
 are too short; `Weapons held  Dist N` (`A_WARN`) when all ranged weapons are holding fire;
 else `No ranged  Dist N`. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
 with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look --` to
-inspect what is under the cursor: a visible robot (same name/HP/hit preview as Target),
+inspect what is under the cursor: a visible robot (same inspect rows and hit preview as Target),
 else a floor item on a visible tile or a previously seen one on a remembered tile (name,
 `[<kind> <stat>]  hp/max`, tile kind + distance),
 else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`, `Rubble`,
