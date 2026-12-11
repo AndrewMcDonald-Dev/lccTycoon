@@ -40,7 +40,8 @@
 ;; prt_recycle_heal r0=inv index     -> r0=core HP prt_recycle would restore now (0 empty entry or core full; nothing changed)
 ;; prt_bay_repair   r0=slot r1=inv index -> r0=integrity restored to that slot's part, 0 (empty slot or entry, or the part is undamaged; nothing changed).
 ;;                   Repair = BAY_MULT × the entry's recycle heal (formula above, uncapped), capped at missing integrity; clears the entry.
-;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none)
+;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none);
+;;                   adds the shield-absorbed damage and the integrity a hit part loses (min(dmg, hp)) to st_soaked (saturating)
 ;;                   and spends SHIELD_COST energy per point absorbed. If r1 != 0, stores destroyed part id (1..PART_COUNT) or -1 (none) to [r1]. Core hit chance
 ;;                   CORE_HIT_PCT + CORE_HIT_EMPTY × empty slots, else a random attached part weighted by P_COVER; armor reduces damage to itself by P_U_VALUE (min 1).
 ;;                   Part at 0 → slot emptied, hold-fire bit cleared, st_stat_lost incremented, prt_recalc. Core at 0 → st_core_hp=0 and st_game_state=GAME_DEAD (caller sets st_death_cause).
@@ -1126,6 +1127,19 @@ prt_br_out:
         pop r1
         ret
 
+; prt_soak_add (r0=amount >= 0) -> -  st_soaked += amount, saturating at 32767
+prt_soak_add:
+        push r0
+        push r1
+        ld r1, st_soaked
+        add r0, r0, r1
+        brn prt_soak_ret
+        st r0, st_soaked
+prt_soak_ret:
+        pop r1
+        pop r0
+        ret
+
 ; ---- damage spread over parts & core ----------------------------------------
 ; r0 = damage, r1 = out_destroyed ptr (0 to ignore)
 ; -> r0 = slot hit, -1 (core), or -2 (fully absorbed)
@@ -1172,6 +1186,10 @@ prt_dmg_cap:
         mov r2, r0
 prt_dmg_absorb:
         str r2, r4, ST2_ABSORBED
+        push r0
+        mov r0, r2
+        bl prt_soak_add
+        pop r0
         sub r0, r0, r2
         str r0, fp, -1
         mul r2, r3
@@ -1276,6 +1294,14 @@ prt_dmg_min1:
         mov r1, 1
 prt_dmg_apply:
         ldr r2, r4, S_HP
+        push r0                 ; st_soaked += integrity this part loses (min(dmg, hp))
+        mov r0, r1
+        cmp r0, r2
+        brlt prt_dmg_soak
+        mov r0, r2
+prt_dmg_soak:
+        bl prt_soak_add
+        pop r0
         sub r2, r2, r1
         brp prt_dmg_survive
         ; part destroyed: report destroyed part id, empty slot, recalc

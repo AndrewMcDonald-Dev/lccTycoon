@@ -73,7 +73,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together. The terminal bell rings once on each second of the countdown and again when the race starts.
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
 - Players who connect mid-race wait in the lobby with live standings and join the next race.
-- In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; pressing any key from it returns to the lobby.
+- In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; press `l`/`L` to toggle the final loadout, or any other key to return to the lobby.
 
 ### Spectator controls
 
