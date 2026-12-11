@@ -405,8 +405,12 @@ the field valid so the next rebuild clears it in full instead of using the visit
 - **Robots:** have plain hp. At 0: "<Name> destroyed.", st_kills++, ET_DROP_PCT chance
   to drop one random part from ET_DROP at 50–100% integrity on its tile (or nearby),
   record freed.
-- **Score** = (10 − shallowest depth reached) × 100 + kills × 10, + 1000 for reaching
-  the surface (winning sets st_depth_best = 0, so all 10 depths count).
+- **Score** = (10 − shallowest depth reached) × 100 + min(kills, 2876) × 10 + 50 × quiet
+  floors, plus 1000 for reaching the surface and a fast-win bonus of max(0, 1500 − st_turn)
+  on a win (winning sets `st_depth_best = 0`, so all 10 depths count; a quiet floor is any
+  floor left via the stairs before a reinforcement wave arrives, `st_alarm_waves == 0`,
+  including climbing out of depth 1). Capping kills at `SCORE_KILL_CAP` = 2876 keeps the
+  worst-case total at 32,760 within signed 16-bit range.
 
 ## Memory budget (words)
 
@@ -489,7 +493,7 @@ ranges gave only two values per game. `rng_range` takes the full 16-bit state
 (`rand` with min 0, max 0xFFFF) and scales its high byte: lo + (state>>8)×range>>8
 (ranges up to 256). A run is reproducible in the headless harness for a given `--clock`.
 
-Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 21) display
+Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 22) display
 `st_seed` as four uppercase hex digits (`Seed XXXX`). On the single-player title screen,
 row 23 appends `|  s to set seed`; pressing `s` (`KEY_SEED`) opens inline entry
 (`New seed: <digits>_  |  0-9 A-F, Enter set, Esc cancel`), accepting up to 4 hex digits
@@ -710,7 +714,7 @@ Death and win screens add a parts breakdown line below the score
 destroyed attached parts (`st_stat_lost`), and recycled parts (`st_stat_recycled`).
 `main_new_game` zeroes all three counters.
 
-The summary box (rows 10–20, leaving row 21 clear for the hex seed) expands to show four
+The summary box (rows 10–21, leaving row 22 clear for the hex seed) expands to show four
 extra details: kills per robot type (`st_kill_types`, indexed by `EN_*`, written by combat
 under the same scoring rule as `st_kills` and shown as colored `<glyph><count>` pairs, or
 `none` when zero), player actions per depth (`st_depth_turns`, incremented by `main_turn`
@@ -725,6 +729,13 @@ bar, and value, or `-` when empty); `Q` still quits and any other key still play
 returns to the lobby in a versus race). `main_new_game` zeroes the contiguous
 `RUN_STATS_SIZE` block (`st_kill_types`, `st_depth_turns`, `st_soaked`), and all three
 counters saturate at 32767.
+
+The summary box now spans rows 10–21 (moving the hex seed to row 22) to add a bonus row on
+row 20 directly beneath the base `ui_score` terms, listing `+ <n> quiet floors x 50` and
+`+ fast win <bonus>` whenever nonzero. `st_quiet_floors` is incremented in `main_turn` each
+time the player climbs the stairs off a floor with `st_alarm_waves == 0` (including depth 1,
+at most `START_DEPTH` = 10) and is zeroed as part of the contiguous `RUN_STATS_SIZE` block
+in `main_new_game`.
 
 ### Forked climb
 
