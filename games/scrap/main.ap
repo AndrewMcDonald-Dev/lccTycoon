@@ -15,7 +15,7 @@
 ;        else act_run (enemies act until the player's next-act time)
 ;        → prt_tick (energy regen, self-repair) → st_banner-- (to 0) → st_turn++ → fov_update
 ;
-;; main_start      (entry)  seed RNG, bind display, title → game → end loop; halts on quit
+;; main_start      (entry)  seed RNG (st_seed = millis), bind display, title (a typed seed replaces st_seed and reseeds) → game → end loop (play again: fresh millis seed); halts on quit
 ;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
 ;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, Relay Deck: fov_mark_known(stairs), fov_update;
 ;;                          player acts first; st_banner = BANNER_TURNS
@@ -271,9 +271,15 @@ main_start:
 main_title:
         mov r0, GAME_TITLE
         st r0, st_game_state
-        bl ui_title             ; r0 = 1 start, 0 quit (runs its own frames)
+        bl ui_title             ; r0 = 1 start, 0 quit, 2 new seed in r1 (runs its own frames)
         cmp r0, 0
         brz main_quit
+        cmp r0, 2
+        brnz main_title_go
+        st r1, st_seed          ; typed seed: the next game runs as if millis had read it
+        srand r1
+        br main_title
+main_title_go:
         bl main_new_game
 
 main_loop:
@@ -319,7 +325,11 @@ main_end:
         cmp r1, 0
         brnz main_quit
         cmp r0, 0
-        brnz main_title
+        brz main_quit
+        millis r0               ; next game: a fresh seed, shown on the title
+        st r0, st_seed
+        srand r0
+        br main_title
 main_quit:
         clear
         mov r0, 1

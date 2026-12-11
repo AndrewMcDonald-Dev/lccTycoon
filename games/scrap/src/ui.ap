@@ -17,7 +17,8 @@
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; ui_init        ()                -> -       new game: clear the message ring
-;; ui_title       ()                -> r0=1 start, 0 quit   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
+;; ui_title       ()                -> r0=1 start, 0 quit, 2 new seed (r1 = seed)   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
+;;                   shows st_seed as 4 hex digits; unless st_race, KEY_SEED opens seed entry (up to 4 hex digits, Backspace, Enter accepts -> r0=2, Esc / empty Enter cancels);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
 ;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
@@ -27,7 +28,7 @@
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills, st_turn, st_depth_best and
-;;                   ui_score and parts salvaged/lost/recycled; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
+;;                   ui_score and parts salvaged/lost/recycled and st_seed in hex; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_msg         r0=str            -> -       start a new message: copy the string (truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
 ;; ui_pmsg        r0=pstr           -> -       same as ui_msg for a packed .pstring
@@ -43,6 +44,7 @@
 
 ; Offsets from st_game_state (see src/state.ap)
         .define UI_ST_GAME_STATE    0
+        .define UI_SEED_ROW         23  ; title screen row for the seed / seed entry
         .define UI_ST_FRAME         1
         .define UI_ST_MODE          2
         .define UI_ST_DEPTH         3
@@ -3496,6 +3498,7 @@ ui_title:
         bl ui_draw_ptbl
         lea r4, ui_title_cells
         bl ui_draw_ctbl
+        bl ui_title_seed_row
 
         bl video_present
         lea r1, st_game_state
@@ -3515,6 +3518,76 @@ ui_title_lp:
         mov r1, KEY_QUIT
         cmp r0, r1
         brz ui_title_quit
+        mov r1, KEY_SEED
+        cmp r0, r1
+        brnz ui_title_start
+        ld r1, st_race          ; versus race: the server's seed, no entry ('s' starts)
+        cmp r1, 0
+        brnz ui_title_start
+        mov r2, 0               ; r2 = typed value, r4 = digits typed
+        mov r4, 0
+ui_tse_draw:
+        bl ui_title_seed_edit
+        bl video_present
+ui_tse_lp:
+        mov r0, FRAME_MS
+        sleep r0
+        nbain r0
+        cmp r0, 0
+        brz ui_tse_lp
+        mov r1, KEY_ESC
+        cmp r0, r1
+        brz ui_tse_cancel
+        cmp r0, KEY_ENTER
+        brz ui_tse_accept
+        cmp r0, 13
+        brz ui_tse_accept
+        cmp r0, 8
+        brz ui_tse_bs
+        mov r1, KEY_BS
+        cmp r0, r1
+        brz ui_tse_bs
+        mov r1, '0'             ; hex digit -> r1 = 0..15
+        sub r1, r0, r1
+        brn ui_tse_lp
+        cmp r1, 10
+        brlt ui_tse_digit
+        mov r1, 32              ; fold to lower case
+        or r0, r1
+        mov r1, 'a'
+        sub r1, r0, r1
+        brn ui_tse_lp
+        cmp r1, 5
+        brgt ui_tse_lp
+        add r1, r1, 10
+ui_tse_digit:
+        cmp r4, 3
+        brgt ui_tse_lp
+        sll r2, 4
+        add r2, r2, r1
+        add r4, r4, 1
+        br ui_tse_draw
+ui_tse_bs:
+        cmp r4, 0
+        brz ui_tse_lp
+        srl r2, 4
+        sub r4, r4, 1
+        br ui_tse_draw
+ui_tse_accept:
+        cmp r4, 0
+        brz ui_tse_cancel
+        str r2, sp, 4           ; returned in r1 (saved r1 slot)
+        mov r0, 2
+        br ui_title_out
+ui_tse_cancel:
+        bl ui_title_seed_row
+        bl video_present
+ui_tse_drain:                   ; drop the rest of an ESC sequence
+        nbain r0
+        cmp r0, 0
+        brnz ui_tse_drain
+        br ui_title_lp
+ui_title_start:
         mov r0, 1
         br ui_title_out
 ui_title_quit:
@@ -3526,6 +3599,136 @@ ui_title_out:
         pop r2
         pop r1
         ret
+
+; ui_title_seed_row () -> -  title row UI_SEED_ROW: "Seed XXXX" (+ the entry key unless st_race)
+ui_title_seed_row:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl ui_seed_row_clear
+        mov r0, UI_SEED_ROW
+        mov r1, 36
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed
+        bl ui_put_pstr
+        ld r2, st_seed
+        mov r4, 4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
+        ld r1, st_race
+        cmp r1, 0
+        brnz ui_tsr_done
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed_key
+        bl ui_put_pstr
+ui_tsr_done:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_title_seed_edit (r2=value, r4=digits typed) -> -  title row UI_SEED_ROW: entry prompt
+ui_title_seed_edit:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl ui_seed_row_clear
+        mov r0, UI_SEED_ROW
+        mov r1, 26
+        bl ui_cell_addr
+        mov r3, A_LABEL>>8
+        sll r3, 8
+        push r2
+        lea r2, ui_st_seed_in
+        bl ui_put_pstr
+        pop r2
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
+        mov r1, '_'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed_help
+        bl ui_put_pstr
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_seed_row_clear () -> -  blank the title's seed row inside the frame
+ui_seed_row_clear:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, UI_SEED_ROW
+        mov r1, 6
+        mov r2, 1
+        mov r3, 88
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_put_hexn (r0=dst_ptr, r2=val, r3=attr, r4=digits 0..4 -> r0=next_dst_ptr)
+; the low r4 hex digits of r2, upper case, most significant first
+ui_put_hexn:
+        push r1
+        push r2
+        push r4
+        add r0, r0, r4
+        push r0
+ui_phx_lp:
+        cmp r4, 0
+        brz ui_phx_done
+        sub r0, r0, 1
+        and r1, r2, 15
+        cmp r1, 10
+        brlt ui_phx_dig
+        add r1, r1, 7           ; 'A'-'0'-10
+ui_phx_dig:
+        push r2
+        mov r2, '0'
+        add r1, r1, r2
+        pop r2
+        or r1, r3
+        str r1, r0, 0
+        srl r2, 4
+        sub r4, r4, 1
+        br ui_phx_lp
+ui_phx_done:
+        pop r0
+        pop r4
+        pop r2
+        pop r1
+        ret
+        .pool
 
 ; =====================================================================
 ; End screen: ui_end_screen () -> r0=1 play again, 0 quit
@@ -3678,6 +3881,19 @@ ui_end_kills:
         bl ui_put_pstr
         ld r2, st_stat_recycled
         bl ui_put_num
+
+        mov r0, 21
+        mov r1, 45
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_st_seed
+        bl ui_put_pstr
+        ld r2, st_seed
+        mov r4, 4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_hexn
 
         bl video_present
 ui_end_drain:
@@ -4362,6 +4578,10 @@ ui_se_score:      .pstring "FINAL SCORE:     "
 ui_se_salvaged:   .pstring "Parts: picked up "
 ui_se_lost:       .pstring ", lost "
 ui_se_recycled:   .pstring ", recycled "
+ui_st_seed:       .pstring "Seed "
+ui_st_seed_key:   .pstring "   |   s  set seed"
+ui_st_seed_in:    .pstring "New seed: "
+ui_st_seed_help:  .pstring "   0-9 a-f, Enter ok, Esc cancel"
 ui_se_prompt:     .pstring "  Press any key to play again  |  Q to quit  "
 
 ; MODE_EQUIP preview: scratch for prt_preview and compact delta table
