@@ -488,6 +488,19 @@ ranges gave only two values per game. `rng_range` takes the full 16-bit state
 (`rand` with min 0, max 0xFFFF) and scales its high byte: lo + (state>>8)×range>>8
 (ranges up to 256). A run is reproducible in the headless harness for a given `--clock`.
 
+Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 21) display
+`st_seed` as four uppercase hex digits (`Seed XXXX`). On the single-player title screen,
+row 23 appends `|  s to set seed`; pressing `s` (`KEY_SEED`) opens inline entry
+(`New seed: <digits>_  |  0-9 A-F, Enter set, Esc cancel`), accepting up to 4 hex digits
+in either case (extra digits and other keys are ignored) with `Backspace` to delete.
+`Enter` stores the entered seed in `st_seed`, calls `srand`, and returns to the title
+showing the new seed (producing a run identical to booting with that seed); `Esc` or an
+empty `Enter` cancels and keeps the current seed. In versus races (`st_race` non-zero),
+the `|  s to set seed` hint is hidden, manual entry is disabled, and `s` starts the run
+like any other key so the server's seed stands. Choosing play again from an end screen
+reads a fresh seed from `millis` into `st_seed` and reseeds `srand` before returning to
+the title, so each subsequent run has its own seed to show.
+
 ## Open questions
 
 - Whether the core alone (no weapons) should get a free weak ranged zap. For now the
