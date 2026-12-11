@@ -4,13 +4,17 @@
 ;   MODE_MAP    hjkl yubn / arrows move or bump-attack, '.' or space wait,
 ;               g pick up, e equip menu, r remove menu, x drop menu, R recycle,
 ;               f targeting, F quick fire, '<' stairs, ? help, Q quit prompt,
-;               ; look, m message history, w hold fire, c close door
+;               ; look, m message history, w hold fire, c close door (the only
+;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
-;   MODE_EQUIP  1-4 attach that inventory part, Esc cancel
+;   MODE_EQUIP  1-4 attach that inventory part, 0 the part underfoot, Esc cancel; when it would
+;               replace an attached part and 2+ slots take its kind → MODE_EQUIP_SLOT
+;   MODE_EQUIP_SLOT 1-8 attach it into that slot (other digits ignored), Esc cancel
 ;   MODE_REMOVE 1-8 detach that loadout slot, Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
-;   MODE_HELP   any key closes
+;   MODE_HELP   '?' shows page 2 (MODE_HELP2), any other key closes
+;   MODE_HELP2  any key closes
 ;   MODE_QUIT   y / Y quits, any other key cancels
 ;   MODE_LOOK   vi-keys/arrows move cursor, Shift+vi moves eight tiles,
 ;               Tab or ] next robot, [ previous, f or Enter targets,
@@ -18,7 +22,10 @@
 ;   MODE_LOG    any key closes
 ;   MODE_TOGGLE 1-3 toggle hold fire on that weapon slot, Esc cancels
 ;   MODE_CLOSE  vi-key or arrow picks a door to close, Esc cancels
-;   MODE_RECYCLE 1-4 recycle that inventory part, Esc cancels
+;   MODE_RECYCLE 1-4 recycle that inventory part, 0 the part underfoot, Esc cancels
+;   The part underfoot is copied into the hidden st_inv entry INV_FLOOR whenever a menu opens
+;   (ply_floor_load); after an action on it the floor item is removed and a part it replaced
+;   goes to a free carried entry, else onto the floor tile (ply_floor_settle).
 ;   MODE_BAY_SLOT 1-8 pick a damaged attached part (st_bay_slot), Esc cancels
 ;   MODE_BAY_PART 1-4 feed that carried part to the bay to repair it, Esc cancels
 ;   MODE_DECK   1 Supply Deck / 2 Relay Deck: climb there; Esc stays, other keys and whole CSI sequences ignored
@@ -41,10 +48,13 @@
 ;; ply_auto_finish   ()            -> -       after an automatic step and world update, stop on safety conditions (with a message), full rest ("Rest complete."), stairs or look-cursor arrival
 ;; ply_move          r0=dx r1=dy   -> r0=PR_*  enemy on the target tile → manual bump attack (TIME_MELEE) or automatic stop. Walkable and free → move (closed door: opened,
 ;;                   or MT_TREADS smashes it to T_RUBBLE with a message; T_RUBBLE: MT_TREADS crushes to T_FLOOR, MT_HOVER free, MT_WHEELS +RUBBLE_WHEELS, MT_LEGS/0 +RUBBLE_LEGS),
-;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile. Blocked → PR_NONE, no time.
+;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile; with st_autopick and a free carried slot
+;;                   the item is picked up instead (ply_pickup: + TIME_PICKUP). Blocked → PR_NONE, no time.
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
-;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry → PR_NONE
+;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry or unattachable PT_SCRAP → message, PR_NONE
+;; ply_equip_pick    r0=inv index  -> r0=PR_*  MODE_EQUIP choice: replaces an attached part and prt_slot_count >= 2 → st_eq_inv, MODE_EQUIP_SLOT, PR_NONE; else ply_equip
+;; ply_equip_to      r0=inv index r1=slot -> r0=PR_*  like ply_equip, via prt_attach_to (that slot)
 ;; ply_remove        r0=slot       -> r0=PR_*  prt_detach; detached → message, TIME_SWAP; empty slot / inventory full → message, PR_NONE
 ;; ply_drop          r0=inv index  -> r0=PR_*  itm_place on the player's tile (or nearby), prt_inv_clear, message, TIME_DROP; empty entry / no room → PR_NONE
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
@@ -206,10 +216,15 @@ ply_key:
         ldr r3, r4, PLY_ST_MODE
         cmp r3, MODE_HELP
         brz ply_k_cancel
+        mov r1, MODE_HELP2
+        cmp r3, r1
+        brz ply_k_cancel
         cmp r3, MODE_LOG
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
+        cmp r3, MODE_EQUIP_SLOT
+        brz ply_k_deck_csi
         cmp r3, MODE_DECK
         brnz ply_k_arr_code
 ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the
@@ -261,14 +276,23 @@ ply_k_modes:
         ldr r1, r4, PLY_ST_MODE
         cmp r1, 0
         brn ply_k_cancel
-        cmp r1, MODE_LAST+1
-        brlt ply_k_mdisp
-        br ply_k_cancel
+        mov r2, MODE_LAST
+        cmp r1, r2
+        brgt ply_k_cancel
 ply_k_mdisp:
         lea r2, ply_mode_jt
         add r2, r2, r1
         ldr r2, r2, 0
         jmp r2, 0
+
+; ---- MODE_HELP: '?' turns to page 2 (MODE_HELP2), any other key closes ------
+ply_k_help:
+        mov r1, KEY_HELP
+        cmp r0, r1
+        brnz ply_k_cancel
+        mov r1, MODE_HELP2
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
 
 ; ---- MODE_QUIT: y/Y quits, any other key cancels ----------------------------
 ply_k_quit:
@@ -287,8 +311,8 @@ ply_k_do_quit:
 ; ---- inventory / loadout menus: digit '1'..max ------------------------------
 ply_k_equip:
         mov r2, NUM_INV
-        lea r3, ply_equip
-        br ply_k_digit
+        lea r3, ply_equip_pick
+        br ply_k_floor
 ply_k_remove:
         mov r2, NUM_SLOTS
         lea r3, ply_remove
@@ -300,7 +324,20 @@ ply_k_drop:
 ply_k_recycle:
         mov r2, NUM_INV
         lea r3, ply_recycle
-        br ply_k_digit
+ply_k_floor:                    ; '0': the part underfoot (INV_FLOOR), when there is one
+        mov r1, KEY_FLOOR
+        cmp r0, r1
+        brnz ply_k_digit
+        lea r1, st_inv
+        ldr r0, r1, INV_FLOOR*SLOT_SIZE+S_PART
+        cmp r0, PART_NONE
+        brz ply_k_none
+        mov r1, MODE_MAP
+        str r1, r4, PLY_ST_MODE
+        mov r0, INV_FLOOR
+        blr r3
+        bl ply_floor_settle
+        br ply_k_ret
 ply_k_bay_slot:
         mov r2, NUM_SLOTS
         lea r3, ply_bay_slot
@@ -327,6 +364,25 @@ ply_k_dig_ok:
         mov r1, MODE_MAP
         str r1, r4, PLY_ST_MODE
         blr r3
+        br ply_k_ret
+
+; ---- MODE_EQUIP_SLOT: digit '1'..'8' of a slot that takes the part --------
+ply_k_eq_slot:
+        mov r1, '1'
+        sub r1, r0, r1          ; slot (prt_slot_ok rejects out of range)
+        ld r0, st_eq_inv
+        bl prt_slot_ok
+        cmp r0, -1
+        bre ply_k_none          ; not a matching slot: stay in the menu
+        mov r1, MODE_MAP
+        str r1, r4, PLY_ST_MODE
+        mov r1, r0
+        ld r0, st_eq_inv
+        bl ply_equip_to
+        ld r1, st_eq_inv
+        cmp r1, INV_FLOOR
+        brnz ply_k_ret
+        bl ply_floor_settle
         br ply_k_ret
 
 ; ---- MODE_TARGET: Tab / ] next, [ prev, f / Enter fire ----------------------
@@ -470,6 +526,41 @@ ply_km_restore:
         mov r0, r2
 
 ply_km_modes:
+        ; 'c': exactly one open door next to the player closes at once; else ask for a direction
+        mov r1, KEY_CLOSE
+        cmp r0, r1
+        brnz ply_km_autopick
+        bl ply_one_door
+        cmp r0, 0
+        brz ply_km_close_ask
+        ldr r1, r0, 2
+        ldr r0, r0, 1
+        bl ply_close
+        br ply_k_ret
+ply_km_close_ask:
+        mov r1, MODE_CLOSE
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
+        ; 'G': toggle auto-pickup (free, no time)
+ply_km_autopick:
+        mov r1, KEY_AUTOPICK
+        cmp r0, r1
+        brnz ply_km_tbl
+        ld r0, st_autopick
+        cmp r0, 0
+        brz ply_km_ap_on
+        mov r0, 0
+        lea r1, ply_s_ap_off
+        br ply_km_ap_set
+ply_km_ap_on:
+        mov r0, 1
+        lea r1, ply_s_ap_on
+ply_km_ap_set:
+        st r0, st_autopick
+        mov r0, r1
+        bl ui_pmsg
+        br ply_k_none
+ply_km_tbl:
         ; Table of simple mode-entry keys: (key, new_mode), terminated by 0
         lea r3, ply_mode_tbl
 ply_km_mlp:
@@ -483,6 +574,7 @@ ply_km_mlp:
 ply_km_mset:
         ldr r1, r3, 1
         str r1, r4, PLY_ST_MODE
+        bl ply_floor_load       ; '0' in MODE_EQUIP / MODE_RECYCLE picks the part underfoot
         br ply_k_none
 
 ply_km_cmds:
@@ -599,6 +691,68 @@ ply_vi_find_hit:
 ply_vi_find_none:
         mov r0, 0
 ply_vi_find_ret:
+        pop r2
+        pop r1
+        ret
+
+; ply_one_door () -> r0 = ply_vi_tbl record (key, dx, dy) of the only open door
+; next to the player, or 0 when there is none or more than one.
+ply_one_door:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r2, ply_vi_tbl
+        mov r4, 0               ; r4 = record of the open door found so far
+ply_od_loop:
+        ldr r0, r2, 0
+        cmp r0, 0
+        brz ply_od_ret
+        ld r0, st_px
+        ldr r1, r2, 1
+        add r0, r0, r1
+        ld r1, st_py
+        ldr r3, r2, 2
+        add r1, r1, r3
+        bl dun_get
+        cmp r0, T_DOOR_OPEN
+        brne ply_od_next
+        cmp r4, 0
+        brnz ply_od_many
+        mov r4, r2
+ply_od_next:
+        add r2, r2, 3
+        br ply_od_loop
+ply_od_many:
+        mov r4, 0
+ply_od_ret:
+        mov r0, r4
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ply_inv_room () -> r0 = 1 if a carried slot is empty, else 0
+ply_inv_room:
+        push r1
+        push r2
+        lea r1, st_inv
+        mov r2, NUM_INV
+ply_ir_loop:
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
+        brz ply_ir_yes
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brp ply_ir_loop
+        mov r0, 0
+        br ply_ir_ret
+ply_ir_yes:
+        mov r0, 1
+ply_ir_ret:
         pop r2
         pop r1
         ret
@@ -1355,6 +1509,15 @@ ply_mv_item2:
         ldr r1, r1, I_PART
         cmp r1, PART_NONE
         brz ply_mv_spend
+        ld r0, st_autopick
+        cmp r0, 0
+        brz ply_mv_see
+        bl ply_inv_room
+        cmp r0, 0
+        brz ply_mv_see
+        bl ply_pickup           ; same rules, message and TIME_PICKUP as 'g'
+        br ply_mv_spend
+ply_mv_see:
         lea r0, ply_s_see
         bl ply_msg_part
 
@@ -1434,13 +1597,59 @@ ply_pk_ret:
         pop r1
         ret
 
+; ---- MODE_EQUIP pick (r0=inv index) -> r0=PR_*. The part would replace an
+; attached one and 2+ slots take its kind → st_eq_inv, MODE_EQUIP_SLOT,
+; PR_NONE; otherwise ply_equip (the automatic slot).
+ply_equip_pick:
+        push r1
+        push r2
+        push lr
+        mov r1, r0
+        bl prt_attach_slot
+        cmp r0, 0
+        brn ply_ep_auto
+        sll r0, SLOT_SHIFT
+        lea r2, st_slots
+        add r0, r0, r2
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brz ply_ep_auto         ; a free slot: nothing is replaced
+        mov r0, r1
+        bl prt_slot_count
+        cmp r0, 2
+        brlt ply_ep_auto
+        st r1, st_eq_inv
+        lea r2, st_game_state
+        mov r0, MODE_EQUIP_SLOT
+        str r0, r2, PLY_ST_MODE
+        mov r0, PR_NONE
+        br ply_ep_ret
+ply_ep_auto:
+        mov r0, r1
+        bl ply_equip
+ply_ep_ret:
+        pop lr
+        pop r2
+        pop r1
+        ret
+
 ; ---- equip (attach) carried part at inv index -------------------------------
+; ply_equip_to (r0=inv index, r1=slot) -> r0=PR_*: same, into that slot
+ply_equip_to:
+        push r1
+        push lr
+        push r0
+        bl prt_attach_to
+        pop r1                  ; r1 = inv index (for the scrap check)
+        br ply_eq_have
 ply_equip:
         push r1
         push lr
+        mov r1, r0              ; r1 = inv index (for the scrap check)
         bl prt_attach           ; r0 = slot 0..NUM_SLOTS-1, or -1
+ply_eq_have:
         cmp r0, 0
-        brn ply_eq_empty
+        brn ply_eq_none
         bl ply_clear_hold
         sll r0, SLOT_SHIFT
         lea r1, st_slots
@@ -1451,8 +1660,23 @@ ply_equip:
         mov r0, TIME_SWAP
         bl ply_act
         br ply_eq_ret
-ply_eq_empty:
+ply_eq_none:                    ; -1: bad index, empty entry, or carried PT_SCRAP (no slot kind)
         lea r0, ply_s_noinv
+        cmp r1, 0
+        brn ply_eq_fail
+        cmp r1, INV_FLOOR
+        brgt ply_eq_fail
+        sll r1, SLOT_SHIFT
+        push r2
+        lea r2, st_inv
+        add r1, r1, r2
+        ldr r1, r1, S_PART
+        mov r2, PT_SCRAP
+        cmp r1, r2
+        pop r2
+        brnz ply_eq_fail
+        lea r0, ply_s_noattach
+ply_eq_fail:
         bl ply_fail_msg
 ply_eq_ret:
         pop lr
@@ -1517,6 +1741,85 @@ ply_rm_ret:
         ret
         .pool
 
+; ---- the part underfoot as menu choice '0' ----------------------------------
+; ply_floor_load () -> -  copy the item on the player's tile into INV_FLOOR
+; (empty if none) and remember its item index. Registers preserved.
+ply_floor_load:
+        push r0
+        push r1
+        push r2
+        push lr
+        lea r1, st_game_state
+        ldr r0, r1, PLY_ST_PX
+        ldr r1, r1, PLY_ST_PY
+        bl itm_at
+        st r0, ply_floor_item
+        mov r1, PART_NONE
+        mov r2, 0
+        cmp r0, 0
+        brn ply_fl_set
+        sll r0, ITEM_SHIFT
+        lea r1, st_items
+        add r2, r1, r0
+        ldr r1, r2, I_PART
+        ldr r2, r2, I_HP
+ply_fl_set:
+        mov r0, INV_FLOOR
+        bl prt_inv_set
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ply_floor_settle (r0=PR_* of an action on INV_FLOOR) -> r0 unchanged.
+; Still picking a slot (MODE_EQUIP_SLOT): nothing yet. PR_ACTED: the floor
+; item is gone (st_stat_salvaged++); a part it replaced goes to a free carried
+; entry, else back on the floor tile. Then INV_FLOOR is emptied.
+ply_floor_settle:
+        push r1
+        push r2
+        push r3
+        push lr
+        push r0
+        ld r1, st_mode
+        cmp r1, MODE_EQUIP_SLOT
+        brz ply_fs_ret
+        cmp r0, PR_ACTED
+        brnz ply_fs_clear
+        ld r0, ply_floor_item
+        bl itm_remove
+        ld r0, st_stat_salvaged
+        add r0, r0, 1
+        st r0, st_stat_salvaged
+        lea r1, st_inv
+        ldr r2, r1, INV_FLOOR*SLOT_SIZE+S_PART ; the part it replaced, PART_NONE if none
+        ldr r3, r1, INV_FLOOR*SLOT_SIZE+S_HP
+        cmp r2, PART_NONE
+        brz ply_fs_clear
+        mov r0, r2
+        mov r1, r3
+        bl prt_inv_add
+        cmp r0, 0
+        brp ply_fs_clear
+        brz ply_fs_clear
+        lea r1, st_game_state
+        ldr r0, r1, PLY_ST_PX
+        ldr r1, r1, PLY_ST_PY
+        bl itm_place            ; the tile was just freed
+ply_fs_clear:
+        mov r0, INV_FLOOR
+        bl prt_inv_clear
+ply_fs_ret:
+        pop r0
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+ply_floor_item: .word -1        ; item index loaded into INV_FLOOR, -1 none
+
 ; ---- drop carried part at inv index onto floor ------------------------------
 ply_drop:
         push r1
@@ -1574,7 +1877,7 @@ ply_recycle:
         push lr
         cmp r0, 0
         brn ply_ry_empty
-        cmp r0, NUM_INV-1
+        cmp r0, INV_FLOOR
         brgt ply_ry_empty
         mov r1, r0
         sll r1, SLOT_SHIFT
@@ -1950,7 +2253,7 @@ ply_mode_jt:
         .word ply_k_equip
         .word ply_k_remove
         .word ply_k_drop
-        .word ply_k_cancel
+        .word ply_k_help        ; MODE_HELP
         .word ply_k_quit
         .word ply_k_look
         .word ply_k_cancel      ; MODE_LOG
@@ -1960,6 +2263,8 @@ ply_mode_jt:
         .word ply_k_bay_slot
         .word ply_k_bay_part
         .word ply_k_deck
+        .word ply_k_eq_slot
+        .word ply_k_cancel      ; MODE_HELP2
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP
@@ -1986,8 +2291,6 @@ ply_mode_tbl:
         .word MODE_LOG
         .word KEY_TOGGLE
         .word MODE_TOGGLE
-        .word KEY_CLOSE
-        .word MODE_CLOSE
         .word KEY_RECYCLE
         .word MODE_RECYCLE
         .word 0
@@ -2036,6 +2339,7 @@ ply_s_dot:      .pstring "."
 ply_s_noitem:   .pstring "Nothing here to pick up."
 ply_s_invfull:  .pstring "Inventory full."
 ply_s_noinv:    .pstring "No carried part there."
+ply_s_noattach: .pstring "Scrap can't be attached; recycle it or use at a bay."
 ply_s_slotemp:  .pstring "Slot is empty."
 ply_s_noroom:   .pstring "No room to drop that here."
 ply_s_notgt:    .pstring "No targets in sight."
@@ -2045,6 +2349,8 @@ ply_s_nostairs: .pstring "No stairs here."
 ply_s_fire_held:    .pstring " on hold."
 ply_s_fire_ready:   .pstring " ready."
 ply_s_door_closed:  .pstring "Door closed."
+ply_s_ap_on:        .pstring "Auto-pickup on."
+ply_s_ap_off:       .pstring "Auto-pickup off."
 ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."

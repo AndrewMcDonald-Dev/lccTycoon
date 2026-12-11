@@ -7,8 +7,8 @@
       "frames": 257,
       "expect": {
         "status": "frames-complete",
-        "screen": { "contains": ["Alarm ████░░░░░░", "1 U Salvage Rig  drop +25%   9/10"] },
-        "colors": { "matches": ["^.{83}R{10}K{6}$"] },
+        "screen": { "contains": ["Alarm 100 ██░░░ 150t", "1 U Salvage Rig  drop +25%   9/10"] },
+        "colors": { "matches": ["^.{79}R{9} R{2}K{3} R{4}$"] },
         "memory": {
           "st_alarm": 100, "st_alarm_waves": 1,
           "st_stat_salvaged": 1, "st_stat_recycled": 0,
@@ -21,7 +21,7 @@
           },
           {
             "frame": 6,
-            "screen": { "contains": ["RECYCLE: 1-4 scrap carried part for core HP   Esc cancel", "1 U Salvage Rig  core +0     9/10"] },
+            "screen": { "contains": ["RECYCLE: scrap 1-4 carried or 0 floor for core HP   Esc cancel", "1 U Salvage Rig  core +0     9/10"] },
             "colors": { "matches": ["^.{64}Kk C w{11}  K{7}     wKKK"] }
           },
           {
@@ -30,17 +30,17 @@
           },
           {
             "frame": 8,
-            "screen": { "contains": ["R 1-4              Recycle carried part for core HP"] }
+            "screen": { "contains": ["R 0-4              Recycle for core HP (0 = floor)"] }
           },
           {
             "frame": 131,
-            "screen": { "contains": ["Alarm █████░░░░░"] },
-            "colors": { "matches": ["^.{83}G{11}K{5}$"] }
+            "screen": { "contains": ["Alarm 125 ██░░░ 125t"] },
+            "colors": { "matches": ["^.{79}G{9} G{2}K{3} G{4}$"] }
           },
           {
             "frame": 132,
-            "screen": { "contains": ["Alarm █████░░░░░"] },
-            "colors": { "matches": ["^.{83}Y{11}K{5}$"] }
+            "screen": { "contains": ["Alarm 126 ██░░░ 124t"] },
+            "colors": { "matches": ["^.{79}Y{9} Y{2}K{3} Y{4}$"] }
           }
         ]
       }
@@ -59,7 +59,7 @@
         "frames": [
           {
             "frame": 36,
-            "screen": { "contains": ["RECYCLE: 1-4 scrap carried part for core HP   Esc cancel", "1 W Rivet Gun    core +1     10/12"] },
+            "screen": { "contains": ["RECYCLE: scrap 1-4 carried or 0 floor for core HP   Esc cancel", "1 W Rivet Gun    core +1     10/12"] },
             "colors": { "matches": ["^.{64}Kk C w{9}    K{6}G     wwKKK"] }
           },
           {

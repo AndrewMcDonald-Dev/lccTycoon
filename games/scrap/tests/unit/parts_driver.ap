@@ -32,7 +32,7 @@ drv_main:
         mov r0, 0
         bl prt_info
         st r0, drv_info_0
-        mov r0, PART_COUNT+1
+        mov r0, PART_ID_MAX+1
         bl prt_info
         st r0, drv_info_past_end
         mov r0, 0

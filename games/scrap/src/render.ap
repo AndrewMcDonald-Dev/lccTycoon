@@ -8,14 +8,17 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
+;   wrecks GL_WRECK|A_WRECK for each st_wrecks record on a visible T_FLOOR tile
 ;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
-;   enemies on visible tiles: ET_CELL of the type, A_STUN_BG for stunned robots (EF_STUNNED),
+;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned robots (EF_STUNNED),
 ;          A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
-;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG;
+;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
+;          between the player and it on the fov_los line (fov_line) with no bg yet get A_FIRE_BG
+;          (shots are never blocked, so the whole line is one color);
 ;          in MODE_LOOK the (st_look_x, st_look_y) cell gets A_LOOK_BG
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
@@ -178,6 +181,34 @@ ren_items:
         add fp, sp, 4           ; restore frame pointer after Layer 1
         lea r0, st_fov
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
+
+        ; ---- Layer 1b: robot wrecks on visible T_FLOOR tiles (under items and robots)
+        lea r4, st_wrecks
+        mov r3, MAX_WRECKS
+ren_wr_lp:
+        ldr r0, r4, W_X
+        ldr r1, r4, W_Y
+        mov r2, r1
+        sll r2, MAP_SHIFT
+        add r2, r2, r0
+        ld r0, ren_p_map
+        add r2, r2, r0
+        ldr r2, r2, 0
+        and r2, r2, T_KIND_MASK
+        cmp r2, T_FLOOR
+        brnz ren_wr_next        ; stairs, doors, rubble, fixtures (and unused (0,0)) keep their glyph
+        ldr r0, r4, W_X
+        ldr r2, fp, -1
+        bl ren_vis_addr         ; r0 = cell ptr if visible in the viewport, else 0
+        cmp r0, 0
+        brz ren_wr_next
+        ld r1, ren_c_wreck
+        str r1, r0, 0
+ren_wr_next:
+        add r4, r4, WRECK_SIZE
+        sub r3, r3, 1
+        brp ren_wr_lp
+
         lea r0, st_item_seen
         mov r2, MAX_ITEMS
         add r0, r0, r2          ; base + MAX_ITEMS; &st_item_seen[i] = (base+MAX_ITEMS) - r3
@@ -260,6 +291,16 @@ ren_en_vis:
         cmp r0, 0
         brz ren_en_next
         ldr r2, r0, ET_CELL
+        ldr r0, r4, E_FLAGS
+        sll r0, 9               ; EF_ELITE (bit 6) -> sign bit
+        brn ren_en_elite
+        br ren_en_stun
+ren_en_elite:
+        ld r0, ren_m_nobg
+        and r2, r2, r0
+        ld r0, ren_bg_elite
+        or r2, r0
+ren_en_stun:
         ldr r0, r4, E_FLAGS
         and r0, r0, EF_STUNNED
         brz ren_en_arm
@@ -441,6 +482,44 @@ ren_tgt_ok:
         bl ren_vis_addr
         cmp r0, 0
         brz ren_done
+        push r0                 ; target cell
+
+        ; ---- Layer 5a: line of fire, player -> target (fov_line = the fov_los line)
+        ; Shots are never blocked, so every point gets A_FIRE_BG; only visible
+        ; tiles with no bg yet are tinted.
+        ldr r2, r4, E_X
+        ldr r3, r4, E_Y
+        ld r0, st_px
+        ld r1, st_py
+        lea r4, ren_line_buf
+        bl fov_line
+        mov r3, r0              ; points left
+ren_fl_lp:
+        cmp r3, 0
+        brz ren_fl_end
+        ldr r1, r4, 0           ; packed tile index
+        mov r0, r1
+        srl r1, MAP_SHIFT       ; y
+        mov r2, r1
+        sll r2, MAP_SHIFT
+        sub r0, r0, r2          ; x
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_fl_next
+        ldr r1, r0, 0
+        ld r2, ren_m_bg
+        and r2, r1, r2
+        brnz ren_fl_next        ; keep hazard / robot tints
+        ld r2, ren_bg_fire
+        or r1, r2
+        str r1, r0, 0
+ren_fl_next:
+        add r4, r4, 1
+        sub r3, r3, 1
+        br ren_fl_lp
+ren_fl_end:
+        pop r0
         mov r3, A_TARGET_BG>>8
         br ren_hl_put
 
@@ -474,7 +553,7 @@ ren_done:
 
 ; ---- ren_note_seen () -> - ------------------------------------------
 ; Seen = actually on screen this frame: the item is on the player's tile (Here
-; line), or it is outside any open overlay box (MODE_HELP / MODE_LOG) and its
+; line), or it is outside any open overlay box (MODE_HELP / MODE_HELP2 / MODE_LOG) and its
 ; finished cell (after robots, player, ui) equals its P_CELL, ignoring bg (look cursor).
 ; Stack locals: fp-1 items left
 ren_note_seen:
@@ -526,7 +605,11 @@ ren_ns_screen:
         cmp r2, MODE_HELP
         brz ren_ns_help
         cmp r2, MODE_LOG
-        brnz ren_ns_open
+        brz ren_ns_log
+        add r2, r2, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r2 is free after
+        brz ren_ns_help
+        br ren_ns_open
+ren_ns_log:
         lea r2, ren_ovl_log
         br ren_ns_ovl
 ren_ns_help:
@@ -1095,5 +1178,11 @@ ren_bg_armed:   .word A_ARMED_BG
 ren_bg_strike:  .word A_STRIKE_BG
 ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
+ren_bg_elite:   .word A_ELITE_BG
+ren_bg_fire:    .word A_FIRE_BG
+ren_m_bg:       .word 0xF000
+ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY
+ren_c_wreck:    .word GL_WRECK|A_WRECK
+ren_p_map:      .word st_map

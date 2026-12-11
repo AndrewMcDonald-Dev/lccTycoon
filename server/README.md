@@ -64,8 +64,11 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`r`** — once a race has finished since server start, toggle a room-wide rematch on the last race's seed (press **`r`** again for a random seed); clears daily, restarts an active countdown, and is never ranked on the daily board even if the last race was a daily
 - **`s`** — during a race, players not in the current race (late joiners, plus racers who finished, died, or gave up) can spectate any racer still in the race (requires at least a **100x31** window)
 - **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → lobby
+- **`t`** — type a chat line to everyone in the lobby (**`Enter`** sends, **`Esc`** cancels; up to 60 printable ASCII characters, capped at 3 lines per 5 seconds per player, with the last 5 lines shown)
+- **`1`–`4`** — send one of four preset quick taunts to the lobby chat (lobby view only, sharing the same rate limit; unavailable while racing or spectating)
+- **`m`** — cycle your movement keys for this session (lobby view only; not saved to your profile, and `m` types normally in chat): vi (default) → WASD → numpad. The server translates keys as the game reads them, leaving the game itself unchanged, so vi-keys and arrow keys keep working in every scheme (the in-game `?` help still lists vi keys). **WASD** moves with `w a s d` and `q e z c`, runs with Shift+`W A S D` (diagonal runs stay on `Y U B N`), and moves displaced map commands to `i` (equip), `v` (use service bay), `p` (hold fire), `Z` (rest), and `C` (close door), while `Q` still quits. **Numpad** moves with `1`–`9` (`5` waits) in map, look, and close-door modes, while menus still take digits as typed (uses NumLock digits; application-keypad escape sequences are not translated).
 - **`q` or `Ctrl-C`** — disconnect from the lobby
-- When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together.
+- When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together. The terminal bell rings once on each second of the countdown and again when the race starts.
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
 - Players who connect mid-race wait in the lobby with live standings and join the next race.
 - In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; pressing any key other than `L` (which shows the final loadout) returns to the lobby.
@@ -91,7 +94,7 @@ Standings rank racers in order:
 4. More kills
 5. Fewer turns
 
-After a race finishes, press **`Tab`** twice from the lobby to view the **last-race chronicle**: each racer's floor splits, final loadout, cause of destruction, and salvaged/lost/recycled part counts (kept in memory until the next race or server restart).
+After a race finishes, the lobby shows a results table for the last race with each racer's place, name, how the run ended, race time to the tenth of a second, kills, turns, and salvaged, lost, and recycled part counts. All race times — finish times and floor splits alike — are measured from one shared race start on a single monotonic clock, so times are directly comparable across racers. Press **`Tab`** twice from the lobby to view the **last-race chronicle**: each racer's floor splits, final loadout, cause of destruction, and part counts (kept in memory until the next race or server restart).
 
 ### Live rival ghosts
 

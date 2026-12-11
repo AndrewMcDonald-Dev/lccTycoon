@@ -58,7 +58,7 @@
       "expect": {
         "status": "frames-complete",
         "memory": { "st_item_seen": [1, 0, 0, 0] },
-        "screen": { "contains": ["SCRAPCORE - CONTROLS & GUIDE"], "matches": ["^ {3}║ {3}c \\+ dir / <.*║&·║"] }
+        "screen": { "contains": ["SCRAPCORE - CONTROLS & GUIDE"], "matches": ["^ {3}║ {3}c / <.*║&·║"] }
       }
     },
     {

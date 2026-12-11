@@ -50,9 +50,9 @@ cols 0-63                                                         cols 64-99
 +----------------------------------------------------------------+------------------------------------+
 | VIEWPORT rows 0-23 = the whole 64x24 floor (tile x,y = cell y,x)| 0  SCRAPCORE  Depth 10  Turn 123   |
 |                                                                | 1  Core   ██████████ 40/40         |
-|   #########                                                    | 2  Energy ██████░░░░ 12/20         |
+|   #########                                                    | 2  Energy ██████░░░░ 12/20 +3/t    |
 |   #·····@·+········                                            | 3  Move 100  Sight 8  Score Kills 3|
-|   #··/····#                         (unknown = blank,          | 4  -- Loadout --  Alarm ░░░░░░░░░░ |
+|   #··/····#                         (unknown = blank,          | 4  -- Loadout -- Alarm 243 ████░ 7t|
 |   #···r···#                          remembered = A_MEMORY,    | 5  P Stub Legs    ████████ 20      |
 |   ####+####                          visible = palette)        | 6  P Stub Legs    ████████ 20      |
 |                                                                | 7  E Cell Pack    ███████░ 13      |
@@ -65,8 +65,8 @@ cols 0-63                                                         cols 64-99
 |                                                                | 14 1 W Pulse Rifle  4-7 r8 e4   14/18 |
 |                                                                | 15 2 -   (16: 3 -, 17: 4 -)        |
 |                                                                | 18 -- Target --                    |
-|                                                                | 19 Rifler                          |
-|                                                                | 20 ██████░░░░ 9/14                 |
+|                                                                | 19 Rifler       Hunting Acts in 40 |
+|                                                                | 20 ██████░░░░ 9/14  Spd 100 Dmg 2-5 R6|
 |                                                                | 21 Hit 64%  Dist 5                 |
 |                                                                | 22 1 hostile in view               |
 |                                                                | 23 Here: Hex Armor [U a2]          |
@@ -79,9 +79,7 @@ cols 0-63                                                         cols 64-99
 *(The viewport mock shows `#` walls for brevity; actual walls draw as joined CP437 box-drawing glyphs per depth band — see "Depth bands, wall joins and accents" below.)*
 
 Region rectangles are defines: `VIEW_*`, `PANEL_*`, `MSG_ROW/MSG_ROWS`, `HELP_ROW`, and the
-panel rows `PR_*`. Row 4 (`PR_LOAD_HDR`) shows a compact 10-cell `Alarm` meter at the right
-of `-- Loadout --` (`A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the
-first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
+panel rows `PR_*`. Row 2 (`PR_ENERGY`) appends `+<st_regen>/t` after the energy readout to show energy regained per turn (100 TU). Row 3 (`PR_STATS`) highlights the move cost in `A_BAD` with a trailing `!` (e.g. `Move 250!`) in place of the following space when no propulsion part is attached. Row 4 (`PR_LOAD_HDR`) shows the floor alarm to the right of `-- Loadout --` as `Alarm <pts> <5-cell bar> <turns>t` (`st_alarm` right-aligned in 3 columns and `ALARM_MAX - st_alarm` turns to the next reinforcement wave if nothing else raises it; `A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
 column once its tile is `FOV_KNOWN` (`A_STAIRS`): `Stairs NE 12` — 8 compass points (a letter
 shows when its axis is more than half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
 power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (width 8) at col 16,
@@ -93,13 +91,13 @@ and `drop +N%`), and `hp/max` at panel
 col 30; `Here:` shows the floor part name with `[<kind> <stat>]`. In MODE_EQUIP/DROP/RECYCLE the
 inventory rows show their digit highlighted `A_SELECT`; in MODE_REMOVE the loadout rows
 show digits 1-8; in MODE_TOGGLE the weapon rows (slots 3-5) show digits 1-3 highlighted
-`A_SELECT`. Target row 21 shows `Hit NN%  Dist N` for the best active (non-held) in-range
+`A_SELECT`. Target row 19 shows the robot's name, its state at panel col 13 (`Armed` in `A_BAD` > `Stunned` > `Fleeing` / `Hunting` / `Idle`), and `Acts in N` at panel col 21 (TU until its next action, `E_NEXT - st_ply_next`, clamped to 0). Target row 20 shows its HP bar and `hp/max`, followed at panel col 17 by `Spd S Dmg a-b Rn` (`No move` when `ET_SPEED` is 0; `No attack` when `ET_RANGE` is 0). Target row 21 shows `Hit NN%  Dist N` for the best active (non-held) in-range
 weapon the player can afford; `Low energy  Dist N` (`A_WARN`) when active in-range ranged
 weapons exist but none has enough energy; `Out of range  Dist N` when active ranged weapons
 are too short; `Weapons held  Dist N` (`A_WARN`) when all ranged weapons are holding fire;
-else `No ranged  Dist N`. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
+else `No ranged  Dist N`. In MODE_TARGET with a visible target, the viewport highlights the target with `A_TARGET_BG` (`BG_RED`) and tints every visible tile strictly between the player and target on the `fov_los` line (`fov_line`) with `A_FIRE_BG` (`BG_BLUE`, preserving glyph/fg); non-visible tiles stay untinted, existing backgrounds (strike zones, armed-Sapper blast rings, armed Sappers, stunned robots, elite robots) win, and the whole line uses one color because shots are never blocked by walls or robots. In MODE_LOOK the viewport highlights `(st_look_x, st_look_y)`
 with `A_LOOK_BG` (preserving glyph/fg) and rows 18-21 switch header to `-- Look --` to
-inspect what is under the cursor: a visible robot (same name/HP/hit preview as Target),
+inspect what is under the cursor: a visible robot (same inspect rows and hit preview as Target),
 else a floor item on a visible tile or a previously seen one on a remembered tile (name,
 `[<kind> <stat>]  hp/max`, tile kind + distance),
 else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`, `Rubble`,
@@ -107,7 +105,7 @@ plus `You (core)` on the player or `Remembered` off-LOS), else `Unexplored`. Pan
 is a status line showing the active auto-action (`Running...` / `Resting...` /
 `Traveling...` / `Exploring... (any key stops)` in `A_LABEL`), or else the count of
 visible hostile robots (`N hostile(s) in view` in `A_WARN`), or blank. MODE_HELP draws a
-key list box over the viewport; MODE_LOG draws a full 16-message history box over the
+key list box over the viewport; MODE_HELP2 draws a second page in the same 58-wide box showing all 11 robot types (glyphs, colors, and names read from `act_types`) with trait notes, the elite green-background rule, and a legend of floor part, scrap, wreck, and tier 1–3 glyphs; `ren_note_seen` treats `MODE_HELP2` like `MODE_HELP` so items covered by the overlay are not marked seen. MODE_LOG draws a full 16-message history box over the
 viewport oldest→newest in each message's stored `st_msg_attr` color. On reaching the
 surface, the panel and win screen display `Surface` instead of `Depth 0`. Death and win
 screens include a parts summary line (`Parts: picked up N, lost N, recycled N`) below the
@@ -128,12 +126,14 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `z` | map | rest (`AUTO_REST`) until energy full and repairs done (`Rest complete.`); stops on hostile, message, or key, and stops or refuses within `REST_WAVE_TURNS` of the next reinforcement wave (`st_alarm >= ALARM_MAX - REST_WAVE_TURNS`) |
 | `o` | map | auto-explore (`AUTO_EXPLORE`) toward nearest unexplored tile. Any automatic action stopped by a visible hostile without its own sighting message posts `Hostile in view.`; run/travel/explore/goto stopped by `AUTO_MAX_STEPS` post `Auto-move step limit reached.` |
 | `t` | map | auto-travel (`AUTO_TRAVEL`) toward known `<` stairs |
-| `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
+| `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
-| `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
+| `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
+| `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
+| `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
 | `x` then `1`-`4` | map → drop | drop that inventory part on the floor |
-| `R` then `1`-`4` | map → recycle | scrap that carried part to restore core integrity (`TIME_RECYCLE`) |
+| `R` then `1`-`4` or `0` | map → recycle | scrap that carried part (`1`-`4`) or the part underfoot (`0`, no free carried slot needed; ignored with nothing underfoot) to restore core integrity (`TIME_RECYCLE`) |
 | `a` then `1`-`8`, `1`-`4` | map → bay slot → bay part | at a service bay, sacrifice a carried part to repair a damaged attached part (`TIME_BAY`) |
 | `w` then `1`-`3` | map → toggle | toggle hold-fire (`st_wpn_off`) on weapon slot 3-5 (held weapons do not fire or swing) |
 | `f` | map → target | targeting: reuses current target if still visible, else nearest visible hostile (Tinkers only if no hostiles visible) |
@@ -150,7 +150,8 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `m` | map → log | message history overlay (all 16 ring messages); any key closes |
 | `<esc>` | any menu | cancel back to map mode |
 | `<lt>` | map | take the stairs up (on a `<` tile) |
-| `?` | map → help | help overlay; any key closes |
+| `?` | map → help | help overlay page 1 (controls); `?` opens page 2, any other key closes |
+| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); any key closes (no game time passes) |
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
 | any key / `Q` | title | start / quit |
 | any key / `Q` | end screen | play again / quit |
@@ -189,7 +190,7 @@ the robot types are `act_types` in actors.ap.
   ET_DHI, ET_DROP (address of `count, id, id, ...`), ET_DROP_PCT, ET_SIGHT, ET_WEIGHT.
 - **Enemies** `st_enemies` MAX_ENEMIES 24 × ENEMY_SIZE 16: E_TYPE (0 = free), E_X,
   E_Y, E_HP, E_NEXT (next-act time), E_STATE (ES_IDLE/HUNT/FLEE), E_TX, E_TY,
-  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED), 10-15 spare for actors. Written by actors. Combat writes
+  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE), 10-15 spare for actors. Written by actors. Combat writes
   E_HP and frees records through `act_kill`.
 - **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 4: I_PART (0 = free), I_X, I_Y,
   I_HP. One item per tile. Written by items.
@@ -199,8 +200,8 @@ the robot types are `act_types` in actors.ap.
   `st_energy_max`, `st_sight`, `st_acc_bonus`, `st_evade`, `st_repair_turns`, `st_mtype`
   (shared `MT_*` of all attached propulsion, or 0 if none/mixed), plus v2 `st_shield` and
   `st_salvage`.
-- **Game** `st_game_state` (GAME_TITLE/PLAY/DEAD/WON), `st_mode` (MODE_MAP..MODE_BAY_PART,
-  incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART), `st_depth` (10..1), `st_depth_best`, `st_turn`
+- **Game** `st_game_state` (GAME_TITLE/PLAY/DEAD/WON), `st_mode` (MODE_MAP..MODE_EQUIP_SLOT,
+  incl. MODE_LOOK/LOG/TOGGLE/CLOSE/RECYCLE/BAY_SLOT/BAY_PART/DECK/EQUIP_SLOT; `st_eq_inv` is the carried entry being placed in MODE_EQUIP_SLOT), `st_depth` (10..1), `st_depth_best`, `st_turn`
   (player actions), `st_time` (scheduler clock, TU), `st_kills`, `st_target` (enemy index
   or -1), `st_climb`, `st_death_cause` (EN_*), `st_seed`, `st_frame`.
 - **QoL controls** `st_auto` (AUTO_NONE/RUN/REST/TRAVEL/EXPLORE/GOTO), `st_auto_dx/dy`,
@@ -240,12 +241,13 @@ the robot types are `act_types` in actors.ap.
 | Conduit Works | 7–4 | single-line cyan (`─│`) | `·` gray | yellow | gray | white `:` grating / cyan `∙` cable studs |
 | Intake Shafts | 3–1 | bright-white double-H / single-V (`═│`) | `·` white | bright cyan | green | gray `∙` grit / green `"` moss tufts |
 
+- **Robot wrecks (`st_wrecks`):** `act_kill` records each destroyed robot's `(E_X, E_Y)` in a 16-entry ring (`MAX_WRECKS` = 16, oldest overwritten, cleared with the floor in `act_clear`). Rendered as a dark-red `%` (`GL_WRECK|A_WRECK`) only on visible plain `T_FLOOR` tiles, beneath items, robots, and the player; stairs, doors, rubble, fixtures, and remembered tiles are unaffected.
 - **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions). That keeps wall joins current after door open/close, tread door-smashing, and Sapper blast breaches without extra work. A plain-ASCII fallback tile set is deliberately deferred to issue #13 (host-side glyph packs).
 
 ## Part catalog
 
 Tier 1 appears from depth 10, tier 2 from depth 7 (TIER2_DEPTH), tier 3 from depth 3
-(TIER3_DEPTH). Floor glyph by kind: propulsion `=`, power `*`, weapon `/`, utility `&`.
+(TIER3_DEPTH). Floor glyph by kind: propulsion `=`, power `*`, weapon `/`, utility `&`, broken scrap `~` (gray).
 Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 
 | id | Name | Kind | Tier | HP | Cover | Stats |
@@ -277,6 +279,8 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 25 | Barrier Grid | utility shield | 2 | 12 | 1 | absorbs up to 3/hit (`SHIELD_COST` 2 energy/pt) |
 | 26 | Salvage Rig | utility salvage | 1 | 10 | 1 | +25% drop chance; drops at 75-100% integrity |
 
+Catalog id 27 (`PT_SCRAP`, `PART_ID_MAX` = 27) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (26), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
+
 See "v2 features" below for stun, barrier absorption, and salvage drop rules. Starting
 loadout: 2× Stub Legs, Cell Pack, Rivet Gun, Spark Prod. That gives move 100,
 energy 40, regen 3. Five slots filled, so the core-hit chance is 6 + 3×6 = 24%.
@@ -303,6 +307,8 @@ See "v2 features" below for Leech energy drain, Sapper arm/blast behavior, floor
 reinforcements, and special-room robots. Per floor: SPAWN_BASE 4 + (11 − depth)/2 hostile robots (types eligible for the depth,
 weighted by ET_WEIGHT), plus one Tinker. None spawn in the start room or within
 SPAWN_SAFE 6 tiles of the player.
+
+- **Elite robots (`EF_ELITE`):** each normal floor hostile spawned in `act_spawn_floor` has an `ELITE_PCT + (START_DEPTH - depth)`% chance (4% at depth 10 up to 13% at depth 1) to spawn as an elite, rolled from a salted hash of `st_seed`, its tile, and `depth` (`ELITE_SALT` = 474, no `rand` draw so floors and other RNG streams stay unchanged). Special-room guards, guardians, Tinkers, Relay-deck Watchers, and reinforcement-wave robots are never elite. An elite has `act_max_hp` = `ET_HP + ET_HP/2` starting and max HP (used by the flee threshold, Tinker repairs, and the target/look HP bar), a 100% drop chance from its normal drop table when non-empty (the drop roll still runs to keep the RNG stream unchanged), and a green background (`A_ELITE_BG` = `BG_GREEN`) on visible tiles, beneath `A_STUN_BG` (gray) and `A_ARMED_BG` (magenta).
 
 ## Turn system
 
@@ -365,8 +371,11 @@ the field valid so the next rebuild clears it in full instead of using the visit
 - **AI_RANGED:** at distance ≤ 2 it steps away (higher distance value). Otherwise it
   attacks if in range with LOS, else approaches.
 - **AI_TURRET:** never moves; attacks when in range with LOS, else waits.
-- **AI_WORKER:** never attacks. When it sees the player it flees (highest distance
-  value), otherwise wanders.
+- **AI_WORKER:** never attacks. If another adjacent robot (8-way; first in pool order)
+  is damaged (E_HP < act_max_hp), it repairs it for TINKER_REPAIR (3) hp, capped at max hp,
+  costing TIME_WAIT — never itself or the player. A visible Tinker posts
+  "Tinker repairs <name>." (A_WARN). Otherwise it flees when it sees the player (highest
+  distance value), or wanders.
 - **Fleeing:** hp below FLEE_PCT 25% of max puts any non-turret into ES_FLEE (steps
   away).
 - **Movement rules:** no step onto the player, another enemy, or a non-walkable tile.
@@ -452,7 +461,7 @@ preserved.
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
 | src/combat.ap | cbt_ | WP8 | hit chance, fire, melee, enemy attacks, destruction, drops | cbt_hit_chance cbt_player_fire cbt_player_melee cbt_enemy_attack cbt_damage_enemy cbt_blast | lcc-simulation |
-| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_deck ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
+| src/player.ap | ply_ | WP9 | input modes, player actions | ply_init ply_handle ply_key ply_move ply_spend ply_pickup ply_equip ply_equip_pick ply_equip_to ply_remove ply_drop ply_recycle ply_target ply_fire ply_stairs ply_deck ply_bay_start ply_bay_slot ply_bay_part | lcc-game-dev |
 
 Dependency direction (who calls whom): main → everything. player → dungeon, items,
 parts, actors, combat, ui. actors → dungeon, fov, combat, ui. combat → parts, items,
@@ -479,6 +488,19 @@ and ≤ 500K on an action frame. Smoke test caps every frame at 1M.
 ranges gave only two values per game. `rng_range` takes the full 16-bit state
 (`rand` with min 0, max 0xFFFF) and scales its high byte: lo + (state>>8)×range>>8
 (ranges up to 256). A run is reproducible in the headless harness for a given `--clock`.
+
+Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 21) display
+`st_seed` as four uppercase hex digits (`Seed XXXX`). On the single-player title screen,
+row 23 appends `|  s to set seed`; pressing `s` (`KEY_SEED`) opens inline entry
+(`New seed: <digits>_  |  0-9 A-F, Enter set, Esc cancel`), accepting up to 4 hex digits
+in either case (extra digits and other keys are ignored) with `Backspace` to delete.
+`Enter` stores the entered seed in `st_seed`, calls `srand`, and returns to the title
+showing the new seed (producing a run identical to booting with that seed); `Esc` or an
+empty `Enter` cancels and keeps the current seed. In versus races (`st_race` non-zero),
+the `|  s to set seed` hint is hidden, manual entry is disabled, and `s` starts the run
+like any other key so the server's seed stands. Choosing play again from an end screen
+reads a fresh seed from `millis` into `st_seed` and reseeds `srand` before returning to
+the title, so each subsequent run has its own seed to show.
 
 ## Open questions
 
@@ -535,7 +557,7 @@ digits highlight in `A_SELECT` like `MODE_EQUIP`/`MODE_DROP`, and each carried r
 shows `core +N` (`prt_recycle_heal`: the heal recycling it would give now, `A_GOOD`; `+0` in
 `A_DIM` when the core is full); the help bar
 (`RECYCLE: 1-4 scrap carried part for core HP   Esc cancel`) and `?` overlay both list
-it. Spare parts now double as emergency repair material: carry, attach, or scrap.
+it. Spare parts now double as emergency repair material: carry, attach, or scrap. Broken **Scrap** (`PT_SCRAP`, tier 0, 1/1) dropped from destroyed attached parts cannot be attached (`e` refuses at no time cost); it recycles for core `+3` (`1 + RECYCLE_BASE`) and repairs `+6` integrity at a service bay (`BAY_MULT × 3`).
 
 ### Service bays (`a`, `MODE_BAY_SLOT` / `MODE_BAY_PART`)
 
@@ -612,6 +634,7 @@ rooms are recognized by their shape and contents. Cost: +529 program words (33,0
 In `MODE_EQUIP`, panel rows 18–22 replace `-- Target --` and hide the row 22 status line, showing `-- Equip preview --` and one row per carried entry (`1`–`4`).
 Each occupied row shows `<inv>→<slot>` (1–8), the replaced part's name or `empty`, and non-zero stat deltas (or `same stats` when a replacement changes no stat), colored green when better and red when worse.
 Target slot prediction uses the same rule as attaching: the first free slot of the part's kind, else the attached part of that kind with the lowest integrity ratio (ties go to the last slot).
+When every slot of a part's kind is full and 2+ slots accept it (propulsion, weapons, utility), choosing the carried part opens `MODE_EQUIP_SLOT` instead of swapping immediately: the header becomes `-- Replace slot --`, the loadout numbers only the matching slots, and each matching slot gets a preview row (`<inv>→<slot>`, slot digit highlighted) showing the deltas for replacing it. Pressing one of those slot digits attaches the part there (`TIME_SWAP`); other keys are ignored and `Esc` cancels with no time spent. Parts with a free slot of their kind, or power cells (one slot), still attach immediately.
 Non-weapon deltas (`mv` move cost, `ev` evade, `rg` regen, `en` energy capacity, `si` sight, `ai` aim, `sh` shield, `sv` salvage) come from a side-effect-free trial recompute of derived stats; armor (`ar`) is taken directly from the part, and repair (`rp`) is shown as a `+` or `-` sign only.
 Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accuracy) are always shown, measured against all zeros for an empty weapon slot (higher per-shot energy cost is worse, so positive `e` deltas are colored red), and fit within the 18-cell delta area for every weapon pair or empty slot.
 
@@ -674,9 +697,11 @@ Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accu
   Reinforcements incoming!` (`A_BAD`) is posted only if at least one robot spawned (if the
   pool is full or no qualifying tile exists, no message is posted, while `st_alarm_waves`
   still increments and `st_alarm` still resets).
-- The panel shows a compact `Alarm` meter on the Loadout header row that shifts from
-  `A_GOOD` to `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting,
-  and letting Watchers spot you now carry real risk.
+- The panel shows `Alarm <pts> <5-cell bar> <turns>t` on the Loadout header row—current
+  alarm points, a 5-cell fill bar, and turns remaining until the next reinforcement wave
+  (`ALARM_MAX − st_alarm`, assuming no extra alarm spikes)—shifting from `A_GOOD` to
+  `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting, and letting
+  Watchers spot you now carry real risk.
 
 ### Run summary
 

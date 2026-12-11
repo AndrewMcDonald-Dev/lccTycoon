@@ -1,0 +1,281 @@
+; Tinkers repair nearby robots (GitHub issue #38), on the real game modules.
+; Logic checks A..F into drv_* cells, then one rendered frame (the repair message), halt.
+;   A  a Tinker next to a damaged Scuttler (5/12) repairs it: 5 + TINKER_REPAIR, stays put,
+;      spends TIME_WAIT; act_repair returned the Scuttler's index (checked in B).
+;   B  repair is capped at ET_HP (11 -> 12); act_repair returns the repaired index.
+;   C  a damaged Scuttler two tiles away is not repaired.
+;   D  a damaged Tinker alone does not repair itself.
+;   E  a full-hp neighbour is not repaired: act_repair returns -1.
+;   F  the player standing next to the Tinker is never repaired (st_core_hp unchanged).
+;   G  an elite Scuttler (EF_ELITE, max 18) at 16 heals past ET_HP and caps at act_max_hp (18).
+        .include "../../main.ap"
+        .start drv_start
+
+drv_start:
+        lea r0, st_screen
+        bl video_bind
+        bl prt_init
+        bl ply_init
+        bl ui_init
+        bl act_init
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        mov r0, 9
+        st r0, st_depth
+        bl drv_open_map
+        mov r0, 30              ; player far away: the Tinker does not see it
+        mov r1, 18
+        bl drv_player_at
+
+; ---- A: adjacent damaged Scuttler is repaired --------------------------------------
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0           ; r0 = Tinker index, r4 = record
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 11
+        mov r2, 11
+        bl drv_spawn0
+        mov r1, 5
+        str r1, r4, E_HP
+        mov r3, r4
+        ld r0, drv_tink
+        bl act_think
+        ldr r1, r3, E_HP
+        st r1, drv_a_hp
+        ld r0, drv_tink
+        bl drv_rec
+        ldr r1, r4, E_NEXT
+        st r1, drv_a_next
+        ldr r1, r4, E_X
+        st r1, drv_a_x
+        ldr r1, r4, E_Y
+        st r1, drv_a_y
+
+; ---- B: capped at max hp ------------------------------------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 9
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_b_sidx
+        mov r1, 11
+        str r1, r4, E_HP
+        ld r0, drv_tink
+        bl act_repair
+        st r0, drv_b_ret
+        ldr r1, r4, E_HP
+        st r1, drv_b_hp
+
+; ---- C: two tiles away is out of reach ------------------------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 12
+        mov r2, 10
+        bl drv_spawn0
+        mov r1, 5
+        str r1, r4, E_HP
+        ld r0, drv_tink
+        bl act_repair
+        st r0, drv_c_ret
+        ldr r1, r4, E_HP
+        st r1, drv_c_hp
+
+; ---- D: never itself ------------------------------------------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r1, 3
+        str r1, r4, E_HP
+        ld r0, drv_tink
+        bl act_repair
+        st r0, drv_d_ret
+        ldr r1, r4, E_HP
+        st r1, drv_d_hp
+
+; ---- E: full-hp neighbour ---------------------------------------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 10
+        mov r2, 9
+        bl drv_spawn0
+        ld r0, drv_tink
+        bl act_repair
+        st r0, drv_e_ret
+        ldr r1, r4, E_HP
+        st r1, drv_e_hp
+
+; ---- G: elite heals above ET_HP, capped at act_max_hp ----------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 11
+        mov r2, 10
+        bl drv_spawn0
+        ldr r1, r4, E_FLAGS
+        mov r2, EF_ELITE
+        or r1, r2
+        str r1, r4, E_FLAGS
+        mov r1, 16
+        str r1, r4, E_HP
+        ld r0, drv_tink
+        bl act_repair
+        ldr r1, r4, E_HP
+        st r1, drv_g_hp
+
+; ---- F: player adjacent, damaged core; Scuttler adjacent too (visible: message) --------
+        bl act_clear
+        mov r0, 11
+        mov r1, 10
+        bl drv_player_at
+        ld r0, st_core_hp
+        sub r0, r0, 10
+        st r0, st_core_hp
+        st r0, drv_f_core0
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 9
+        mov r2, 9
+        bl drv_spawn0
+        mov r1, 5
+        str r1, r4, E_HP
+        mov r3, r4
+        ld r0, drv_tink
+        bl act_think
+        ldr r1, r3, E_HP
+        st r1, drv_f_hp
+        ld r0, st_core_hp
+        ld r1, drv_f_core0
+        sub r0, r0, r1
+        st r0, drv_f_core_d
+        bl fov_update
+        bl drv_present
+        halt
+
+; r0 = index -> r4 = record address
+drv_rec:
+        push r1
+        mov r4, r0
+        sll r4, ENEMY_SHIFT
+        lea r1, st_enemies
+        add r4, r4, r1
+        pop r1
+        ret
+
+; act_spawn with st_time 0, E_NEXT 0 -> r0 = index, r4 = record
+drv_spawn0:
+        push lr
+        push r1
+        mov r1, 0
+        st r1, st_time
+        pop r1
+        bl act_spawn
+        bl drv_rec
+        mov r1, 0
+        str r1, r4, E_NEXT
+        pop lr
+        ret
+
+; player to (r0, r1), FOV refreshed
+drv_player_at:
+        push lr
+        st r0, st_px
+        st r1, st_py
+        bl fov_update
+        pop lr
+        ret
+
+; open floor x 1..40, y 1..20, rock elsewhere
+drv_open_map:
+        push lr
+        lea r0, st_map
+        mov r1, 0
+drv_om_lp:
+        mov r2, r1
+        srl r2, MAP_SHIFT       ; y
+        mov r3, MAP_XMASK
+        and r3, r3, r1          ; x
+        mov r4, T_ROCK
+        cmp r2, 1
+        brlt drv_om_put
+        mov r0, 20
+        cmp r2, r0
+        brgt drv_om_put
+        cmp r3, 1
+        brlt drv_om_put
+        mov r0, 40
+        cmp r3, r0
+        brgt drv_om_put
+        mov r4, T_FLOOR
+drv_om_put:
+        lea r0, st_map
+        add r0, r0, r1
+        str r4, r0, 0
+        add r1, r1, 1
+        ld r0, drv_c_msize
+        cmp r1, r0
+        brlt drv_om_lp
+        ld r0, st_map_ver
+        add r0, r0, 1
+        st r0, st_map_ver
+        bl dun_rk_all
+        pop lr
+        ret
+drv_c_msize:    .word MAP_SIZE
+
+drv_present:
+        push lr
+        bl ren_draw
+        bl ui_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        pop lr
+        ret
+
+; ---- results ------------------------------------------------------------------------
+drv_tink:       .word -1
+drv_a_hp:       .word -1
+drv_a_next:     .word -1
+drv_a_x:        .word -1
+drv_a_y:        .word -1
+drv_b_sidx:     .word -1
+drv_b_ret:      .word -9
+drv_b_hp:       .word -1
+drv_c_ret:      .word -9
+drv_c_hp:       .word -1
+drv_d_ret:      .word -9
+drv_d_hp:       .word -1
+drv_e_ret:      .word -9
+drv_e_hp:       .word -1
+drv_f_core0:    .word -1
+drv_f_hp:       .word -1
+drv_f_core_d:   .word -1
+drv_g_hp:       .word -1

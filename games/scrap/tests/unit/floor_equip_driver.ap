@@ -1,0 +1,281 @@
+; Unit driver: quick-equip / recycle the part underfoot (key '0' in MODE_EQUIP /
+; MODE_RECYCLE, hidden st_inv entry INV_FLOOR). Each case resets the loadout,
+; inventory and floor items, puts a part under the player at (10,5) and feeds
+; keys to ply_key.
+;   A  'R' '0': damaged core, floor Rivet Gun -> recycled, item gone, salvaged
+;   B  'e' '0' '4': 3 full weapon slots, 4 full carried -> MODE_EQUIP_SLOT, then slot 4;
+;      the Rivet Gun it replaced lands on the floor tile
+;   C  'e' '0': floor Arc Battery, free carried entry -> auto swap, Cell Pack carried
+;   D  'e' '0' with nothing underfoot -> ignored, stays in MODE_EQUIP
+;   E  'e' '0' on broken scrap -> can't attach, item stays, no time
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 77
+        srand r0
+        lea r0, st_screen
+        bl video_bind
+        bl act_init
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        bl drv_make_open_room
+        mov r0, 10
+        st r0, st_px
+        mov r0, 5
+        st r0, st_py
+
+        ; ---- A: recycle from the floor
+        bl drv_reset
+        mov r0, 10
+        st r0, st_core_hp
+        mov r2, PT_RIVET_GUN
+        mov r3, 6
+        bl drv_floor
+        mov r0, 'R'
+        bl ply_key
+        mov r0, '0'
+        bl ply_key
+        st r0, drv_a_pr
+        ld r0, st_core_hp
+        st r0, drv_a_core
+        bl drv_here
+        st r0, drv_a_item
+        bl drv_finv
+        st r0, drv_a_finv
+        ld r0, st_ply_next
+        st r0, drv_a_next
+        ld r0, st_stat_salvaged
+        st r0, drv_a_salv
+        ld r0, st_mode
+        st r0, drv_a_mode
+
+        ; ---- B: slot pick, carried full -> replaced part dropped on the tile
+        bl drv_reset
+        lea r1, st_slots
+        mov r0, PT_SPARK_PROD
+        str r0, r1, 5*SLOT_SIZE+S_PART
+        mov r0, 15
+        str r0, r1, 5*SLOT_SIZE+S_HP
+        mov r4, NUM_INV
+drv_b_fill:
+        mov r0, PT_STUB_LEGS
+        mov r1, 5
+        bl prt_inv_add
+        sub r4, r4, 1
+        brp drv_b_fill
+        mov r2, PT_PULSE_RIFLE
+        mov r3, 7
+        bl drv_floor
+        mov r0, 'e'
+        bl ply_key
+        mov r0, '0'
+        bl ply_key
+        st r0, drv_b_pr1
+        ld r0, st_mode
+        st r0, drv_b_mode1
+        bl ui_draw
+        bl video_present
+        mov r0, '4'
+        bl ply_key
+        st r0, drv_b_pr2
+        lea r1, st_slots
+        ldr r0, r1, 3*SLOT_SIZE+S_PART
+        st r0, drv_b_s3
+        ldr r0, r1, 3*SLOT_SIZE+S_HP
+        st r0, drv_b_s3hp
+        bl drv_here
+        cmp r0, 0
+        brn drv_b_noitem
+        sll r0, ITEM_SHIFT
+        lea r1, st_items
+        add r1, r1, r0
+        ldr r0, r1, I_PART
+        st r0, drv_b_fpart
+        ldr r0, r1, I_HP
+        st r0, drv_b_fhp
+drv_b_noitem:
+        bl drv_finv
+        st r0, drv_b_finv
+        ld r0, st_ply_next
+        st r0, drv_b_next
+        lea r1, st_inv
+        ldr r0, r1, 3*SLOT_SIZE+S_PART
+        st r0, drv_b_inv3
+
+        ; ---- C: auto swap, replaced part goes to a free carried entry
+        bl drv_reset
+        mov r2, PT_ARC_BATTERY
+        mov r3, 9
+        bl drv_floor
+        mov r0, 'e'
+        bl ply_key
+        mov r0, '0'
+        bl ply_key
+        st r0, drv_c_pr
+        lea r1, st_slots
+        ldr r0, r1, SLOT_POWER*SLOT_SIZE+S_PART
+        st r0, drv_c_s2
+        lea r1, st_inv
+        ldr r0, r1, S_PART
+        st r0, drv_c_inv0
+        ldr r0, r1, S_HP
+        st r0, drv_c_inv0hp
+        bl drv_here
+        st r0, drv_c_item
+
+        ; ---- D: nothing underfoot
+        bl drv_reset
+        mov r0, 'e'
+        bl ply_key
+        mov r0, '0'
+        bl ply_key
+        st r0, drv_d_pr
+        ld r0, st_mode
+        st r0, drv_d_mode
+
+        ; ---- E: broken scrap underfoot cannot be attached
+        bl drv_reset
+        mov r2, PT_SCRAP
+        mov r3, 1
+        bl drv_floor
+        mov r0, 'e'
+        bl ply_key
+        mov r0, '0'
+        bl ply_key
+        st r0, drv_e_pr
+        bl drv_here
+        st r0, drv_e_item
+        bl drv_finv
+        st r0, drv_e_finv
+        ld r0, st_ply_next
+        st r0, drv_e_next
+        halt
+
+; drv_reset: starting loadout, empty inventory and floor, MODE_MAP, time 0
+drv_reset:
+        push r0
+        push lr
+        bl prt_init
+        bl itm_clear
+        bl ui_init
+        bl ply_init
+        mov r0, 0
+        st r0, st_ply_next
+        st r0, st_stat_salvaged
+        pop lr
+        pop r0
+        ret
+
+; drv_floor (r2=part r3=hp): place it under the player
+drv_floor:
+        push r0
+        push r1
+        push lr
+        ld r0, st_px
+        ld r1, st_py
+        bl itm_place
+        pop lr
+        pop r1
+        pop r0
+        ret
+
+; drv_here -> r0 = item index under the player, -1 none
+drv_here:
+        push r1
+        push lr
+        ld r0, st_px
+        ld r1, st_py
+        bl itm_at
+        pop lr
+        pop r1
+        ret
+
+; drv_finv -> r0 = S_PART of the hidden INV_FLOOR entry
+drv_finv:
+        push r1
+        lea r1, st_inv
+        ldr r0, r1, INV_FLOOR*SLOT_SIZE+S_PART
+        pop r1
+        ret
+
+drv_make_open_room:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r2, T_WALL
+drv_mor_w:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_mor_w
+        mov r1, 1
+drv_mor_y:
+        mov r0, 1
+drv_mor_x:
+        mov r2, T_FLOOR
+        bl dun_set
+        add r0, r0, 1
+        mov r3, MAP_W-1
+        cmp r0, r3
+        brlt drv_mor_x
+        add r1, r1, 1
+        mov r3, MAP_H-1
+        cmp r1, r3
+        brlt drv_mor_y
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_k_mapsize:  .word MAP_SIZE
+drv_a_pr:       .word -1
+drv_a_core:     .word 0
+drv_a_item:     .word 0
+drv_a_finv:     .word -1
+drv_a_next:     .word 0
+drv_a_salv:     .word 0
+drv_a_mode:     .word -1
+drv_b_pr1:      .word -1
+drv_b_mode1:    .word -1
+drv_b_pr2:      .word -1
+drv_b_s3:       .word 0
+drv_b_s3hp:     .word 0
+drv_b_fpart:    .word 0
+drv_b_fhp:      .word 0
+drv_b_finv:     .word -1
+drv_b_next:     .word 0
+drv_b_inv3:     .word 0
+drv_c_pr:       .word -1
+drv_c_s2:       .word 0
+drv_c_inv0:     .word 0
+drv_c_inv0hp:   .word 0
+drv_c_item:     .word 0
+drv_d_pr:       .word -1
+drv_d_mode:     .word -1
+drv_e_pr:       .word -1
+drv_e_item:     .word -1
+drv_e_finv:     .word -1
+drv_e_next:     .word -1
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"
+        .include "../../src/combat.ap"
+        .include "../../src/player.ap"
+        .include "../../src/render.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

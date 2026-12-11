@@ -1,0 +1,201 @@
+; Elite robots (EF_ELITE) unit driver: actors (spawn roll, act_max_hp) + combat (drop).
+;   1. Real floors at depths 10..1: count elites (drv_elites); every elite has
+;      E_HP = act_max_hp = ET_HP + ET_HP/2 and is never an EN_TINKER / EN_KILN / EN_HATCH;
+;      every other robot has E_HP = ET_HP (drv_bad_hp, drv_bad_kind count violations).
+;   2. act_max_hp on hand-made records: plain Bulwark, elite Bulwark, invalid type.
+;   3. A Scuttler with ET_DROP_PCT patched to 0 drops nothing; the same Scuttler with
+;      EF_ELITE always drops (drv_drop_plain = -1, drv_drop_elite >= 0).
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        millis r0
+        st r0, st_seed
+        srand r0
+        lea r0, st_screen
+        bl video_bind
+        bl ui_init
+        bl prt_init
+        bl act_init
+        bl itm_clear
+
+        ; ---- 1. spawn rolls over depths 10..1 ----
+        mov r0, 10
+        st r0, drv_depth
+drv_d_lp:
+        bl dun_generate
+        bl act_clear
+        mov r0, 0
+        st r0, st_time
+        ld r0, drv_depth
+        bl act_spawn_floor
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+drv_e_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz drv_e_next
+        bl act_type_info
+        ldr r2, r0, ET_HP       ; r2 = ET_HP
+        ldr r1, r4, E_FLAGS
+        mov r0, EF_ELITE
+        and r1, r1, r0
+        brz drv_e_plain
+        ld r0, drv_elites
+        add r0, r0, 1
+        st r0, drv_elites
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_TINKER
+        bre drv_e_badkind
+        cmp r0, EN_KILN
+        bre drv_e_badkind
+        cmp r0, EN_HATCH
+        bre drv_e_badkind
+        br drv_e_ehp
+drv_e_badkind:
+        ld r0, drv_bad_kind
+        add r0, r0, 1
+        st r0, drv_bad_kind
+drv_e_ehp:
+        mov r1, r2
+        srl r1, 1
+        add r2, r2, r1          ; expected elite max
+        mov r0, r4
+        bl act_max_hp
+        cmp r0, r2
+        brne drv_e_badhp
+drv_e_plain:
+        ldr r0, r4, E_HP
+        cmp r0, r2
+        bre drv_e_next
+drv_e_badhp:
+        ld r0, drv_bad_hp
+        add r0, r0, 1
+        st r0, drv_bad_hp
+drv_e_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        sub r3, r3, 1
+        brp drv_e_lp
+        ld r0, drv_depth
+        sub r0, r0, 1
+        st r0, drv_depth
+        brp drv_d_lp
+
+        ; ---- 2. act_max_hp ----
+        lea r4, drv_rec
+        mov r0, EN_BULWARK
+        str r0, r4, E_TYPE
+        mov r0, 0
+        str r0, r4, E_FLAGS
+        mov r0, r4
+        bl act_max_hp
+        st r0, drv_mh_plain
+        mov r0, EF_ELITE|EF_SEEN
+        str r0, r4, E_FLAGS
+        mov r0, r4
+        bl act_max_hp
+        st r0, drv_mh_elite
+        mov r0, EN_NONE
+        str r0, r4, E_TYPE
+        mov r0, r4
+        bl act_max_hp
+        st r0, drv_mh_bad
+
+        ; ---- 3. elite always drops ----
+        bl drv_make_open_map
+        bl act_clear
+        bl itm_clear
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        mov r0, EN_SCUTTLER
+        bl act_type_info
+        mov r1, 0
+        str r1, r0, ET_DROP_PCT ; patch: never drops on its own
+        mov r0, EN_SCUTTLER
+        mov r1, 15
+        mov r2, 10
+        bl act_spawn            ; idx 0, plain
+        mov r0, EN_SCUTTLER
+        mov r1, 20
+        mov r2, 10
+        bl act_spawn            ; idx 1, elite
+        sll r0, ENEMY_SHIFT
+        lea r1, st_enemies
+        add r1, r1, r0
+        ldr r0, r1, E_FLAGS
+        mov r2, EF_ELITE
+        or r0, r2
+        str r0, r1, E_FLAGS
+        mov r0, 0
+        mov r1, 99
+        bl cbt_damage_enemy
+        mov r0, 1
+        mov r1, 99
+        bl cbt_damage_enemy
+        mov r0, 15
+        mov r1, 10
+        bl itm_at
+        st r0, drv_drop_plain
+        mov r0, 20
+        mov r1, 10
+        bl itm_at
+        st r0, drv_drop_elite
+        halt
+
+; open floor: x=1..MAP_W-2, y=1..MAP_H-2 T_FLOOR, border T_WALL
+drv_make_open_map:
+        push lr
+        mov r1, 0
+drv_mom_y:
+        mov r0, 0
+drv_mom_x:
+        mov r2, T_WALL
+        cmp r0, 0
+        brz drv_mom_set
+        cmp r1, 0
+        brz drv_mom_set
+        mov r3, MAP_W-1
+        cmp r0, r3
+        bre drv_mom_set
+        mov r3, MAP_H-1
+        cmp r1, r3
+        bre drv_mom_set
+        mov r2, T_FLOOR
+drv_mom_set:
+        bl dun_set
+        add r0, r0, 1
+        mov r3, MAP_W
+        cmp r0, r3
+        brlt drv_mom_x
+        add r1, r1, 1
+        mov r3, MAP_H
+        cmp r1, r3
+        brlt drv_mom_y
+        pop lr
+        ret
+
+drv_depth:      .word 0
+drv_elites:     .word 0
+drv_bad_hp:     .word 0
+drv_bad_kind:   .word 0
+drv_mh_plain:   .word 0
+drv_mh_elite:   .word 0
+drv_mh_bad:     .word 0
+drv_drop_plain: .word 0
+drv_drop_elite: .word 0
+drv_rec:        .zero ENEMY_SIZE
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"
+        .include "../../src/combat.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

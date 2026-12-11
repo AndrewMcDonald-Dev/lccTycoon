@@ -19,8 +19,29 @@ const NUM_SLOTS = 8, SLOT_SIZE = 2;
 const PART_COUNT = 26, ETYPE_COUNT = 11;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
+// Movement key schemes a player picks in the lobby. The game only knows vi-keys, so a
+// scheme's keys are translated as the game reads them (nbain), by the game's mode right
+// then: `dir` in map, look and close-door modes (moves, runs, look cursor, door direction),
+// `map` in map mode only (commands whose key a move took, moved to keys the game leaves unused).
+// Menus (equip 1-4, slots 1-8, deck 1-2, quit y/n, ...) always get the keys as typed,
+// and vi-keys and arrows still work in every scheme.
+const KEY_SCHEMES = {
+  vi: null,
+  wasd: {
+    dir: { w: 'k', a: 'h', s: 'j', d: 'l', q: 'y', e: 'u', z: 'b', c: 'n', W: 'K', A: 'H', S: 'J', D: 'L' },
+    map: { i: 'e', v: 'a', p: 'w', Z: 'z', C: 'c' },   // equip, use, hold fire, rest, close door
+  },
+  numpad: {
+    dir: { 7: 'y', 8: 'k', 9: 'u', 4: 'h', 5: '.', 6: 'l', 1: 'b', 2: 'j', 3: 'n' },
+    map: {},
+  },
+};
+const SCHEMES = Object.keys(KEY_SCHEMES);
+
 class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
+  //         keys ('vi' | 'wasd' | 'numpad': the player's movement keys, default vi),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
     super();
@@ -51,12 +72,18 @@ class RaceGame extends InterpreterPlus {
     const d = this.opts.build.defines;
     this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN', 'FG_GRAY']
       .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py', 'st_route'].every(k => this.sym[k] != null) ? d : null;
+    this.keyScheme = KEY_SCHEMES[opts.keys] || null;
+    this.keyModes = d && ['MODE_MAP', 'MODE_LOOK', 'MODE_CLOSE'].every(k => Number.isInteger(d[k])) && this.sym.st_mode != null
+      ? { map: d.MODE_MAP, dir: [d.MODE_MAP, d.MODE_LOOK, d.MODE_CLOSE] } : null;
+    this.keyEsc = 0;                  // where the last key read sits in an escape sequence (see mapKey)
   }
 
   start() {
     this.loadExecutableBuffer(Buffer.from(this.opts.build.bytes), 'p');
     this.spInitial = this.r[6];
-    this.startedAt = performance.now();
+    // Splits, the finish (endAt) and race times are all on the one monotonic performance.now() clock,
+    // from the race's own start, so one racer's VM loading after another's never shifts its times.
+    this.startedAt = this.opts.startedAt ?? performance.now();
     if (this.opts.race) this.poke('st_race', 1);
     this.keyQueue.push(' ');          // skip the title screen: everyone starts together
     this.resume();
@@ -117,6 +144,29 @@ class RaceGame extends InterpreterPlus {
   pushKeys(chunk) {
     for (const ch of chunk) this.keyQueue.push(ch === '\r' || ch === '\n' ? '\n' : ch);
     if (this.keyQueue.length > 64) this.keyQueue.splice(0, this.keyQueue.length - 64);
+  }
+
+  // nbain: the next key, translated for this player's key scheme.
+  executeNonBlockingAsciiInput() {
+    if (!this.keyQueue.length) { this.keyEsc = 0; this.r[this.dr] = 0; return; }
+    this.r[this.dr] = this.mapKey(this.keyQueue.shift()).charCodeAt(0);
+  }
+
+  // Bytes of an escape sequence (ESC [ params final: arrows, Shift+arrows) are never translated;
+  // the byte after a lone ESC is a key of its own (the game reads it as Esc + that key).
+  // An empty read ends a sequence, as it does for the game.
+  mapKey(ch) {
+    const esc = this.keyEsc;
+    this.keyEsc = 0;
+    if (ch === '\x1b') { this.keyEsc = 1; return ch; }
+    if (esc === 1 && ch === '[') { this.keyEsc = 2; return ch; }
+    if (esc === 2) { if (ch < '@' || ch > '~') this.keyEsc = 2; return ch; }
+    const km = this.keyScheme, modes = this.keyModes;
+    if (!km || !modes || this.peek('st_game_state') !== GAME.PLAY) return ch;
+    const mode = this.peek('st_mode');
+    if (mode === modes.map && km.map[ch]) return km.map[ch];
+    if (modes.dir.includes(mode) && km.dir[ch]) return km.dir[ch];
+    return ch;
   }
 
   // Repaint everything (after a resize or when the server drew over the screen).
@@ -248,17 +298,18 @@ class RaceGame extends InterpreterPlus {
     this.timer = setTimeout(() => { this.timer = null; this.resume(); }, this.r[this.sr]);
   }
   // Floor splits: the race time at which each new (shallower) depth was reached.
-  noteDepth() {
+  noteDepth(now = performance.now()) {
     const d = this.peek('st_depth');
     if (d === this.lastDepth) return;
     this.lastDepth = d;
-    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(performance.now() - this.startedAt) });
+    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(now - this.startedAt) });
   }
   markEnd() {
-    if (this.peek('st_game_state') === GAME.WON) this.noteDepth();   // the Surface (depth 0) is the last split
+    const now = performance.now();   // the Surface split and the finish share one reading
+    if (this.peek('st_game_state') === GAME.WON) this.noteDepth(now);   // the Surface (depth 0) is the last split
     const s = this.stats();
     this.endState = s.state;
-    this.endAt = performance.now();
+    this.endAt = now;
     this.endStats = { depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns };
     this.endChronicle = this.chronicle();
   }
@@ -281,4 +332,4 @@ class RaceGame extends InterpreterPlus {
   handleRuntimeError(e) { this.finish('error', e && e.message ? e.message : String(e)); }
 }
 
-module.exports = { RaceGame, GAME };
+module.exports = { RaceGame, GAME, SCHEMES };

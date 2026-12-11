@@ -6,6 +6,7 @@ const plural = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
 const loc = d => (d === 0 ? 'Surface' : `Depth ${d}`);
 const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
+const clockTenths = ms => { const d = Math.floor(Math.max(0, ms || 0) / 100); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`; };
 const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
@@ -21,9 +22,20 @@ module.exports = {
   racing: 'RACING',
   watching: 'WATCHING',
   you: '(you)',
-  lobbyKeys: '[Enter / Space] ready   [d] daily / random   [Tab] board / chronicle   [q] leave',
-  lobbyKeysRematch: '[Enter / Space] ready   [d] daily   [r] rematch   [Tab] board / chronicle   [q] leave',
-  waitingKeys: 'Race in progress -- you join the next one.   [s] spectate   [Tab] board / chronicle   [q] leave',
+  lobbyKeys: '[Enter/Space] ready  [d] daily/random  [t] chat  [1-4] taunt  [Tab] board/chronicle  [q] leave',
+  lobbyKeysRematch: '[Enter/Space] ready  [d] daily  [r] rematch  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
+  waitingKeys: 'Race in progress -- you join next.  [s] spectate  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
+  // lobby chat: quick taunts on keys 1-4, chat lines, and the line being typed (text is at most 60 chars)
+  taunts: ['gg', 'See you at the Surface.', 'Try not to get scrapped.', 'Too slow!'],
+  chatLine: (name, text) => `${name}: ${text}`,
+  chatPrompt: buf => `Say: ${buf}_  [Enter] send  [Esc] cancel`,
+  // the viewer's movement keys (lobby 'm' cycles vi / wasd / numpad); each line at most 96 chars
+  keyScheme: {
+    vi: 'Keys: vi -- move hjkl/yubn, run HJKL/YUBN; arrows also work.  [m] WASD / numpad',
+    wasd: 'Keys: WASD -- move wasd/qezc, run WASD; equip i, use v, hold fire p, rest Z, close C  [m] numpad',
+    numpad: 'Keys: numpad -- move 1-9 (5 waits) on map, look & door; menus still take digits.  [m] vi',
+  },
+  keyTag: s => `keys: ${{ vi: 'vi', wasd: 'WASD', numpad: 'numpad' }[s]} [m]`,   // on the viewer's player row
   // spectator bar on row 31: r is the watched racer's standing row
   spectating: (name, r, delayMs) => {
     const where = r.outcome === 'won' ? 'Surface' : loc(r.depth);
@@ -95,6 +107,18 @@ module.exports = {
       if (line.length <= width) return line;
     }
     return `Loadout: ${parts.map(p => p.slice(0, 1)).join(', ')}`;
+  },
+  // post-race results table in the lobby: r is a lastResults row (place order)
+  resultsHead: '  #  Racer         Result                        Time  Kills  Turns  Salvaged  Lost  Recycled',
+  resultsRow: r => {
+    const c = r.chronicle || {};
+    const end = r.outcome === 'won' ? 'reached Surface' :
+      r.outcome === 'dead' ? `destroyed at ${loc(r.depth)}` :
+      r.outcome === 'quit' ? `gave up at ${loc(r.depth)}` :
+      r.outcome === 'left' ? `disconnected at ${loc(r.depth)}` :
+      r.outcome === 'crashed' ? `crashed at ${loc(r.depth)}` :
+      loc(r.depth);
+    return `  ${r.place}. ${r.name.padEnd(12)}  ${end.padEnd(24)}  ${clockTenths(r.ms).padStart(8)}  ${String(r.kills ?? 0).padStart(5)}  ${String(r.turns ?? 0).padStart(5)}  ${String(c.salvaged ?? 0).padStart(8)}  ${String(c.lost ?? 0).padStart(4)}  ${String(c.recycled ?? 0).padStart(8)}`;
   },
   countdown: s => `All ready -- starting in ${s}...`,
   autoStart: s => `2+ ready -- starting with ready players in ${s}s (ready up to join).`,
