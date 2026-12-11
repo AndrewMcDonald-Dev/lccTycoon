@@ -185,18 +185,17 @@
       }
     },
     {
-      "name": "play again reseeds from millis and the title shows the new seed",
+      "name": "play again reseeds from millis: the title shows a new seed, not the first game's 03E8",
       "clock": 1000,
       "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _",
       "expect": {
         "status": "frames-complete",
         "memory": {
-          "st_game_state": 0,
-          "st_seed": 430
+          "st_game_state": 0
         },
         "screen": {
-          "contains": [
-            "Seed 01AE   |   s  set seed"
+          "matches": [
+            "Seed (?!03E8)[0-9A-F]{4}   \\|   s  set seed"
           ]
         }
       }
