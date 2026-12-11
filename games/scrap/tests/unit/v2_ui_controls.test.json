@@ -9,7 +9,7 @@
         "frames": [
           {
             "frame": 2,
-            "screen": { "contains": ["RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"] },
+            "screen": { "contains": ["RECYCLE: 1-4 carried part, 0 floor part, for core HP   Esc cancel"] },
             "colors": { "matches": ["^ {64}Kk C wwwwwwwwwww", "^ {64}Kk K$"] }
           }
         ],

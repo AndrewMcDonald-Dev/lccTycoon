@@ -238,6 +238,8 @@
         .define SLOT_UTIL0      6       ; slots 6,7 utility
         .define NUM_UTIL        2
         .define NUM_INV         4       ; carried, unattached parts, st_inv
+        .define INV_FLOOR       NUM_INV ; hidden st_inv entry after the carried ones: copy of the part underfoot,
+                                        ; loaded by player when a menu opens; key '0' in MODE_EQUIP / MODE_RECYCLE
         .define SLOT_SIZE       2       ; st_slots / st_inv record
         .define SLOT_SHIFT      1
         .define S_PART          0       ; part id, PART_NONE = empty
@@ -564,6 +566,7 @@
         .define KEY_WAIT2       ' '
         .define KEY_PICKUP      'g'
         .define KEY_EQUIP       'e'
+        .define KEY_FLOOR       '0'     ; MODE_EQUIP / MODE_RECYCLE: the part underfoot (INV_FLOOR)
         .define KEY_REMOVE      'r'
         .define KEY_DROP        'x'
         .define KEY_FIRE        'f'

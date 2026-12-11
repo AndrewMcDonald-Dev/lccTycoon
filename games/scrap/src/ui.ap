@@ -4,7 +4,9 @@
 ; (MSG_ROW..MSG_ROW+MSG_ROWS-1, oldest at top, newest at the bottom; a run of
 ; identical consecutive messages shares one row with an " xN" count),
 ; help row (HELP_ROW, text per st_mode), menu hints inside the panel
-; (MODE_EQUIP/MODE_DROP/MODE_RECYCLE/MODE_BAY_PART highlight inventory digits 1-4, MODE_REMOVE
+; (MODE_EQUIP/MODE_DROP/MODE_RECYCLE/MODE_BAY_PART highlight inventory digits 1-4; in MODE_EQUIP
+; (preview row) and MODE_RECYCLE (carried-style row) the part underfoot, st_inv INV_FLOOR, is row '0'
+; on the Here row; MODE_REMOVE
 ; and MODE_BAY_SLOT number the loadout rows 1-8, MODE_EQUIP_SLOT numbers the rows that take the part, MODE_BAY_PART numbers only st_bay_slot, MODE_TOGGLE numbers weapon rows 1-3, highlighted
 ; A_SELECT; held weapons in st_wpn_off are dimmed and tagged [HOLD]),
 ; row 22 status line (auto action or visible hostile count), MODE_LOOK
@@ -1077,8 +1079,7 @@ ui_di_lp:
         ldr r1, r4, S_PART
         ldr r2, r4, S_HP
         ldr r3, fp, -2
-        mov r4, '1'
-        add r3, r3, r4
+        bl ui_inv_digit
         ldr r0, fp, -4          ; is_select_mode
         cmp r0, 0
         brnz ui_di_sel
@@ -1203,6 +1204,21 @@ ui_di_next:
         str r0, fp, -2
         cmp r0, NUM_INV
         brlt ui_di_lp
+        brgt ui_di_fin
+        ldr r1, fp, -6          ; MODE_RECYCLE: the part underfoot as row '0' on the Here row
+        cmp r1, MODE_RECYCLE
+        brnz ui_di_fin
+        ldr r1, fp, -3
+        ldr r1, r1, S_PART
+        cmp r1, PART_NONE
+        brz ui_di_fin
+        ldr r0, fp, -1
+        mov r1, ((PR_HERE-PR_INV-NUM_INV)*SCR_COLS)>>2
+        sll r1, 2
+        add r0, r0, r1
+        str r0, fp, -1
+        br ui_di_lp
+ui_di_fin:
 
         mov sp, fp
         pop fp
@@ -1212,6 +1228,19 @@ ui_di_next:
         pop r2
         pop r1
         pop r0
+        ret
+
+; ui_inv_digit (r3=inv index) -> r3 = its menu key: '1'+index, '0' for INV_FLOOR
+ui_inv_digit:
+        cmp r3, INV_FLOOR
+        brz ui_idg_floor
+        push r0
+        mov r0, '1'
+        add r3, r3, r0
+        pop r0
+        ret
+ui_idg_floor:
+        mov r3, KEY_FLOOR
         ret
 
 ; ---- MODE_EQUIP / MODE_EQUIP_SLOT preview over the target panel rows
@@ -1272,6 +1301,12 @@ ui_deq_lp:
 ui_deq_inv:
         str r1, fp, -4          ; inv
         mov r2, -1              ; automatic slot
+        cmp r1, INV_FLOOR       ; the part underfoot: a row only when there is one
+        brnz ui_deq_row
+        lea r3, st_inv
+        ldr r3, r3, INV_FLOOR*SLOT_SIZE+S_PART
+        cmp r3, PART_NONE
+        brz ui_deq_next
 ui_deq_row:
         ldr r0, fp, -1
         mov r3, SCR_COLS
@@ -1281,9 +1316,9 @@ ui_deq_row:
         lea r1, ui_pv_buf
         bl prt_preview_slot     ; r0 = slot, -1 empty entry
         ldr r1, fp, -1          ; row pointer
-        ldr r2, fp, -4
-        mov r3, '1'
-        add r2, r2, r3          ; carried digit
+        ldr r3, fp, -4
+        bl ui_inv_digit
+        mov r2, r3              ; carried digit
         cmp r0, -1
         brnz ui_deq_full
         ldr r0, fp, -4          ; -1 (MODE_EQUIP only): carried PT_SCRAP or empty entry
@@ -1371,7 +1406,7 @@ ui_deq_next:
         ldr r0, fp, -2
         add r0, r0, 1
         str r0, fp, -2
-        mov r1, NUM_INV
+        mov r1, INV_FLOOR+1
         ldr r2, fp, -3
         cmp r2, 0
         brz ui_deq_lim
@@ -2956,6 +2991,17 @@ ui_draw_here:
         push r4
         push lr
         add r0, r0, 1           ; col PANEL_COL+1
+        ldr r2, r1, UI_ST_MODE  ; MODE_EQUIP / MODE_RECYCLE draw the part underfoot as row '0' here
+        cmp r2, MODE_EQUIP
+        brz ui_dh_menu
+        cmp r2, MODE_RECYCLE
+        brnz ui_dh_go
+ui_dh_menu:
+        lea r2, st_inv
+        ldr r2, r2, INV_FLOOR*SLOT_SIZE+S_PART
+        cmp r2, PART_NONE
+        brnz ui_dh_skip
+ui_dh_go:
         push r0                 ; sp+0 = dst_ptr
         ldr r0, r1, UI_ST_PX
         ldr r1, r1, UI_ST_PY
@@ -3026,6 +3072,7 @@ ui_dh_fix:
 ui_dh_pop:
         pop r0
 ui_dh_done:
+ui_dh_skip:
         pop lr
         pop r4
         pop r3
@@ -4208,7 +4255,7 @@ ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 char
 
 ui_s_help_map:    .pstring "hjkl/yubn/arrows move  f/F fire  g/e/r/x/R parts  ; look  m log  z rest  o explore  < up  ? help"
 ui_s_help_target: .pstring "TARGET: Tab / ] / [ cycle target   f or Enter fire   Esc cancel"
-ui_s_help_equip:  .pstring "EQUIP: 1-4 attach carried part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
+ui_s_help_equip:  .pstring "EQUIP: 1-4 carried part, 0 floor part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
@@ -4218,7 +4265,7 @@ ui_s_help_look:   .pstring "LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f
 ui_s_help_log:    .pstring "LOG: press any key to close"
 ui_s_help_toggle: .pstring "WEAPONS: 1-3 toggle hold-fire on weapon slot   Esc cancel"
 ui_s_help_close:  .pstring "CLOSE: direction (hjkl/yubn/arrows) to close door   Esc cancel"
-ui_s_help_recycle: .pstring "RECYCLE: 1-4 scrap carried part for core HP   Esc cancel"
+ui_s_help_recycle: .pstring "RECYCLE: 1-4 carried part, 0 floor part, for core HP   Esc cancel"
 ui_s_help_bay_slot: .pstring "SERVICE BAY (1/2): 1-8 pick damaged part to repair   Esc cancel"
 ui_s_help_deck:   .pstring "NEXT DECK: 1 Supply (more parts, more robots)   2 Relay (stairs marked, more Watchers)   Esc stay"
 ui_s_deck_supply: .pstring "SUPPLY"
@@ -4309,9 +4356,9 @@ ui_sh_l5:         .pstring "  o / t              Auto-explore / Travel to stairs
 ui_sh_l5b:        .pstring "  c + dir / <        Close open door / Climb stairs"
 ui_sh_l6:         .pstring "PARTS & SALVAGE"
 ui_sh_l7:         .pstring "  g                  Pick up part on your tile"
-ui_sh_l8:         .pstring "  e 1-4 / r 1-8      Equip carried / Remove slot"
+ui_sh_l8:         .pstring "  e 0-4 / r 1-8      Equip (0 = floor) / Remove slot"
 ui_sh_l9:         .pstring "  x 1-4 / w 1-3      Drop carried / Hold weapon fire"
-ui_sh_recycle:    .pstring "  R 1-4              Recycle carried part for core HP"
+ui_sh_recycle:    .pstring "  R 0-4              Recycle (0 = floor) for core HP"
 ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Throw gate switch"
 ui_sh_l11:        .pstring "COMBAT & SYSTEM"
 ui_sh_l12:        .pstring "  f / F              Target robot / Quick-fire"
