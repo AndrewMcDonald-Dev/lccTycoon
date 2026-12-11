@@ -12,7 +12,7 @@
         },
         "screen": {
           "contains": [
-            "Seed 000C   |   s  set seed"
+            "Seed 000C  |  s to set seed"
           ]
         }
       }
@@ -28,7 +28,7 @@
         },
         "screen": {
           "contains": [
-            "New seed: 1F09_   0-9 a-f, Enter ok, Esc cancel"
+            "New seed: 1F09_  |  0-9 A-F, Enter set, Esc cancel"
           ]
         }
       }
@@ -44,7 +44,7 @@
         },
         "screen": {
           "contains": [
-            "Seed BEEF   |   s  set seed"
+            "Seed BEEF  |  s to set seed"
           ],
           "notContains": [
             "New seed"
@@ -195,7 +195,7 @@
         },
         "screen": {
           "matches": [
-            "Seed (?!03E8)[0-9A-F]{4}   \\|   s  set seed"
+            "Seed (?!03E8)[0-9A-F]{4}  \\|  s to set seed"
           ]
         }
       }

@@ -4643,9 +4643,9 @@ ui_se_salvaged:   .pstring "Parts: picked up "
 ui_se_lost:       .pstring ", lost "
 ui_se_recycled:   .pstring ", recycled "
 ui_st_seed:       .pstring "Seed "
-ui_st_seed_key:   .pstring "   |   s  set seed"
+ui_st_seed_key:   .pstring "  |  s to set seed"
 ui_st_seed_in:    .pstring "New seed: "
-ui_st_seed_help:  .pstring "   0-9 a-f, Enter ok, Esc cancel"
+ui_st_seed_help:  .pstring "  |  0-9 A-F, Enter set, Esc cancel"
 ui_se_prompt:     .pstring "  Press any key to play again  |  Q to quit  "
 
 ; MODE_EQUIP preview: scratch for prt_preview and compact delta table
