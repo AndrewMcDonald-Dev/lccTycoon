@@ -19,7 +19,7 @@
 ;;                   no Leech drain; else reports dealt = rolled - st_absorbed with armor reduction, mentions absorption; EN_LEECH drains min(LEECH_DRAIN, st_energy)); posts "<part> destroyed!"
 ;;                   if prt_damage destroyed a part, or "<name> misses." (A_DIM); on core death sets st_death_cause = enemy type.
 ;; cbt_damage_enemy  r0=enemy index r1=damage   -> r0=1 destroyed, 0 still alive. On survival: alerts via act_alert (skipped for blast collateral from cbt_blast). On destruction:
-;;                   message "<name> destroyed." (A_GOOD), st_kills++ (skipped if EF_REINF), clears st_target if matching. AI_SAPPER with EF_BLOWN clear sets EF_BLOWN, calls act_kill
+;;                   message "<name> destroyed." (A_GOOD), st_kills++ and st_kill_types[type]++ (skipped if EF_REINF), clears st_target if matching. AI_SAPPER with EF_BLOWN clear sets EF_BLOWN, calls act_kill
 ;;                   then cbt_blast (no drop; still detonates if EF_REINF). Others without EF_REINF and with non-empty ET_DROP roll min(100, ET_DROP_PCT + st_salvage)% to itm_place one
 ;;                   random part at rng_range((st_salvage>0?SALVAGE_HP_MIN:DROP_HP_MIN)..100)% integrity, then act_kill.
 ;; cbt_blast         r0=x r1=y r2=cause         -> -        blast at (x,y): message (A_BAD), st_alarm += ALARM_BLAST, player within BLAST_RADIUS takes rng_range(BLAST_DMIN..BLAST_DMAX)
@@ -1322,6 +1322,13 @@ cbt_de_dmgok:
         add r0, r0, 1
         brn cbt_de_kills_sat
         str r0, r4, CBT_ST_KILLS
+        lea r1, st_kill_types   ; same kill for the end screen's per-type tally
+        ldr r0, fp, -6          ; etype
+        add r1, r1, r0
+        ldr r0, r1, 0
+        add r0, r0, 1
+        brn cbt_de_kills_sat
+        str r0, r1, 0
 cbt_de_kills_sat:
         ldr r0, r4, CBT_ST_TARGET
         ldr r1, fp, -1

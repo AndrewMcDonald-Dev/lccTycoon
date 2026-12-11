@@ -154,6 +154,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
 | any key / `Q` | title | start / quit |
 | any key / `Q` | end screen | play again / quit |
+| `l` / `L` | end screen | flip between the run summary and the final loadout |
 
 Esc vs arrows: on 27 the player module reads the next byte with `nbain`. 0 means Esc,
 91 means an arrow (one more byte). Any other byte means Esc followed by that key: it is
@@ -683,6 +684,14 @@ Death and win screens add a parts breakdown line below the score
 (`Parts: picked up N, lost N, recycled N`), tracking pickup actions (`st_stat_salvaged`),
 destroyed attached parts (`st_stat_lost`), and recycled parts (`st_stat_recycled`).
 `main_new_game` zeroes all three counters.
+
+The summary box (rows 10-20) also shows kills per robot type (`st_kill_types`, glyph + count,
+same rule as `st_kills`, written by combat), player actions per depth (`st_depth_turns`, counted
+by `main_turn` toward the depth the action was taken on), damage the parts took for the core
+(`st_soaked`: barrier absorption plus the integrity a hit part lost, written by `prt_damage`) at
+the end of the parts line, and the terms of `ui_score` under the score. `l` / `L` swaps the box
+for the 8 loadout slots as the panel draws them (name, integrity bar, number) and back; other
+keys keep their meaning. `main_new_game` zeroes the three new stats. Row 21 is left free.
 
 ### Forked climb
 

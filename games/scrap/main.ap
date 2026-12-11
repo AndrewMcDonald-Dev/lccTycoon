@@ -16,10 +16,10 @@
 ;        → prt_tick (energy regen, self-repair) → st_banner-- (to 0) → st_turn++ → fov_update
 ;
 ;; main_start      (entry)  seed RNG, bind display, title → game → end loop; halts on quit
-;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
+;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD; run stats incl. the RUN_STATS_SIZE end-screen block from st_kill_types), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
 ;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, Relay Deck: fov_mark_known(stairs), fov_update;
 ;;                          player acts first; st_banner = BANNER_TURNS
-;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route)
+;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route); st_depth_turns[st_depth]++ (saturating) first
 ;; main_race_seed  r0=salt  if st_race: srand(st_seed + salt*RACE_SALT + st_route*ROUTE_SALT) so every racer on the same deck gets the same draws (r0 clobbered)
 ; =====================================================================
         .lccplus
@@ -52,6 +52,15 @@ main_new_game:
         str r0, r1, ST2_STAT_SALVAGED
         str r0, r1, ST2_STAT_LOST
         str r0, r1, ST2_STAT_RECYCLED
+        push r1                 ; end-screen run stats: kills per type, turns per depth, soaked
+        push r2
+        lea r0, st_kill_types
+        mov r1, 0
+        mov r2, RUN_STATS_SIZE
+        bl util_memset
+        pop r2
+        pop r1
+        mov r0, 0
         mov r0, MODE_MAP
         str r0, r2, 2           ; st_mode
         mov r0, -1
@@ -138,6 +147,14 @@ main_turn:
         push r1
         push r2
         push lr
+        lea r1, st_depth_turns  ; this action counts toward the depth it was taken on (saturating)
+        ld r0, st_depth
+        add r1, r1, r0
+        ldr r0, r1, 0
+        add r0, r0, 1
+        brn main_turn_dt
+        str r0, r1, 0
+main_turn_dt:
         ld r0, st_climb
         cmp r0, 0
         brz main_turn_world

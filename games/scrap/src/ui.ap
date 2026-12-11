@@ -26,8 +26,9 @@
 ;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
-;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills, st_turn, st_depth_best and
-;;                   ui_score and parts salvaged/lost/recycled; drains pending input, ignores keys for END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, any other key plays again);
+;; ui_end_screen  ()                -> r0=1 play again, 0 quit   death (cause = st_death_cause type name, depth) or win screen ("Surface" for depth 0) with st_kills (+ st_kill_types by robot glyph),
+;;                   st_turn (+ st_depth_turns by depth), st_depth_best, ui_score (+ its terms) and parts salvaged/lost/recycled/absorbed (st_soaked); drains pending input, ignores keys for
+;;                   END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, l / L flips the box to the final loadout and back, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_msg         r0=str            -> -       start a new message: copy the string (truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
 ;; ui_pmsg        r0=pstr           -> -       same as ui_msg for a packed .pstring
@@ -3361,6 +3362,66 @@ ui_end_screen:
         push r3
         push r4
         push lr
+        mov r0, 0               ; open on the run summary
+        st r0, ui_end_view
+        bl ui_end_draw
+ui_end_drain:
+        nbain r0
+        cmp r0, 0
+        brnz ui_end_drain
+        mov r4, END_GRACE_FRAMES
+ui_end_lp:
+        mov r0, FRAME_MS
+        sleep r0
+        cmp r4, 0
+        brz ui_end_read
+        sub r4, r4, 1
+ui_end_ign:
+        nbain r0
+        cmp r0, 0
+        brnz ui_end_ign
+        br ui_end_lp
+ui_end_read:
+        nbain r0
+        cmp r0, 0
+        brz ui_end_lp
+        mov r1, KEY_QUIT
+        cmp r0, r1
+        brz ui_end_quit
+        mov r1, 'l'             ; l / L: flip between the summary and the final loadout
+        cmp r0, r1
+        brz ui_end_flip
+        mov r1, 'L'
+        cmp r0, r1
+        brnz ui_end_again
+ui_end_flip:
+        ld r0, ui_end_view
+        mov r1, 1
+        sub r0, r1, r0
+        st r0, ui_end_view
+        bl ui_end_draw
+        br ui_end_lp
+ui_end_again:
+        mov r0, 1
+        br ui_end_out
+ui_end_quit:
+        mov r0, 0
+ui_end_out:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ui_end_draw () -> -  draw and present the end screen; ui_end_view 0 = run summary, 1 = final loadout
+ui_end_draw:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
         mov r0, G_SPACE
         bl video_clear
         lea r4, st_game_state
@@ -3426,21 +3487,35 @@ ui_end_won:
         lea r4, ui_end_won_tbl
         bl ui_draw_ptbl
 
-        ; ---- Shared Run Summary box ----
+        ; ---- Shared box: run summary or final loadout (rows 10-20) ----
 ui_end_summary:
-        mov r0, 12
-        mov r1, 24
-        mov r2, 9
-        mov r3, 52
+        mov r0, 10
+        mov r1, 16
+        mov r2, 11
+        mov r3, 68
         mov r4, A_DIM>>8
         sll r4, 8
         bl video_box
+        ld r0, ui_end_view
+        cmp r0, 0
+        brz ui_end_sum
+        lea r4, ui_end_load_tbl
+        bl ui_draw_ptbl
+        mov r0, 12
+        mov r1, 32
+        bl ui_cell_addr
+        lea r1, ui_k_mode_map   ; loadout rows as in play (MODE_MAP tags)
+        sub r1, r1, UI_ST_MODE
+        bl ui_draw_loadout
+        br ui_end_drawn
+
+ui_end_sum:
         lea r4, ui_end_sum_tbl
         bl ui_draw_ptbl
 
         lea r4, st_game_state
-        mov r0, 14
-        mov r1, 52
+        mov r0, 11
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_DEPTH_BEST
         cmp r2, 0
@@ -3457,36 +3532,30 @@ ui_end_best_n:
 ui_end_kills:
         mov r3, A_TEXT>>8
         sll r3, 8
-        mov r0, 15
-        mov r1, 52
+        mov r0, 12
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_KILLS
         bl ui_put_num
-        mov r0, 16
-        mov r1, 52
+        mov r0, 14
+        mov r1, 44
         bl ui_cell_addr
         ldr r2, r4, UI_ST_TURN
         bl ui_put_num
-        mov r0, 17
-        mov r1, 26
-        mov r3, 48
-        mov r4, A_DIM>>8
-        sll r4, 8
-        mov r2, G_HORIZ
-        or r4, r2
-        mov r2, 1
-        bl ui_fast_fill
+        bl ui_end_kill_types
+        bl ui_end_depth_turns
         bl ui_score
         mov r2, r0
         mov r0, 18
-        mov r1, 52
+        mov r1, 44
         bl ui_cell_addr
         mov r3, A_TITLE>>8
         sll r3, 8
         bl ui_put_num
+        bl ui_end_breakdown
 
-        mov r0, 19
-        mov r1, 28
+        mov r0, 17
+        mov r1, 20
         bl ui_cell_addr
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -3502,42 +3571,182 @@ ui_end_kills:
         bl ui_put_pstr
         ld r2, st_stat_recycled
         bl ui_put_num
+        lea r2, ui_se_soaked
+        bl ui_put_pstr
+        ld r2, st_soaked
+        bl ui_put_num
 
+ui_end_drawn:
         bl video_present
-ui_end_drain:
-        nbain r0
-        cmp r0, 0
-        brnz ui_end_drain
-        mov r4, END_GRACE_FRAMES
-ui_end_lp:
-        mov r0, FRAME_MS
-        sleep r0
-        cmp r4, 0
-        brz ui_end_read
-        sub r4, r4, 1
-ui_end_ign:
-        nbain r0
-        cmp r0, 0
-        brnz ui_end_ign
-        br ui_end_lp
-ui_end_read:
-        nbain r0
-        cmp r0, 0
-        brz ui_end_lp
-        mov r1, KEY_QUIT
-        cmp r0, r1
-        brz ui_end_quit
-        mov r0, 1
-        br ui_end_out
-ui_end_quit:
-        mov r0, 0
-ui_end_out:
         pop lr
         pop r4
         pop r3
         pop r2
         pop r1
+        pop r0
         ret
+        .pool
+
+; ui_end_kill_types () -> -  row 13 from col 32: "<robot glyph><kills>" for each EN_* type with st_kill_types > 0, "none" if no kills
+ui_end_kill_types:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, 13
+        mov r1, 32
+        bl ui_cell_addr
+        mov r4, r0              ; r4 = start (nothing drawn while r0 == r4)
+        mov r1, 1               ; type
+        mov r3, A_TEXT>>8
+        sll r3, 8
+ui_ekt_lp:
+        lea r2, st_kill_types
+        add r2, r2, r1
+        ldr r2, r2, 0
+        cmp r2, 0
+        brz ui_ekt_next
+        push r2
+        push r0
+        mov r0, r1
+        bl act_type_info
+        mov r2, r0
+        pop r0
+        cmp r2, 0
+        brz ui_ekt_skip
+        ldr r2, r2, ET_CELL
+        str r2, r0, 0
+        add r0, r0, 1
+        pop r2
+        bl ui_put_num
+        add r0, r0, 1
+        br ui_ekt_next
+ui_ekt_skip:
+        pop r2
+ui_ekt_next:
+        add r1, r1, 1
+        cmp r1, KILL_TYPES
+        brlt ui_ekt_lp
+        cmp r4, r0
+        brnz ui_ekt_ret
+        lea r2, ui_se_none
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+ui_ekt_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_end_depth_turns () -> -  "<depth>:<turns>" for each depth with st_depth_turns > 0,
+; depths 10-6 on row 15 and 5-1 on row 16, from col 32
+ui_end_depth_turns:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, 15
+        mov r1, 32
+        bl ui_cell_addr
+        mov r1, START_DEPTH     ; depth
+ui_edt_lp:
+        cmp r1, 5
+        brnz ui_edt_get
+        mov r0, 16
+        push r1
+        mov r1, 32
+        bl ui_cell_addr
+        pop r1
+ui_edt_get:
+        lea r4, st_depth_turns
+        add r4, r4, r1
+        ldr r4, r4, 0
+        cmp r4, 0
+        brz ui_edt_next
+        mov r2, r1
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_num
+        mov r2, ':'
+        or r2, r3
+        str r2, r0, 0
+        add r0, r0, 1
+        mov r2, r4
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_num
+        add r0, r0, 1
+ui_edt_next:
+        sub r1, r1, 1
+        brp ui_edt_lp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_end_breakdown () -> -  row 19 from col 32: the ui_score terms,
+; "<climbed> depths x SCORE_DEPTH + <kills> kills x SCORE_KILL" (+ " + win SCORE_WIN" if GAME_WON)
+ui_end_breakdown:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r4, st_game_state
+        mov r0, 19
+        mov r1, 32
+        bl ui_cell_addr
+        mov r3, A_DIM>>8
+        sll r3, 8
+        mov r2, START_DEPTH
+        ldr r1, r4, UI_ST_DEPTH_BEST
+        sub r2, r2, r1
+        brp ui_ebd_d
+        mov r2, 0
+ui_ebd_d:
+        bl ui_put_num
+        lea r2, ui_se_bd_depth
+        bl ui_put_pstr
+        mov r2, SCORE_DEPTH
+        bl ui_put_num
+        lea r2, ui_se_bd_plus
+        bl ui_put_pstr
+        ldr r2, r4, UI_ST_KILLS
+        bl ui_put_num
+        lea r2, ui_se_bd_kills
+        bl ui_put_pstr
+        mov r2, SCORE_KILL
+        bl ui_put_num
+        ldr r1, r4, UI_ST_GAME_STATE
+        cmp r1, GAME_WON
+        brnz ui_ebd_ret
+        lea r2, ui_se_bd_win
+        bl ui_put_pstr
+        ld r2, ui_k_score_win
+        bl ui_put_num
+ui_ebd_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+ui_end_view:    .word 0         ; 0 = run summary, 1 = final loadout (l / L flips)
+ui_k_mode_map:  .word MODE_MAP
         .pool
 
 ; =====================================================================
@@ -3962,20 +4171,32 @@ ui_end_won_tbl:
         .word -1
 
 ui_end_sum_tbl:
-        .word (UIA_LABEL<<12)|(12*SCR_COLS+44)
+        .word (UIA_LABEL<<12)|(10*SCR_COLS+43)
         .word ui_se_sum_hdr
-        .word (UIA_TEXT<<12)|(14*SCR_COLS+28)
+        .word (UIA_TEXT<<12)|(11*SCR_COLS+20)
         .word ui_se_best
-        .word (UIA_TEXT<<12)|(15*SCR_COLS+28)
+        .word (UIA_TEXT<<12)|(12*SCR_COLS+20)
         .word ui_se_kills
-        .word (UIA_TEXT<<12)|(16*SCR_COLS+28)
+        .word (UIA_DIM<<12)|(13*SCR_COLS+22)
+        .word ui_se_by_type
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+20)
         .word ui_se_turns
-        .word (UIA_TITLE<<12)|(18*SCR_COLS+28)
+        .word (UIA_DIM<<12)|(15*SCR_COLS+22)
+        .word ui_se_by_depth
+        .word (UIA_TITLE<<12)|(18*SCR_COLS+20)
         .word ui_se_score
-        .word (UIA_PROMPT<<12)|(23*SCR_COLS+27)
+        .word (UIA_DIM<<12)|(19*SCR_COLS+22)
+        .word ui_se_bd_hdr
+        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
         .word ui_se_prompt
         .word -1
 
+ui_end_load_tbl:
+        .word (UIA_LABEL<<12)|(10*SCR_COLS+42)
+        .word ui_se_load_hdr
+        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
+        .word ui_se_prompt
+        .word -1
 
 ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 chars/row)
         ; row 0
@@ -4173,7 +4394,17 @@ ui_se_score:      .pstring "FINAL SCORE:     "
 ui_se_salvaged:   .pstring "Parts: picked up "
 ui_se_lost:       .pstring ", lost "
 ui_se_recycled:   .pstring ", recycled "
-ui_se_prompt:     .pstring "  Press any key to play again  |  Q to quit  "
+ui_se_soaked:     .pstring ", absorbed "
+ui_se_by_type:    .pstring "by type:"
+ui_se_by_depth:   .pstring "by depth:"
+ui_se_none:       .pstring "none"
+ui_se_bd_hdr:     .pstring "made of:"
+ui_se_bd_depth:   .pstring " depths x "
+ui_se_bd_plus:    .pstring " + "
+ui_se_bd_kills:   .pstring " kills x "
+ui_se_bd_win:     .pstring " + win "
+ui_se_load_hdr:   .pstring " FINAL LOADOUT "
+ui_se_prompt:     .pstring "  Press any key to play again  |  L loadout  |  Q to quit  "
 
 ; MODE_EQUIP preview: scratch for prt_preview and compact delta table
 ; (2 words/entry: (c0<<8)|c1 label, PV_idx|(UI_PVF_*<<8)), drawn in this order

@@ -479,6 +479,8 @@
         .define SCORE_KILL      10      ; per robot destroyed
         .define SCORE_WIN       1000    ; reaching the surface
         .define START_DEPTH     10
+        .define KILL_TYPES      12      ; st_kill_types entries: EN_NONE..EN_HATCH
+        .define RUN_STATS_SIZE  24      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked): words main_new_game zeroes
         .define RACE_SALT       251     ; versus race: floor seed = st_seed + depth*RACE_SALT + st_route*ROUTE_SALT (main_race_seed)
 
 ; ---- forked climb: st_route, the deck picked on the stairs (MODE_DECK) ----------------

@@ -14,7 +14,8 @@
 ;   'S'  row 22 status line: all 4 AUTO_* actions + 1/2/0 visible hostiles (excluding Tinker)
 ;   't'  ui_title (next frame key decides return value -> drv_ret)
 ;   'T'  ui_title after a game (st_frame=5): drains leftover same-frame keys
-;   'd'  ui_end_screen in GAME_DEAD (next frame key after grace -> drv_ret, score -> drv_score)
+;   'd'  ui_end_screen in GAME_DEAD (next frame key after grace -> drv_ret, score -> drv_score); kills by type, turns by depth,
+;        absorbed set; st_mode = MODE_REMOVE; l / L flip to the final loadout and back
 ;   'w'  ui_end_screen in GAME_WON  (next frame key after grace -> drv_ret, score -> drv_score)
 ;   'i'  panel with st_depth=0 (Surface), all 4 part kinds in Carried, Rivet Gun on Here:
 ;   'u'  panel with utility subtypes (sensor, repair, target) in Carried, Stub Legs on Here:
@@ -734,6 +735,26 @@ drv_case_dead:
         st r0, st_turn
         mov r0, EN_RIFLER
         st r0, st_death_cause
+        mov r0, MODE_REMOVE     ; the end-screen loadout must still show slot letters, not 1-8
+        st r0, st_mode
+        lea r1, st_kill_types   ; kills by type: Rifler 3, Tinker 2 (= st_kills)
+        mov r0, 3
+        str r0, r1, EN_RIFLER
+        mov r0, 2
+        str r0, r1, EN_TINKER
+        lea r1, st_depth_turns  ; turns by depth 10..6: 40 30 25 20 27 (= st_turn 142)
+        mov r0, 40
+        str r0, r1, 10
+        mov r0, 30
+        str r0, r1, 9
+        mov r0, 25
+        str r0, r1, 8
+        mov r0, 20
+        str r0, r1, 7
+        mov r0, 27
+        str r0, r1, 6
+        mov r0, 37
+        st r0, st_soaked
         bl ui_score
         st r0, drv_score
         bl ui_end_screen
