@@ -561,6 +561,7 @@
         .define PR_QUIT         2       ; quit confirmed
 ; death causes (st_death_cause): EN_* of the killer, or:
         .define CAUSE_NONE      0
+        .define CAUSE_CANISTER  ETYPE_COUNT+1 ; an explosive canister's blast (cbt_canister); not an EN_* type
 
 ; ---- messages: st_msg_text ring of MSG_COUNT strings of MSG_LEN words ------------
         .define MSG_COUNT       16      ; ring slots (MSG_ROWS newest runs are shown)

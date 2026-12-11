@@ -28,7 +28,7 @@
 ;;                   cbt_damage_enemy (reentrant for chain reactions; surviving robots are not alerted), then every interior T_WALL within BLAST_RADIUS becomes T_RUBBLE via dun_set
 ;;                   and every T_CANISTER there detonates (cbt_canister),
 ;;                   then a part the player lost to this blast drops its PT_SCRAP (cbt_drop_scrap; the rubble can give itm_place a free tile).
-;; cbt_canister      r0=map index               -> -        that T_CANISTER becomes T_RUBBLE (so chains end), then cbt_blast there with cause CAUSE_NONE.
+;; cbt_canister      r0=map index               -> -        that T_CANISTER becomes T_RUBBLE (so chains end), then cbt_blast there with cause CAUSE_CANISTER.
 ;;                   cbt_player_fire: a canister on the line to the target (fov_canister) takes the first shot (spends its energy, no roll) and ends the volley.
 ;;                   cbt_enemy_attack: a canister on the attacker's line to the player takes the shot instead (no roll).
 ;; cbt_strike        r0=enemy index             -> -        a guardian's marked strike lands: the player within GUARD_RADIUS of its (E_SX, E_SY) takes rng_range(ET_DMIN..ET_DMAX)
@@ -1228,7 +1228,7 @@ cbt_bl_out:
         .pool
 
 ; cbt_canister r0=map index -> - : that T_CANISTER becomes T_RUBBLE, then cbt_blast there
-; (cause CAUSE_NONE). Clearing it first bounds chain reactions by the canister count.
+; (cause CAUSE_CANISTER). Clearing it first bounds chain reactions by the canister count.
 cbt_canister:
         push r0
         push r1
@@ -1240,7 +1240,7 @@ cbt_canister:
         and r0, r0, r2
         mov r2, T_RUBBLE
         bl dun_set
-        mov r2, CAUSE_NONE
+        mov r2, CAUSE_CANISTER
         bl cbt_blast
         pop lr
         pop r2

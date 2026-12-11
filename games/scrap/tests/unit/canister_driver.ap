@@ -1,13 +1,16 @@
 ; Unit driver: explosive canisters (T_CANISTER). Open room, player at (10,10) with the
 ; starting loadout. Cases: fov_canister picks the canister nearest the shooter; dun_walkable
 ; and st_rmap see it; a player shot at a robot behind a canister detonates it (chain to a
-; second canister in its blast); a robot's shot at the player through a canister detonates it.
+; second canister in its blast); a robot's shot at the player through a canister detonates it;
+; a canister blast that destroys the core is the death cause on the end screen (keys: _12 Q).
         .lccplus
         .start drv_main
         .include "video_defs.ap"
         .include "../../src/defs.ap"
 
 drv_main:
+        lea r0, st_screen
+        bl video_bind
         mov r0, 123
         srand r0
         bl ui_init
@@ -125,6 +128,33 @@ drv_main:
         ld r1, drv_core_before
         sub r0, r1, r0
         st r0, drv_core_lost2   ; 0: the shot hit the canister, blast 3 tiles away
+
+        ; 4. a canister next to a 1-integrity core with no parts attached destroys it:
+        ;    st_death_cause = CAUSE_CANISTER and the end screen names it
+        bl act_clear
+        lea r1, st_slots
+        mov r2, NUM_SLOTS*SLOT_SIZE
+        mov r0, 0
+drv_clr_slots:
+        str r0, r1, 0
+        add r1, r1, 1
+        sub r2, r2, 1
+        brp drv_clr_slots
+        bl prt_recalc
+        mov r0, 1
+        st r0, st_core_hp
+        mov r0, 7
+        st r0, st_depth
+        st r0, st_depth_best
+        mov r0, 11
+        bl drv_can_at
+        ld r0, drv_k_idx_11_10
+        bl cbt_canister
+        ld r0, st_game_state
+        st r0, drv_dead_state
+        ld r0, st_death_cause
+        st r0, drv_dead_cause
+        bl ui_end_screen
         halt
 
 ; drv_can_at r0=x -> - : T_CANISTER at (x, 10)
@@ -178,6 +208,9 @@ drv_mor_x:
 drv_k_mapsize:  .word MAP_SIZE
 drv_k_idx_12_10: .word (10<<MAP_SHIFT)|12
 drv_k_idx_14_10: .word (10<<MAP_SHIFT)|14
+drv_k_idx_11_10: .word (10<<MAP_SHIFT)|11
+drv_dead_state: .word 0
+drv_dead_cause: .word 0
 drv_near_fwd:   .word 0
 drv_near_back:  .word 0
 drv_near_none:  .word 0

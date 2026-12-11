@@ -46,7 +46,7 @@ st_time:        .word 0             ; scheduler clock, TU; rebased by act_run �
 st_kills:       .word 0             ; robots destroyed this game — W: combat
 st_target:      .word -1            ; enemy index targeted in MODE_TARGET, -1 none — W: player
 st_climb:       .word 0             ; 1 = player took the stairs this action; main climbs — W: player (set), main (clear)
-st_death_cause: .word CAUSE_NONE    ; EN_* that destroyed the core — W: combat
+st_death_cause: .word CAUSE_NONE    ; EN_* that destroyed the core, or CAUSE_CANISTER — W: combat
 st_seed:        .word 0             ; RNG seed of the next / current game (millis, or typed on the title screen); shown in hex on title and end screens — W: main
 
 ; ---- player ----------------------------------------------------------------
