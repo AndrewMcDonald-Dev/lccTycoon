@@ -1,0 +1,145 @@
+; Unit driver: robot inspect in the target panel (ui_draw_target, MODE_TARGET).
+; One robot in slot 0, a stub type record (Hatch Warden-sized: 12-char name,
+; Spd 150, Dmg 5-9). st_ply_next = 1000. One presented frame per case
+; (drv_cases: E_STATE, E_FLAGS, E_NEXT, ET_RANGE, ET_SPEED; E_STATE -1 ends):
+;   0 hunting, acts in 40, R6           1 armed + stunned -> Armed, E_NEXT < ply_next -> 0
+;   2 stunned (hunting)                 3 fleeing, acts in 0 (tie)
+;   4 idle, range 0 -> No attack       5 speed 0 (Watcher) -> No move
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        lea r0, st_screen
+        bl video_bind
+        mov r0, 0
+        st r0, st_target
+        mov r0, 10
+        st r0, st_px
+        st r0, st_py
+        ld r0, drv_k_pnext
+        st r0, st_ply_next
+        lea r1, st_enemies
+        mov r0, EN_HATCH
+        str r0, r1, E_TYPE
+        mov r0, 13
+        str r0, r1, E_X
+        mov r0, 10
+        str r0, r1, E_Y
+        mov r0, 50
+        str r0, r1, E_HP
+        lea r4, drv_cases
+drv_loop:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn drv_end
+        lea r1, st_enemies
+        str r0, r1, E_STATE
+        ldr r0, r4, 1
+        str r0, r1, E_FLAGS
+        ldr r0, r4, 2
+        str r0, r1, E_NEXT
+        ldr r0, r4, 3
+        lea r1, drv_type
+        str r0, r1, ET_RANGE
+        ldr r0, r4, 4
+        str r0, r1, ET_SPEED
+        bl drv_frame
+        add r4, r4, 5
+        br drv_loop
+drv_end:
+        halt
+
+; clear the target rows, draw the target section, present one frame
+drv_frame:
+        push r4
+        push lr
+        mov r0, PR_TGT
+        mov r1, PANEL_COL
+        mov r2, 3
+        mov r3, PANEL_COLS
+        mov r4, G_SPACE
+        bl video_fill
+        lea r0, st_cells
+        ld r1, drv_k_tgt
+        add r0, r0, r1
+        lea r1, st_game_state
+        bl ui_draw_target
+        bl video_present
+        mov r0, 1
+        sleep r0
+        pop lr
+        pop r4
+        ret
+
+drv_k_tgt:   .word PR_TGT*SCR_COLS+PANEL_COL
+drv_k_pnext: .word 1000
+drv_cases:
+        .word ES_HUNT
+        .word 0
+        .word 1040
+        .word 6
+        .word 150
+        .word ES_HUNT
+        .word EF_ARMED|EF_STUNNED
+        .word 990
+        .word 1
+        .word 150
+        .word ES_HUNT
+        .word EF_STUNNED
+        .word 1100
+        .word 1
+        .word 150
+        .word ES_FLEE
+        .word 0
+        .word 1000
+        .word 1
+        .word 150
+        .word ES_IDLE
+        .word 0
+        .word 1080
+        .word 0
+        .word 150
+        .word ES_HUNT
+        .word 0
+        .word 1040
+        .word 6
+        .word 0
+        .word -1
+
+drv_name: .string "Hatch Warden"
+drv_type:
+        .word drv_name          ; ET_NAME
+        .word 'H'|FG_BCYAN      ; ET_CELL
+        .word 80                ; ET_HP
+        .word 150               ; ET_SPEED
+        .word 100               ; ET_ATK_TIME
+        .word 5                 ; ET_DMIN
+        .word 9                 ; ET_DMAX
+        .word 6                 ; ET_RANGE (per case)
+        .word 100               ; ET_ACC
+        .word AI_GUARDIAN       ; ET_AI
+        .zero 6
+
+; Stubs required by src/ui.ap
+act_type_info:
+        lea r0, drv_type
+        ret
+prt_preview_slot:
+prt_slot_ok:
+        mov r0, -1
+        ret
+prt_recycle_heal:
+prt_info:
+prt_name:
+act_name:
+itm_at:
+cbt_hit_chance:
+        mov r0, 0
+        ret
+
+        .include "../../src/state.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

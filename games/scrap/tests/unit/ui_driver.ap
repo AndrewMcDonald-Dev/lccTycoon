@@ -866,7 +866,8 @@ drv_setup_world:
 ; =====================================================================
 
 ; equip preview stub (ui_draw_equip): no slot, nothing to preview
-prt_preview:
+prt_preview_slot:
+prt_slot_ok:
         mov r0, -1
         ret
 prt_recycle_heal:

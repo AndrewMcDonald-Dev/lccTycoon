@@ -5,7 +5,7 @@
 ; identical consecutive messages shares one row with an " xN" count),
 ; help row (HELP_ROW, text per st_mode), menu hints inside the panel
 ; (MODE_EQUIP/MODE_DROP/MODE_RECYCLE/MODE_BAY_PART highlight inventory digits 1-4, MODE_REMOVE
-; and MODE_BAY_SLOT number the loadout rows 1-8, MODE_BAY_PART numbers only st_bay_slot, MODE_TOGGLE numbers weapon rows 1-3, highlighted
+; and MODE_BAY_SLOT number the loadout rows 1-8, MODE_EQUIP_SLOT numbers the rows that take the part, MODE_BAY_PART numbers only st_bay_slot, MODE_TOGGLE numbers weapon rows 1-3, highlighted
 ; A_SELECT; held weapons in st_wpn_off are dimmed and tagged [HOLD]),
 ; row 22 status line (auto action or visible hostile count), MODE_LOOK
 ; cursor inspection in the target panel, overlays (MODE_HELP, MODE_LOG,
@@ -20,7 +20,7 @@
 ;; ui_title       ()                -> r0=1 start, 0 quit   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
-;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection,
+;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
 ;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
 ;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
@@ -620,7 +620,10 @@ ui_draw_turn:
         bl ui_draw_status       ; r0 = &st_cells[UI_PR_STATUS*100 + 64]
         ldr r2, r1, UI_ST_MODE
         cmp r2, MODE_EQUIP
+        brz ui_draw_doeq
+        cmp r2, MODE_EQUIP_SLOT
         brnz ui_draw_noeq
+ui_draw_doeq:
         push r0
         mov r2, ((UI_PR_STATUS-PR_TGT_HDR)*SCR_COLS)>>2
         sll r2, 2
@@ -860,6 +863,17 @@ ui_dl_hset:
         brz ui_dl_remtag
         cmp r0, MODE_BAY_SLOT
         brz ui_dl_remtag
+        cmp r0, MODE_EQUIP_SLOT ; number only the slots that take the part
+        brnz ui_dl_bay2
+        push r1
+        ld r0, st_eq_inv
+        ldr r1, fp, -2          ; i
+        bl prt_slot_ok
+        pop r1
+        cmp r0, -1
+        bre ui_dl_letter
+        br ui_dl_remtag
+ui_dl_bay2:
         cmp r0, MODE_BAY_PART   ; step 2 keeps the slot picked in step 1 tagged
         brnz ui_dl_tog
         ldr r3, fp, -2          ; i
@@ -1200,8 +1214,10 @@ ui_di_next:
         pop r0
         ret
 
-; ---- MODE_EQUIP preview over the target panel rows PR_TGT_HDR..UI_PR_STATUS
-; (r0=&st_cells[PR_TGT_HDR*100+64]). Header, then one row per carried entry:
+; ---- MODE_EQUIP / MODE_EQUIP_SLOT preview over the target panel rows
+; PR_TGT_HDR..UI_PR_STATUS (r0=&st_cells[PR_TGT_HDR*100+64]). Header, then one
+; row per carried entry (MODE_EQUIP: automatic slot, carried digit A_SELECT) or
+; per slot that takes st_eq_inv's part (MODE_EQUIP_SLOT: slot digit A_SELECT):
 ; "<digit>" + G_ARROW_R + "<slot 1-8> <part it replaces | empty> <deltas>".
 ; Deltas (prt_preview) are drawn in ui_pv_tbl order, nonzero only, A_GOOD when
 ; better and A_BAD when worse, until the next one would pass the panel edge.
@@ -1220,46 +1236,81 @@ ui_draw_equip:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 2
+        sub sp, sp, 4
         add r0, r0, 1
         mov r2, UI_PR_STATUS-PR_TGT_HDR+1
         mov r3, PANEL_COLS-1
         mov r4, G_SPACE
         bl ui_fill_ptr
+        str r0, fp, -1          ; row pointer (col 65), advanced per drawn row
+        mov r1, 0               ; slot-pick flag
         lea r2, ui_s_eq_hdr
+        ld r3, st_mode
+        cmp r3, MODE_EQUIP_SLOT
+        brnz ui_deq_hdr
+        mov r1, 1
+        lea r2, ui_s_eqs_hdr
+ui_deq_hdr:
+        str r1, fp, -3
         mov r3, A_LABEL>>8
         sll r3, 8
         bl ui_put_pstr
-        ldr r0, fp, 6           ; saved r0 (row PR_TGT_HDR, col 64)
-        add r0, r0, 1
-        str r0, fp, -1          ; row pointer (col 65), advanced per entry
         mov r0, 0
-        str r0, fp, -2          ; inv index
+        str r0, fp, -2          ; index: inv (MODE_EQUIP) or slot (MODE_EQUIP_SLOT)
 ui_deq_lp:
-        ldr r0, fp, -1
-        mov r1, SCR_COLS
-        add r0, r0, r1
-        str r0, fp, -1
         ldr r1, fp, -2
-        sll r1, SLOT_SHIFT
-        lea r2, st_inv
-        add r1, r1, r2
-        ldr r1, r1, S_PART
-        ldr r2, fp, -2
+        ldr r0, fp, -3
+        cmp r0, 0
+        brz ui_deq_inv
+        ld r0, st_eq_inv        ; slot pick: skip slots that do not take the part
+        str r0, fp, -4
+        bl prt_slot_ok
+        cmp r0, -1
+        bre ui_deq_next
+        mov r2, r1
+        br ui_deq_row
+ui_deq_inv:
+        str r1, fp, -4          ; inv
+        mov r2, -1              ; automatic slot
+ui_deq_row:
+        ldr r0, fp, -1
+        mov r3, SCR_COLS
+        add r0, r0, r3
+        str r0, fp, -1
+        ldr r0, fp, -4
+        lea r1, ui_pv_buf
+        bl prt_preview_slot     ; r0 = slot, -1 empty entry
+        ldr r1, fp, -1          ; row pointer
+        ldr r2, fp, -4
         mov r3, '1'
-        add r2, r2, r3
-        cmp r1, PART_NONE
-        brz ui_deq_empty
-        mov r3, A_SELECT>>8
+        add r2, r2, r3          ; carried digit
+        cmp r0, -1
+        brnz ui_deq_full
+        ldr r0, fp, -4          ; -1 (MODE_EQUIP only): carried PT_SCRAP or empty entry
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r0, r0, r3
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brnz ui_deq_noatt       ; carried but no slot takes it (PT_SCRAP)
+        mov r3, A_DIM>>8        ; empty entry: dim "<digit> -"
         sll r3, 8
         or r2, r3
-        str r2, r0, 0
-        ldr r0, fp, -2
-        lea r1, ui_pv_buf
-        bl prt_preview
-        cmp r0, -1
-        bre ui_deq_noatt        ; carried but no slot takes it (PT_SCRAP)
-        ldr r1, fp, -1
+        str r2, r1, 0
+        mov r2, '-'
+        or r2, r3
+        str r2, r1, 2
+        br ui_deq_next
+ui_deq_full:
+        mov r3, A_SELECT>>8     ; the digit to press is A_SELECT, the other dim
+        ldr r4, fp, -3
+        cmp r4, 0
+        brz ui_deq_dattr
+        mov r3, A_DIM>>8
+ui_deq_dattr:
+        sll r3, 8
+        or r2, r3
+        str r2, r1, 0
         mov r3, A_DIM>>8
         sll r3, 8
         mov r2, G_ARROW_R
@@ -1268,9 +1319,15 @@ ui_deq_lp:
         mov r2, '1'
         add r2, r2, r0
         mov r3, A_TEXT>>8
+        cmp r4, 0
+        brz ui_deq_sattr
+        mov r3, A_SELECT>>8
+ui_deq_sattr:
         sll r3, 8
         or r2, r3
         str r2, r1, 2
+        mov r3, A_TEXT>>8       ; replaced part name
+        sll r3, 8
         sll r0, SLOT_SHIFT
         lea r2, st_slots
         add r0, r0, r2
@@ -1285,9 +1342,12 @@ ui_deq_lp:
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
 ui_deq_noatt:
+        mov r3, A_SELECT>>8
+        sll r3, 8
+        or r2, r3
+        str r2, r1, 0           ; digit (r1 = row pointer)
         lea r2, ui_s_eq_noatt
-        ldr r0, fp, -1
-        add r0, r0, UI_EQ_NAME
+        add r0, r1, UI_EQ_NAME
         mov r3, A_DIM>>8
         sll r3, 8
         bl ui_put_pstr
@@ -1307,20 +1367,17 @@ ui_deq_deltas:
         add r1, r0, r1          ; end pointer (exclusive)
         mov r2, r4
         bl ui_eq_deltas
-        br ui_deq_next
-ui_deq_empty:
-        mov r3, A_DIM>>8
-        sll r3, 8
-        or r2, r3
-        str r2, r0, 0
-        mov r2, '-'
-        or r2, r3
-        str r2, r0, 2
 ui_deq_next:
         ldr r0, fp, -2
         add r0, r0, 1
         str r0, fp, -2
-        cmp r0, NUM_INV
+        mov r1, NUM_INV
+        ldr r2, fp, -3
+        cmp r2, 0
+        brz ui_deq_lim
+        mov r1, NUM_SLOTS
+ui_deq_lim:
+        cmp r0, r1
         brlt ui_deq_lp
         mov sp, fp
         pop fp
@@ -2244,6 +2301,7 @@ ui_dt_show_enemy:
         ldr r2, r0, ET_NAME
         ldr r0, fp, -1
         bl ui_put_str
+        bl ui_dt_inspect        ; robot state, next action, speed/damage/range
 
         ; Row PR_TGT+1 (20): hp bar + hp/max
         ldr r0, fp, -1
@@ -2644,6 +2702,107 @@ ui_dt_none:
 ui_dt_done:
         mov sp, fp
         pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- robot inspect (fp = ui_draw_target frame: fp-1 row_ptr, fp-2 erec, fp-3 trec)
+; Row PR_TGT  col 13: state word (Armed > Stunned > Fleeing > Hunting > Idle);
+;             col 21: "Acts in N" (N = E_NEXT - st_ply_next, clamped >= 0).
+; Row PR_TGT+1 col 17: "Spd S Dmg a-b Rn" (ET_RANGE 0: "Spd S No attack"; ET_SPEED 0: "No move ...").
+; Max widths: col 13+7, col 21+11, col 17+18 = 35 (fits the 35-column panel).
+; All registers preserved.
+ui_dt_inspect:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ldr r4, fp, -2          ; erec
+        ldr r1, r4, E_FLAGS
+        mov r3, A_BAD>>8
+        lea r2, ui_s_es_armed
+        and r0, r1, EF_ARMED
+        brnz ui_di_put
+        mov r3, A_TEXT>>8
+        lea r2, ui_s_es_stun
+        and r0, r1, EF_STUNNED
+        brnz ui_di_put
+        ldr r1, r4, E_STATE
+        lea r2, ui_s_es_flee
+        cmp r1, ES_FLEE
+        brz ui_di_put
+        lea r2, ui_s_es_hunt
+        cmp r1, ES_HUNT
+        brz ui_di_put
+        lea r2, ui_s_es_idle
+ui_di_put:
+        sll r3, 8
+        ldr r0, fp, -1
+        add r0, r0, 13
+        bl ui_put_pstr
+        ; "Acts in N"
+        ldr r0, fp, -1
+        mov r1, 21
+        add r0, r0, r1
+        lea r2, ui_s_acts_in
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        ldr r2, r4, E_NEXT
+        ld r1, st_ply_next
+        sub r2, r2, r1
+        brp ui_di_tok
+        mov r2, 0
+ui_di_tok:
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_num
+        ; Row 20 col 17: "Spd S Dmg a-b Rn"
+        ldr r0, fp, -1
+        mov r1, SCR_COLS+17
+        add r0, r0, r1
+        ldr r4, fp, -3          ; trec
+        ldr r2, r4, ET_SPEED
+        cmp r2, 0
+        brnz ui_di_spd
+        lea r2, ui_s_nomove     ; ET_SPEED 0 (Watcher): never moves
+        bl ui_put_pstr
+        br ui_di_atk
+ui_di_spd:
+        lea r2, ui_s_spd
+        bl ui_put_pstr
+        ldr r2, r4, ET_SPEED
+        bl ui_put_num
+ui_di_atk:
+        ldr r1, r4, ET_RANGE
+        cmp r1, 0
+        brnz ui_di_dmg
+        lea r2, ui_s_noatk
+        bl ui_put_pstr
+        br ui_di_done
+ui_di_dmg:
+        lea r2, ui_s_dmg
+        bl ui_put_pstr
+        ldr r2, r4, ET_DMIN
+        bl ui_put_num
+        mov r1, '-'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        ldr r2, r4, ET_DMAX
+        bl ui_put_num
+        lea r2, ui_s_rng
+        bl ui_put_pstr
+        ldr r2, r4, ET_RANGE
+        bl ui_put_num
+ui_di_done:
         pop lr
         pop r4
         pop r3
@@ -3078,8 +3237,9 @@ ui_draw_help_row:
         ldr r1, r1, UI_ST_MODE
         cmp r1, 0
         brn ui_dhr_def
-        cmp r1, MODE_LAST+1
-        brlt ui_dhr_ok
+        cmp r1, MODE_LAST
+        brgt ui_dhr_def
+        br ui_dhr_ok
 ui_dhr_def:
         mov r1, MODE_MAP
 ui_dhr_ok:
@@ -3780,6 +3940,7 @@ ui_help_tbl:
         .word ui_s_help_bay_slot
         .word ui_s_help_bay_part
         .word ui_s_help_deck
+        .word ui_s_help_eq_slot
 
 ui_auto_strs:
         .word ui_sa_run
@@ -4048,6 +4209,7 @@ ui_art_packed: ; 5 rows x 9 words (2-bit packed, 8 chars/word MSB-first, 71 char
 ui_s_help_map:    .pstring "hjkl/yubn/arrows move  f/F fire  g/e/r/x/R parts  ; look  m log  z rest  o explore  < up  ? help"
 ui_s_help_target: .pstring "TARGET: Tab / ] / [ cycle target   f or Enter fire   Esc cancel"
 ui_s_help_equip:  .pstring "EQUIP: 1-4 attach carried part   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
+ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
 ui_s_help_help:   .pstring "HELP: press any key to close"
@@ -4095,6 +4257,17 @@ ui_s_unexp:       .pstring "Unexplored"
 ui_s_remem:       .pstring "Remembered"
 ui_s_you:         .pstring "You (core)"
 ui_s_dist:        .pstring "Dist "
+ui_s_es_armed:    .pstring "Armed"
+ui_s_es_stun:     .pstring "Stunned"
+ui_s_es_flee:     .pstring "Fleeing"
+ui_s_es_hunt:     .pstring "Hunting"
+ui_s_es_idle:     .pstring "Idle"
+ui_s_acts_in:     .pstring "Acts in "
+ui_s_spd:         .pstring "Spd "
+ui_s_dmg:         .pstring " Dmg "
+ui_s_rng:         .pstring " R"
+ui_s_noatk:       .pstring " No attack"
+ui_s_nomove:      .pstring "No move"
 ui_s_sp_dist:     .pstring "  Dist "
 ui_st_rock:       .pstring "Rock"
 ui_st_floor:      .pstring "Floor"
@@ -4226,4 +4399,5 @@ ui_pv_tbl:
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
 ui_s_eq_noatt:  .pstring "can't attach"
+ui_s_eqs_hdr:   .pstring "-- Replace slot --"
 ui_s_eq_same:   .pstring "same stats"

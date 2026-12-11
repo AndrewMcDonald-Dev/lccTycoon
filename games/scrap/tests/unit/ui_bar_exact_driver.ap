@@ -46,7 +46,8 @@ drv_r1_c6:  .word 0
 
 ; Stubs required by src/ui.ap
 ; equip preview stub (ui_draw_equip): no slot, nothing to preview
-prt_preview:
+prt_preview_slot:
+prt_slot_ok:
         mov r0, -1
         ret
 prt_recycle_heal:

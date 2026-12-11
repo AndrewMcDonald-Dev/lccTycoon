@@ -1,0 +1,78 @@
+{
+  "game": "robot_inspect_driver.ap",
+  "scenarios": [
+    {
+      "name": "robot inspect: state word (Armed > Stunned > Fleeing > Hunting > Idle, Armed in A_BAD), TU until its next action vs st_ply_next (clamped at 0), speed/damage/range or No attack, No move for speed 0; the longest row ends at the panel's last column",
+      "frames": 7,
+      "expect": {
+        "status": "halted",
+        "frames": [
+          {
+            "frame": 0,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Hunting Acts in 40 *$",
+                "^ {65}\\S{10} 50/80 Spd 150 Dmg 5-9 R6 *$"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^[ .]{65}w{12} w{7} K{8}ww *$"
+              ]
+            }
+          },
+          {
+            "frame": 1,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Armed   Acts in 0 *$",
+                "^ {65}\\S{10} 50/80 Spd 150 Dmg 5-9 R1 *$"
+              ]
+            },
+            "colors": {
+              "matches": [
+                "^[ .]{65}w{12} R{5}   K{8}w *$"
+              ]
+            }
+          },
+          {
+            "frame": 2,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Stunned Acts in 100 *$",
+                "^ {65}\\S{10} 50/80 Spd 150 Dmg 5-9 R1 *$"
+              ]
+            }
+          },
+          {
+            "frame": 3,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Fleeing Acts in 0 *$",
+                "^ {65}\\S{10} 50/80 Spd 150 Dmg 5-9 R1 *$"
+              ]
+            }
+          },
+          {
+            "frame": 4,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Idle    Acts in 80 *$",
+                "^ {65}\\S{10} 50/80 Spd 150 No attack *$"
+              ]
+            }
+          },
+          {
+            "frame": 5,
+            "screen": {
+              "matches": [
+                "^ {65}Hatch Warden Hunting Acts in 40 *$",
+                "^ {65}\\S{10} 50/80 No move Dmg 5-9 R6 *$"
+              ]
+            }
+          }
+        ]
+      }
+    }
+  ]
+}

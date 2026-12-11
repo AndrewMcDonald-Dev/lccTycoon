@@ -21,6 +21,7 @@ const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
     super();
@@ -56,7 +57,9 @@ class RaceGame extends InterpreterPlus {
   start() {
     this.loadExecutableBuffer(Buffer.from(this.opts.build.bytes), 'p');
     this.spInitial = this.r[6];
-    this.startedAt = performance.now();
+    // Splits, the finish (endAt) and race times are all on the one monotonic performance.now() clock,
+    // from the race's own start, so one racer's VM loading after another's never shifts its times.
+    this.startedAt = this.opts.startedAt ?? performance.now();
     if (this.opts.race) this.poke('st_race', 1);
     this.keyQueue.push(' ');          // skip the title screen: everyone starts together
     this.resume();
@@ -248,17 +251,18 @@ class RaceGame extends InterpreterPlus {
     this.timer = setTimeout(() => { this.timer = null; this.resume(); }, this.r[this.sr]);
   }
   // Floor splits: the race time at which each new (shallower) depth was reached.
-  noteDepth() {
+  noteDepth(now = performance.now()) {
     const d = this.peek('st_depth');
     if (d === this.lastDepth) return;
     this.lastDepth = d;
-    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(performance.now() - this.startedAt) });
+    if (!this.splits.length || d < this.splits[this.splits.length - 1].depth) this.splits.push({ depth: d, ms: Math.round(now - this.startedAt) });
   }
   markEnd() {
-    if (this.peek('st_game_state') === GAME.WON) this.noteDepth();   // the Surface (depth 0) is the last split
+    const now = performance.now();   // the Surface split and the finish share one reading
+    if (this.peek('st_game_state') === GAME.WON) this.noteDepth(now);   // the Surface (depth 0) is the last split
     const s = this.stats();
     this.endState = s.state;
-    this.endAt = performance.now();
+    this.endAt = now;
     this.endStats = { depth: s.depth, best: s.best, core: s.core, kills: s.kills, turns: s.turns };
     this.endChronicle = this.chronicle();
   }
