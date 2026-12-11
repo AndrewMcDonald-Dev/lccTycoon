@@ -43,7 +43,8 @@
 ;; ui_bar         r0=row r1=col r2=value r3=max r4=width -> -   bar of width cells on the bound display: filled G_BLOCK part = value×width/max (A_GOOD > 60%, A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM
 ;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < CORE_MAX*3, the [LOW] threshold)
 ;;                   it blinks A_TEXT / FG_BWHITE on BG_RED, switching every 8 frames (st_frame bit 3); otherwise A_TEXT
-;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + st_kills×SCORE_KILL (+ SCORE_WIN if GAME_WON)
+;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + min(st_kills, SCORE_KILL_CAP)×SCORE_KILL + st_quiet_floors×SCORE_QUIET
+;;                                                 (+ SCORE_WIN + max(0, SCORE_FAST - st_turn) if GAME_WON); worst case 32760, never wraps
 ; ---------------------------------------------------------------------
 
 ; Offsets from st_game_state (see src/state.ap)
@@ -302,6 +303,7 @@ ui_score:
         push r1
         push r2
         push r3
+        push lr
         lea r3, st_game_state
         mov r0, START_DEPTH
         ldr r1, r3, UI_ST_DEPTH_BEST
@@ -311,8 +313,15 @@ ui_score:
 ui_sc_dpos:
         mov r1, SCORE_DEPTH
         mul r0, r1
-        ldr r1, r3, UI_ST_KILLS
+        push r0
+        bl ui_score_kills
+        mov r1, r0
+        pop r0
         mov r2, SCORE_KILL
+        mul r1, r2
+        add r0, r0, r1
+        ld r1, st_quiet_floors
+        mov r2, SCORE_QUIET
         mul r1, r2
         add r0, r0, r1
         ldr r1, r3, UI_ST_GAME_STATE
@@ -320,12 +329,48 @@ ui_sc_dpos:
         brnz ui_sc_done
         ld r1, ui_k_score_win
         add r0, r0, r1
+        push r0
+        bl ui_score_fast
+        mov r1, r0
+        pop r0
+        add r0, r0, r1
 ui_sc_done:
+        pop lr
         pop r3
         pop r2
         pop r1
         ret
+
+; ui_score_kills () -> r0 = min(st_kills, SCORE_KILL_CAP)  (kills the score counts)
+ui_score_kills:
+        push r1
+        ld r0, st_kills
+        ld r1, ui_k_kill_cap
+        cmp r0, r1
+        brlt ui_sk_ret
+        mov r0, r1
+ui_sk_ret:
+        pop r1
+        ret
+
+; ui_score_fast () -> r0 = fast-win bonus: max(0, SCORE_FAST - st_turn) if GAME_WON, else 0
+ui_score_fast:
+        push r1
+        ld r1, st_game_state
+        mov r0, 0
+        cmp r1, GAME_WON
+        brnz ui_sf_ret
+        ld r0, ui_k_score_fast
+        ld r1, st_turn
+        sub r0, r0, r1
+        brp ui_sf_ret
+        mov r0, 0               ; st_turn >= SCORE_FAST: no bonus
+ui_sf_ret:
+        pop r1
+        ret
 ui_k_score_win: .word SCORE_WIN
+ui_k_score_fast: .word SCORE_FAST
+ui_k_kill_cap:  .word SCORE_KILL_CAP
 
 ; =====================================================================
 ; Progress bar: ui_bar (r0=row r1=col r2=value r3=max r4=width)
@@ -4064,11 +4109,11 @@ ui_end_won:
         lea r4, ui_end_won_tbl
         bl ui_draw_ptbl
 
-        ; ---- Shared box: run summary or final loadout (rows 10-20) ----
+        ; ---- Shared box: run summary or final loadout (rows 10-21) ----
 ui_end_summary:
         mov r0, 10
         mov r1, 16
-        mov r2, 11
+        mov r2, 12
         mov r3, 68
         mov r4, A_DIM>>8
         sll r4, 8
@@ -4154,7 +4199,7 @@ ui_end_kills:
         bl ui_put_num
 
 ui_end_drawn:
-        mov r0, 21
+        mov r0, 22
         mov r1, 45
         bl ui_cell_addr
         mov r3, A_DIM>>8
@@ -4286,7 +4331,8 @@ ui_edt_next:
         ret
 
 ; ui_end_breakdown () -> -  row 19 from col 32: the ui_score terms,
-; "<climbed> depths x SCORE_DEPTH + <kills> kills x SCORE_KILL" (+ " + win SCORE_WIN" if GAME_WON)
+; "<climbed> depths x SCORE_DEPTH + <kills> kills x SCORE_KILL" (+ " + win SCORE_WIN" if GAME_WON);
+; row 20 from col 32, each only when nonzero: "+ <n> quiet floors x SCORE_QUIET" and "+ fast win <bonus>"
 ui_end_breakdown:
         push r0
         push r1
@@ -4313,7 +4359,10 @@ ui_ebd_d:
         bl ui_put_num
         lea r2, ui_se_bd_plus
         bl ui_put_pstr
-        ldr r2, r4, UI_ST_KILLS
+        push r0
+        bl ui_score_kills
+        mov r2, r0
+        pop r0
         bl ui_put_num
         lea r2, ui_se_bd_kills
         bl ui_put_pstr
@@ -4327,6 +4376,32 @@ ui_ebd_d:
         ld r2, ui_k_score_win
         bl ui_put_num
 ui_ebd_ret:
+        mov r0, 20              ; bonus terms: " + " puts the '+' at col 32
+        mov r1, 31
+        bl ui_cell_addr
+        ld r1, st_quiet_floors
+        cmp r1, 0
+        brz ui_ebd_fast
+        lea r2, ui_se_bd_plus
+        bl ui_put_pstr
+        mov r2, r1
+        bl ui_put_num
+        lea r2, ui_se_bd_quiet
+        bl ui_put_pstr
+        mov r2, SCORE_QUIET
+        bl ui_put_num
+ui_ebd_fast:
+        push r0
+        bl ui_score_fast
+        mov r1, r0
+        pop r0
+        cmp r1, 0
+        brz ui_ebd_done
+        lea r2, ui_se_bd_fast
+        bl ui_put_pstr
+        mov r2, r1
+        bl ui_put_num
+ui_ebd_done:
         pop lr
         pop r4
         pop r3
@@ -5112,6 +5187,8 @@ ui_se_bd_depth:   .pstring " depths x "
 ui_se_bd_plus:    .pstring " + "
 ui_se_bd_kills:   .pstring " kills x "
 ui_se_bd_win:     .pstring " + win "
+ui_se_bd_quiet:   .pstring " quiet floors x "
+ui_se_bd_fast:    .pstring " + fast win "
 ui_se_load_hdr:   .pstring " FINAL LOADOUT "
 ui_se_prompt:     .pstring "  Press any key to play again  |  L loadout  |  Q to quit  "
 
