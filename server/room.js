@@ -6,7 +6,7 @@
 const crypto = require('crypto');
 const path = require('path');
 const display = require(path.join(__dirname, '..', 'tools/lib/display'));
-const { RaceGame, GAME } = require('./vm');
+const { RaceGame, GAME, SCHEMES } = require('./vm');
 const { utcDate, dailySeed, buildId } = require('./store');
 const T = require('./text');
 
@@ -83,7 +83,8 @@ class Room {
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
     const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
       watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
-      typing: null, sent: [] };   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out
+      typing: null, sent: [],     // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out
+      keys: SCHEMES[0] };         // movement key scheme (lobby 'm' cycles; this session only)
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
     if (this.phase === 'countdown') { this.cancelCountdown(); this.syncAutoStart(); }
@@ -142,6 +143,7 @@ class Room {
     if (m.view !== 'lobby') return;             // board / chronicle: only Tab and q do anything
     if (/[sS]/.test(s) && this.phase === 'race' && bigEnough(m.conn)) { this.watchNext(m, 1); return; }
     if (/[tT]/.test(s)) { m.typing = ''; this.requestLobbies(); return; }
+    if (/[mM]/.test(s)) { m.keys = SCHEMES[(SCHEMES.indexOf(m.keys) + 1) % SCHEMES.length]; this.requestLobbies(); return; }
     const taunt = s.match(/[1-9]/);
     if (taunt && T.taunts[taunt[0] - 1]) { this.say(m, T.taunts[taunt[0] - 1]); return; }
     const seedKey = this.phase === 'race' ? null : /[dD]/.test(s) ? 'd' : /[rR]/.test(s) && this.lastRace ? 'r' : null;
@@ -275,7 +277,7 @@ class Room {
       m.frames = [];
       m.shown = null;
       m.game = new RaceGame({
-        build: this.build, seed: this.race.seed, race: true,
+        build: this.build, seed: this.race.seed, race: true, keys: m.keys,
         colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
@@ -576,8 +578,9 @@ class Room {
     lines.push(T.playersHeader(this.members.length));
     for (const p of this.members) {
       const tag = p.game ? T.racing : p.watch ? T.watching : (p.ready ? T.ready : T.notReady);
-      lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ' ' + T.you : ''}`);
+      lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ` ${T.you}  ${T.keyTag(m.keys)}` : ''}`);
     }
+    const keysAt = lines.length;    // the viewer's key map goes under the player list, room permitting
     lines.push('');
     if (!inRace) lines.push(this.daily ? T.seedDaily(utcDate(this.now())) : this.rematch && this.lastRace ? T.seedRematch(this.lastRace.seed) : T.seedRandom);
     if (this.phase === 'countdown') lines.push(T.countdown(Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000))));
@@ -585,12 +588,16 @@ class Room {
     else if (!inRace) lines.push(T.needAll);
     // Post-race table: one header and a row per racer (8 racers still fit in 31 rows).
     const last = this.lastResults && !inRace ? ['', T.lastHeader(this.lastRace), T.resultsHead, ...this.lastResults.map(r => T.resultsRow(r))] : [];
+    const keys = ['', T.keyScheme[m.keys]];
     const chat = this.chat.length ? ['', ...this.chat.map(c => `  ${T.chatLine(c.name, c.text)}`)] : [];
     const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
-    // Too tall for the window: the last race's lower places go first (the chronicle has them all), then old chat.
-    const fits = () => lines.length + last.length + chat.length + tail.length <= Math.max(1, rows - 1);
+    // Too tall for the window: the key map goes first (the viewer's row still names the scheme),
+    // then the last race's lower places (the chronicle has them all), then old chat.
+    const fits = () => lines.length + keys.length + last.length + chat.length + tail.length <= Math.max(1, rows - 1);
+    if (!fits()) keys.length = 0;
     while (!fits() && last.length > 4) last.pop();
     while (!fits() && chat.length > 2) chat.splice(1, 1);
+    lines.splice(keysAt, 0, ...keys);
     return [...lines, ...last, ...chat, ...tail];
   }
 
