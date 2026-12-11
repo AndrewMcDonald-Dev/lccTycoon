@@ -1,0 +1,28 @@
+{
+  "game": "fov_line_driver.ap",
+  "scenarios": [
+    {
+      "name": "fov_line returns the fov_los line's inner points in order from the first point; 400 random pairs agree with fov_los, step one tile at a time and reverse exactly",
+      "frames": 5,
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_fwd_n": 3,
+          "drv_fwd": [1, 66, 67, 0],
+          "drv_rev_n": 3,
+          "drv_back": [67, 66, 1, 0],
+          "drv_out_n": 0,
+          "drv_same_n": 0,
+          "drv_adj_n": 0,
+          "drv_regs": 72,
+          "drv_tot": 9093,
+          "drv_blocked": 202,
+          "drv_bad_n": 0,
+          "drv_bad_rev": 0,
+          "drv_bad_adj": 0,
+          "drv_bad_los": 0
+        }
+      }
+    }
+  ]
+}

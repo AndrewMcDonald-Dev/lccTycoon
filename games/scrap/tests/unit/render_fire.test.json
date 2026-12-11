@@ -1,0 +1,66 @@
+{
+  "game": "render_fire_driver.ap",
+  "scenarios": [
+    {
+      "name": "MODE_TARGET: visible tiles between the player and the target on the fov_line line all get A_FIRE_BG (robots and walls too: shots are never blocked); remembered tiles stay untinted",
+      "keys": "a",
+      "expect": {
+        "status": "halted",
+        "screen": { "lines": { "2": "@░░r░░░░░░░░r░░░░░░░░░░░" } },
+        "bg": { "lines": {
+          "1": "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "2": "kbbbbbbbkbbbrkkkkkkkkkkk",
+          "3": "kkkkkkkkkkkkkkkkkkrrrkkk"
+        } }
+      }
+    },
+    {
+      "name": "MODE_TARGET diagonal: the line steps like fov_los from the player to the target",
+      "keys": "b",
+      "expect": {
+        "status": "halted",
+        "bg": { "lines": {
+          "0": "kkkkbrkkkkkkkkkkkkkkkkkk",
+          "1": "kkbbkkkkkkkkkkkkkkkkkkkk",
+          "2": "kbkkkkkkkkkkkkkkkkkkkkkk"
+        } }
+      }
+    },
+    {
+      "name": "MODE_TARGET: an armed Sapper's blast ring keeps A_BLAST_BG where the line crosses it",
+      "keys": "c",
+      "expect": {
+        "status": "halted",
+        "bg": { "lines": {
+          "2": "kbbbbkkkkkkkkkkkkkkkkkkk",
+          "3": "kkkkkbbbbbbbbbbkkkrrrkkk",
+          "4": "kkkkkkkkkkkkkkkbbbrrrkkk"
+        } }
+      }
+    },
+    {
+      "name": "no line outside MODE_TARGET or without a target",
+      "keys": "m",
+      "expect": {
+        "status": "halted",
+        "bg": { "lines": {
+          "0": "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "1": "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "2": "kkkkkkkkkkkkkkkkkkkkkkkk"
+        } }
+      }
+    },
+    {
+      "name": "MODE_TARGET with st_target = -1: no line",
+      "keys": "n",
+      "expect": {
+        "status": "halted",
+        "bg": { "lines": {
+          "0": "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "1": "kkkkkkkkkkkkkkkkkkkkkkkk",
+          "2": "kkkkkkkkkkkkkkkkkkkkkkkk"
+        } }
+      }
+    }
+  ]
+}

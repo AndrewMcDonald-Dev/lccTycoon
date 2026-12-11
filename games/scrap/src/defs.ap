@@ -344,6 +344,10 @@
         .define PT_JOLT_CASTER  24      ; weapon, tier 2, stuns on hit
         .define PT_BARRIER      25      ; utility shield, tier 2
         .define PT_SALVAGE_RIG  26      ; utility salvage, tier 1
+        .define PT_SCRAP        27      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
+                                        ;   random loot never picks it; prt_info accepts 1..PART_ID_MAX
+        .define PART_ID_MAX     27
+        .define SCRAP_DROP_HP   1       ; integrity of the broken scrap a destroyed attached part drops
 ; barrier / salvage / recycling
         .define SHIELD_COST     2       ; energy per damage point a barrier absorbs
         .define SALVAGE_HP_MIN  75      ; with a salvage part, drops have rng_range(75..100)% integrity
@@ -357,6 +361,8 @@
         .define GL_POWER        '*'
         .define GL_WEAPON       '/'
         .define GL_UTIL         '&'
+        .define GL_SCRAP        '~'     ; broken scrap (PT_SCRAP)
+        .define A_SCRAP         FG_GRAY
         .define A_TIER1         FG_WHITE
         .define A_TIER2         FG_BCYAN
         .define A_TIER3         FG_BMAGENTA
@@ -416,6 +422,13 @@
         .define MAX_ENEMIES     24
         .define ENEMY_SIZE      16
         .define ENEMY_SHIFT     4
+; robot wrecks: st_wrecks ring (cosmetic), right after st_enemies so act_clear zeroes both
+        .define MAX_WRECKS      16      ; power of two (act_kill ring mask), MAX_WRECKS*WRECK_SIZE multiple of 8
+        .define WRECK_SIZE      2
+        .define W_X             0
+        .define W_Y             1
+        .define GL_WRECK        '%'     ; drawn on visible T_FLOOR tiles under items/robots
+        .define A_WRECK         FG_RED
         .define E_TYPE          0       ; EN_* (EN_NONE = free slot)
         .define E_X             1
         .define E_Y             2
@@ -442,6 +455,7 @@
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
         .define ALERT_TURNS     12      ; E_ALERT on sighting
+        .define TINKER_REPAIR   3       ; hp a Tinker (AI_WORKER) restores to an adjacent damaged robot per action
         .define FLEE_PCT        25      ; hp below this % of max → ES_FLEE (not turrets)
         .define SPAWN_BASE      4       ; enemies per floor = SPAWN_BASE + (11-depth)/2 (+ 1 worker)
         .define SPAWN_SAFE      6       ; no spawn within this distance of the player start
@@ -610,6 +624,7 @@
         .define A_ARMED_BG      BG_MAGENTA      ; bg of an armed Sapper (EF_ARMED) on a visible tile (contrasts its bright-yellow 'x')
         .define A_BLAST_BG      BG_RED          ; bg of visible tiles an armed Sapper's blast would hit (BLAST_RADIUS, its own tile keeps A_ARMED_BG)
         .define A_STUN_BG       BG_GRAY         ; bg of a stunned robot (EF_STUNNED) on a visible tile
+        .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW
