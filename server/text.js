@@ -8,6 +8,7 @@ const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const clockTenths = ms => { const d = Math.floor(Math.max(0, ms || 0) / 100); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`; };
 const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
+const raceLabel = last => `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
 module.exports = {
@@ -22,8 +23,8 @@ module.exports = {
   racing: 'RACING',
   watching: 'WATCHING',
   you: '(you)',
-  lobbyKeys: '[Enter/Space] ready  [d] daily/random  [t] chat  [1-4] taunt  [Tab] board/chronicle  [q] leave',
-  lobbyKeysRematch: '[Enter/Space] ready  [d] daily  [r] rematch  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
+  lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/chronicle  [q] leave',
+  lobbyKeysRematch: '[Enter] ready  [d] daily  [r] rematch  [c] seed  [p] sprint  [t/1-4] chat  [Tab] views  [q] quit',
   waitingKeys: 'Race in progress -- you join next.  [s] spectate  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
   // lobby chat: quick taunts on keys 1-4, chat lines, and the line being typed (text is at most 60 chars)
   taunts: ['gg', 'See you at the Surface.', 'Try not to get scrapped.', 'Too slow!'],
@@ -37,6 +38,9 @@ module.exports = {
   },
   seedDaily: date => `Next race: daily seed for ${date} UTC (ranked on daily board; [d] for random).`,
   seedRandom: 'Next race: random seed (press [d] to switch the room to the daily seed).',
+  seedCustom: seed => `Next race: custom seed ${hex(seed)} (not ranked on daily board; [c] then Enter for random).`,
+  seedPrompt: buf => `Seed (1-4 hex digits): ${buf}_  [Enter] set (empty: random)  [Esc] cancel`,
+  sprintOn: depth => `Sprint: start at ${loc(depth)} (not ranked on daily board; [p] for the full climb).`,
   seedRematch: seed => `Next race: rematch on seed ${hex(seed)} (not ranked on daily board; [r] for random).`,
   viewKeys: '[Tab] next view (lobby / board / chronicle)   [q] leave',
   boardTitle: (date, seed) => `DAILY BOARD -- ${date} UTC (seed ${hex(seed)})`,
@@ -47,7 +51,7 @@ module.exports = {
   profile: p => (p
     ? `Your record: ${plural(p.races, 'race')}, ${plural(p.wins, 'win')}, best ${loc(p.bestDepth)}${p.fastestWinMs === null ? '' : `, fastest win ${clock(p.fastestWinMs)}`}`
     : 'Your record: no races yet.'),
-  chronicleTitle: last => (last ? `LAST RACE -- ${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `seed ${hex(last.seed)}`}` : 'LAST RACE'),
+  chronicleTitle: last => (last ? `LAST RACE -- ${raceLabel(last)}` : 'LAST RACE'),
   chronicleEmpty: 'No race has finished since the server started.',
   chronicleHead: (r, c = {}, width = 96) => {
     const kills = r.kills ?? c.kills ?? 0;
@@ -78,8 +82,8 @@ module.exports = {
     if (tight.length <= width) return tight;
     return `${r.place}. ${r.name}: ${endShort} ${kills}k/${turns}t s${salv}/l${lost}/r${rec}`;
   },
-  splits: (splits, ms, width = 93) => {
-    const reached = splits.filter(s => s.depth < 10);
+  splits: (splits, ms, width = 93, start = 10) => {
+    const reached = splits.filter(s => s.depth < start);   // the start depth is not a split
     const hasSurf = reached.some(s => s.depth === 0);
     const end = clock(ms || 0);
     const wide = `Splits: ${reached.length ? reached.map(s => `${shortLoc(s.depth)} ${clock(s.ms)}`).join('  ') : 'none'}${hasSurf ? '' : `  (end ${end})`}`;
@@ -117,7 +121,7 @@ module.exports = {
   autoStart: s => `2+ ready -- starting with ready players in ${s}s (ready up to join).`,
   needAll: 'Race starts when everyone is ready, or after 2+ stay ready for 30s (ready players only).',
   liveHeader: 'Live standings',
-  lastHeader: last => `Last race -- ${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `seed ${hex(last.seed)}`}`,
+  lastHeader: last => `Last race -- ${raceLabel(last)}`,
   tooSmall: (c, r) => `Window is ${c}x${r} -- resize to at least 100x31 to play.`,
   full: 'This SCRAPCORE versus server is full. Try again later.\r\n',
   badPassword: 'Incorrect password.',

@@ -20,7 +20,7 @@ const PART_COUNT = 26, ETYPE_COUNT = 11;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 class RaceGame extends InterpreterPlus {
-  // opts: { build, seed, race, colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  // opts: { build, seed, race, startDepth (sprint: start shallower; 0/none: the game's own), colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
   //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
   constructor(opts) {
@@ -61,6 +61,7 @@ class RaceGame extends InterpreterPlus {
     // from the race's own start, so one racer's VM loading after another's never shifts its times.
     this.startedAt = this.opts.startedAt ?? performance.now();
     if (this.opts.race) this.poke('st_race', 1);
+    if (this.opts.startDepth && this.sym.st_race_depth != null) this.poke('st_race_depth', this.opts.startDepth);   // sprint
     this.keyQueue.push(' ');          // skip the title screen: everyone starts together
     this.resume();
   }

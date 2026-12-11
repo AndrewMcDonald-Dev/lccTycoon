@@ -16,7 +16,7 @@
 ;        → prt_tick (energy regen, self-repair) → st_banner-- (to 0) → st_turn++ → fov_update
 ;
 ;; main_start      (entry)  seed RNG, bind display, title → game → end loop; halts on quit
-;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD), ui_init prt_init act_init ply_init, depth START_DEPTH, first floor, GAME_PLAY
+;; main_new_game   ()       reset game cells (st_route = ROUTE_STANDARD), ui_init prt_init act_init ply_init, depth START_DEPTH (st_race_depth if nonzero), first floor, GAME_PLAY
 ;; main_new_floor  ()       dun_generate(st_depth), act_clear, itm_clear, act_spawn_floor, itm_spawn_floor, fov_reset, Relay Deck: fov_mark_known(stairs), fov_update;
 ;;                          player acts first; st_banner = BANNER_TURNS
 ;; main_turn       ()       advance the world after a player action (see above); the climb message names the deck (st_route)
@@ -39,7 +39,11 @@ main_new_game:
         str r0, r1, ST2_ROUTE
         mov r0, 0               ; race: same starting loadout for every racer
         bl main_race_seed
+        ld r0, st_race_depth    ; versus sprint: the server pokes a shallower start (0: START_DEPTH)
+        cmp r0, 0
+        brnz main_ng_depth
         mov r0, START_DEPTH
+main_ng_depth:
         str r0, r2, 3           ; st_depth
         str r0, r2, 4           ; st_depth_best
         mov r0, 0

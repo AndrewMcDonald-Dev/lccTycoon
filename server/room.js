@@ -28,6 +28,8 @@ const CHAT_KEEP = 5;                  // recent chat lines the lobby shows
 const CHAT_BURST = 3;                 // lines one member may send per CHAT_WINDOW_MS; more are dropped
 const CHAT_WINDOW_MS = 5000;
 const BEL = '\x07';
+const SPRINT_DEPTH = 5;                // sprint races start here instead of the game's own Depth 10
+const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/src/defs.ap)
 
 class Room {
   // opts: { build, countdownMs = 3000, autoStartMs = 30000 (0: off), endScreenMs = 20000, pollMs = 250, maxPlayers = 8, seed(),
@@ -40,6 +42,8 @@ class Room {
     this.now = opts.now || Date.now;
     this.daily = false;               // next race runs on the daily seed (lobby 'd' toggles)
     this.rematch = false;             // next race reuses the last race's seed, off the daily board (lobby 'r' toggles)
+    this.custom = null;               // next race runs on this typed seed 0..0xFFFF, off the daily board (lobby 'c' sets)
+    this.sprint = false;              // next race starts at SPRINT_DEPTH, off the daily board (lobby 'p' toggles)
     this.shownDay = utcDate(this.now());   // UTC day the lobbies last showed
     this.countdownMs = opts.countdownMs === undefined ? 3000 : opts.countdownMs;
     this.autoStartMs = opts.autoStartMs === undefined ? 30000 : opts.autoStartMs;
@@ -53,7 +57,7 @@ class Room {
     this.phase = 'lobby';             // lobby | countdown | race
     this.race = null;                 // { seed, racers: [member], startedAt (performance.now() clock) }
     this.lastResults = null;
-    this.lastRace = null;             // { seed, daily } of the race in lastResults
+    this.lastRace = null;             // { seed, daily, custom, sprint } of the race in lastResults
     this.countdownTimer = null;
     this.countdownEnds = 0;
     this.autoStartAt = 0;             // with 2+ ready but not everyone: when the ready players start without the rest
@@ -83,7 +87,7 @@ class Room {
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
     const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
       watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
-      typing: null, sent: [] };   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out
+      typing: null, sent: [], seedBuf: null };   // seedBuf: custom seed being typed (null: not typing)   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
     if (this.phase === 'countdown') { this.cancelCountdown(); this.syncAutoStart(); }
@@ -129,6 +133,7 @@ class Room {
     if (/[\x03\x04]/.test(s)) { this.leave(m); return; }
     s = this.stripEscapes(m, s);
     if (m.typing !== null) { this.chatInput(m, s); return; }   // q, d, r, digits... are letters of the line
+    if (m.seedBuf !== null) { this.seedInput(m, s); return; }
     if (/[qQ]/.test(s)) { this.leave(m); return; }
     if (m.watch) {
       // An Esc that ends a chunk is taken as the Esc key. The parser keeps its state, so the
@@ -144,14 +149,14 @@ class Room {
     if (/[tT]/.test(s)) { m.typing = ''; this.requestLobbies(); return; }
     const taunt = s.match(/[1-9]/);
     if (taunt && T.taunts[taunt[0] - 1]) { this.say(m, T.taunts[taunt[0] - 1]); return; }
-    const seedKey = this.phase === 'race' ? null : /[dD]/.test(s) ? 'd' : /[rR]/.test(s) && this.lastRace ? 'r' : null;
+    if (/[cC]/.test(s) && this.phase !== 'race') { m.seedBuf = ''; this.requestLobbies(); return; }
+    const seedKey = this.phase === 'race' ? null : /[dD]/.test(s) ? 'd' : /[rR]/.test(s) && this.lastRace ? 'r' : /[pP]/.test(s) ? 'p' : null;
     if (seedKey) {
-      if (seedKey === 'd') { this.daily = !this.daily; this.rematch = false; }
-      else { this.rematch = !this.rematch; this.daily = false; }
-      const restart = this.phase === 'countdown';
-      this.cancelCountdown();     // everyone sees which seed the race will use before it starts
-      if (restart) this.maybeCountdown();
-      this.requestLobbies();
+      // Daily excludes every other mode (only plain full races rank); rematch and a typed seed exclude each other.
+      if (seedKey === 'd') { this.daily = !this.daily; this.rematch = false; this.custom = null; this.sprint = false; }
+      else if (seedKey === 'r') { this.rematch = !this.rematch; this.daily = false; this.custom = null; }
+      else { this.sprint = !this.sprint; this.daily = false; }
+      this.modeChanged();
       return;
     }
     // One toggle per chunk: Enter may arrive as \r\n, and a pasted burst is one press.
@@ -187,6 +192,34 @@ class Room {
     m.sent.push(now);
     this.chat.push({ name: m.name, text });
     if (this.chat.length > CHAT_KEEP) this.chat.splice(0, this.chat.length - CHAT_KEEP);
+    this.requestLobbies();
+  }
+
+  // Everyone sees which seed and start the race will use before it starts.
+  modeChanged() {
+    const restart = this.phase === 'countdown';
+    this.cancelCountdown();
+    if (restart) this.maybeCountdown();
+    this.requestLobbies();
+  }
+
+  // Typing a custom seed: 1-4 hex digits, Backspace deletes, Enter sets it for the room
+  // (empty: back to a random seed), an Esc that ends a chunk cancels.
+  seedInput(m, s) {
+    if (m.esc === 1) { m.seedBuf = null; this.requestLobbies(); return; }
+    for (const ch of s) {
+      if (ch === '\r' || ch === '\n') {
+        const buf = m.seedBuf;
+        m.seedBuf = null;
+        if (this.phase === 'race') { this.requestLobbies(); return; }   // a race started while typing
+        this.custom = buf ? parseInt(buf, 16) : null;
+        if (this.custom !== null) { this.daily = false; this.rematch = false; }
+        this.modeChanged();
+        return;
+      }
+      if (ch === '\x7f' || ch === '\b') m.seedBuf = m.seedBuf.slice(0, -1);
+      else if (/[0-9a-fA-F]/.test(ch) && m.seedBuf.length < 4) m.seedBuf += ch.toUpperCase();
+    }
     this.requestLobbies();
   }
 
@@ -263,19 +296,22 @@ class Room {
     this.autoStartAt = 0;
     const date = utcDate(this.now());
     const daily = this.daily ? { date, build: this.buildId, seed: dailySeed(date) } : null;
-    const rematch = !daily && this.rematch && !!this.lastRace;
-    const seed = daily ? daily.seed : rematch ? this.lastRace.seed : this.nextSeed();
+    const custom = !daily && this.custom !== null;
+    const rematch = !daily && !custom && this.rematch && !!this.lastRace;
+    const seed = daily ? daily.seed : custom ? this.custom : rematch ? this.lastRace.seed : this.nextSeed();
+    const sprint = !daily && this.sprint ? SPRINT_DEPTH : 0;
     // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
-    this.race = { seed, daily, rematch, racers, startedAt: performance.now() };
+    this.race = { seed, daily, rematch, custom, sprint, racers, startedAt: performance.now() };
     for (const m of racers) {
       m.conn.write(BEL);            // go
       m.typing = null;
+      m.seedBuf = null;
       m.ready = false;
       m.result = null;
       m.frames = [];
       m.shown = null;
       m.game = new RaceGame({
-        build: this.build, seed: this.race.seed, race: true,
+        build: this.build, seed: this.race.seed, race: true, startDepth: sprint,
         colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
@@ -352,7 +388,7 @@ class Room {
     }
     if (this.race.racers.some(m => m.game)) return;
     this.lastResults = this.standings();
-    this.lastRace = { seed: this.race.seed, daily: this.race.daily };
+    this.lastRace = { seed: this.race.seed, daily: this.race.daily, custom: this.race.custom, sprint: this.race.sprint };
     this.save();
     this.race = null;
     this.phase = 'lobby';
@@ -367,8 +403,9 @@ class Room {
     const runs = this.lastResults.map(r => ({ fp: r.fp, handle: r.name, place: r.place, outcome: r.outcome, best: r.best, ms: r.ms, turns: r.turns, kills: r.kills }));
     try { this.store.recordRace(runs, this.race.daily); } catch (e) { console.error(`[versus] could not save race results: ${e.message}`); }
     // History: every racer, guests too, by handle only (no fingerprints).
-    const { seed, daily, rematch } = this.race;
-    const entry = { at: new Date(this.now()).toISOString(), build: this.buildId, seed, mode: daily ? 'daily' : rematch ? 'rematch' : 'random',
+    const { seed, daily, rematch, custom, sprint } = this.race;
+    const entry = { at: new Date(this.now()).toISOString(), build: this.buildId, seed, mode: daily ? 'daily' : custom ? 'custom' : rematch ? 'rematch' : 'random',
+      ...(sprint ? { sprint } : {}),   // start depth of a sprint race
       racers: runs.map(({ fp, handle, place, ...r }) => ({ place, handle, ...r, ranked: !!fp })) };
     try { this.store.logRace(entry); } catch (e) { console.error(`[versus] could not log the race: ${e.message}`); }
   }
@@ -579,14 +616,15 @@ class Room {
       lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ' ' + T.you : ''}`);
     }
     lines.push('');
-    if (!inRace) lines.push(this.daily ? T.seedDaily(utcDate(this.now())) : this.rematch && this.lastRace ? T.seedRematch(this.lastRace.seed) : T.seedRandom);
+    if (!inRace) lines.push(this.daily ? T.seedDaily(utcDate(this.now())) : this.custom !== null ? T.seedCustom(this.custom) : this.rematch && this.lastRace ? T.seedRematch(this.lastRace.seed) : T.seedRandom);
+    if (!inRace && this.sprint) lines.push(T.sprintOn(SPRINT_DEPTH));
     if (this.phase === 'countdown') lines.push(T.countdown(Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000))));
     else if (!inRace && this.autoStartAt) lines.push(T.autoStart(Math.max(1, Math.ceil((this.autoStartAt - Date.now()) / 1000))));
     else if (!inRace) lines.push(T.needAll);
     // Post-race table: one header and a row per racer (8 racers still fit in 31 rows).
     const last = this.lastResults && !inRace ? ['', T.lastHeader(this.lastRace), T.resultsHead, ...this.lastResults.map(r => T.resultsRow(r))] : [];
     const chat = this.chat.length ? ['', ...this.chat.map(c => `  ${T.chatLine(c.name, c.text)}`)] : [];
-    const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
+    const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : m.seedBuf !== null ? T.seedPrompt(m.seedBuf) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
     // Too tall for the window: the last race's lower places go first (the chronicle has them all), then old chat.
     const fits = () => lines.length + last.length + chat.length + tail.length <= Math.max(1, rows - 1);
     while (!fits() && last.length > 4) last.pop();
@@ -621,7 +659,7 @@ class Room {
       const c = r.chronicle || { loadout: [], splits: [], salvaged: 0, lost: 0, recycled: 0 };
       // 3 lines each (8 racers fit in 30 rows); each line fits the width on its own.
       lines.push(T.chronicleHead(r, c, width).slice(0, width));
-      lines.push(`   ${T.splits(c.splits, r.ms, width - 3)}`.slice(0, width));
+      lines.push(`   ${T.splits(c.splits, r.ms, width - 3, (this.lastRace && this.lastRace.sprint) || FULL_DEPTH)}`.slice(0, width));
       lines.push(`   ${T.loadout(c.loadout, width - 3)}`.slice(0, width));
     }
     lines.push('', T.viewKeys);
