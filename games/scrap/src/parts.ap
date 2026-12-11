@@ -21,10 +21,14 @@
 ;; prt_slot_kind    r0=slot          -> r0=PK_* that slot 0..NUM_SLOTS-1 accepts
 ;; prt_attach       r0=inv index     -> r0=slot attached to, or -1 (empty inventory entry). Uses the first free slot of the part's kind; if all are full, swaps with the
 ;;                   attached part of that kind with the lowest integrity ratio (ties → last slot; old part goes to the vacated inventory entry). prt_recalc.
+;; prt_attach_to    r0=inv index r1=slot -> r0=that slot, or -1 (empty entry, or the slot does not take the part's kind; nothing changed). Swaps like prt_attach. prt_recalc.
 ;; prt_attach_slot r0=inv index   -> r0=slot prt_attach would use (same rule, nothing changed), -1 empty entry
+;; prt_slot_ok      r0=inv index r1=slot -> r0=slot if that slot takes the entry's part kind, else -1 (empty entry, bad slot). Pure.
+;; prt_slot_count   r0=inv index     -> r0=number of loadout slots that take the entry's part kind, 0 empty entry
 ;; prt_preview      r0=inv index r1=buf -> r0=that slot, -1 empty entry (buf untouched). buf[PV_COUNT] = stat after attaching minus now (defs.ap PV_*):
 ;;                   weapon catalog deltas (an empty slot counts as zeros), derived stats via a trial prt_recalc, armor value, repair sign. Restores loadout,
 ;;                   derived stats, st_energy and st_repair_acc (no side effects)
+;; prt_preview_slot r0=inv index r1=buf r2=slot -> prt_preview for attaching into that slot (-1 = prt_attach_slot's pick); -1 if prt_slot_ok rejects it (buf untouched)
 ;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc.
 ;; prt_inv_add      r0=part r1=hp    -> r0=inventory index used, -1 inventory full
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
@@ -426,17 +430,85 @@ prt_sk_ok:
         ret
 
 ; ---- attach / detach / inventory --------------------------------------------
+prt_attach_to:
+        push r1
+        push r2
+        push lr
+        mov r2, r0              ; inv index
+        bl prt_slot_ok          ; r0 = slot r1, or -1
+        mov r1, r2
+        br prt_at_have
 prt_attach:
         push r1
+        push r2
         push lr
         mov r1, r0              ; inv index
         bl prt_attach_slot
+prt_at_have:
         cmp r0, -1
         bre prt_at_out
         bl prt_swap             ; r0=slot r1=inv
         bl prt_recalc
 prt_at_out:
         pop lr
+        pop r2
+        pop r1
+        ret
+
+; ---- prt_slot_ok (r0=inv index, r1=slot) -> r0=slot, or -1 when the entry is
+; empty or that slot does not take its kind. Pure.
+prt_slot_ok:
+        push r2
+        push lr
+        cmp r0, 0
+        brn prt_so_fail
+        cmp r0, NUM_INV
+        brlt prt_so_in
+        br prt_so_fail
+prt_so_in:
+        sll r0, SLOT_SHIFT
+        lea r2, st_inv
+        add r0, r0, r2
+        ldr r0, r0, S_PART
+        bl prt_kind             ; PART_NONE -> PK_NONE
+        cmp r0, PK_NONE
+        brz prt_so_fail
+        mov r2, r0
+        mov r0, r1
+        bl prt_slot_kind        ; out-of-range slot -> PK_NONE
+        cmp r0, r2
+        brnz prt_so_fail
+        mov r0, r1
+        br prt_so_out
+prt_so_fail:
+        mov r0, -1
+prt_so_out:
+        pop lr
+        pop r2
+        ret
+
+; ---- prt_slot_count (r0=inv index) -> r0=loadout slots that take its part, 0 empty
+prt_slot_count:
+        push r1
+        push r2
+        push lr
+        mov r2, 0
+        mov r1, NUM_SLOTS-1
+prt_sc_lp:
+        push r0
+        bl prt_slot_ok
+        cmp r0, -1
+        pop r0
+        bre prt_sc_next
+        add r2, r2, 1
+prt_sc_next:
+        sub r1, r1, 1
+        brn prt_sc_done
+        br prt_sc_lp
+prt_sc_done:
+        mov r0, r2
+        pop lr
+        pop r2
         pop r1
         ret
 
@@ -570,6 +642,16 @@ prt_as_out:
 ; real prt_recalc on the swapped loadout, then everything is put back
 ; (loadout, derived stats, st_energy, st_repair_acc), so it is side-effect free.
 prt_preview:
+        push r2
+        push lr
+        mov r2, -1
+        bl prt_preview_slot
+        pop lr
+        pop r2
+        ret
+
+; ---- prt_preview_slot (r0=inv index, r1=buf, r2=slot, -1 = prt_attach_slot's pick)
+prt_preview_slot:
         push r1
         push r2
         push r3
@@ -580,12 +662,20 @@ prt_preview:
         sub sp, sp, 8
         str r1, fp, -1          ; buf
         str r0, fp, -2          ; inv index
+        mov r1, r2
+        cmp r1, -1
+        bre prt_pv_auto
+        bl prt_slot_ok
+        br prt_pv_have
+prt_pv_auto:
         bl prt_attach_slot
+prt_pv_have:
         cmp r0, -1
         bre prt_pv_out
         str r0, fp, -3          ; slot
 
         ; zero buf
+        ldr r1, fp, -1
         mov r0, 0
         mov r2, PV_COUNT
 prt_pv_z:

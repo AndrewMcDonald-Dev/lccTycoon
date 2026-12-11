@@ -45,7 +45,7 @@ class Room {
     this.nextSeed = opts.seed || (() => crypto.randomInt(0, 0x10000));
     this.members = [];                // { conn, name, ready, game, result }
     this.phase = 'lobby';             // lobby | countdown | race
-    this.race = null;                 // { seed, racers: [member], startedAt }
+    this.race = null;                 // { seed, racers: [member], startedAt (performance.now() clock) }
     this.lastResults = null;
     this.lastRace = null;             // { seed, daily } of the race in lastResults
     this.countdownTimer = null;
@@ -224,7 +224,8 @@ class Room {
     const daily = this.daily ? { date, build: this.buildId, seed: dailySeed(date) } : null;
     const rematch = !daily && this.rematch && !!this.lastRace;
     const seed = daily ? daily.seed : rematch ? this.lastRace.seed : this.nextSeed();
-    this.race = { seed, daily, rematch, racers, startedAt: Date.now() };
+    // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
+    this.race = { seed, daily, rematch, racers, startedAt: performance.now() };
     for (const m of racers) {
       m.ready = false;
       m.result = null;
@@ -232,7 +233,7 @@ class Room {
       m.shown = null;
       m.game = new RaceGame({
         build: this.build, seed: this.race.seed, race: true,
-        colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols,
+        colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
@@ -540,8 +541,9 @@ class Room {
     else if (!inRace && this.autoStartAt) lines.push(T.autoStart(Math.max(1, Math.ceil((this.autoStartAt - Date.now()) / 1000))));
     else if (!inRace) lines.push(T.needAll);
     if (this.lastResults && !inRace) {
-      lines.push('', T.lastHeader(this.lastRace));
-      for (const r of this.lastResults) lines.push(`  ${r.place}. ${T.standing(r)}`);
+      // Post-race table: one header and a row per racer (8 racers still fit in 31 rows).
+      lines.push('', T.lastHeader(this.lastRace), T.resultsHead);
+      for (const r of this.lastResults) lines.push(T.resultsRow(r));
     }
     lines.push('', inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys);
     return lines;

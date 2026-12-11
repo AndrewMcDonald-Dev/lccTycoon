@@ -97,6 +97,7 @@ st_route:       .word ROUTE_STANDARD ; ROUTE_* deck of the current floor (picked
 st_hatch:       .word 0             ; depth-1 hatch: gate switches still to throw, 0 = open (the stairs work) — W: dungeon (per floor), actors (act_hatch_open); read: player, render kinds
 st_dirty:       .word 1             ; 1 = screen needs redraw this frame (cleared by main after ren_draw+ui_draw) — W: main, player
 st_autopick:    .word 0             ; 1 = stepping onto a part picks it up when a carried slot is free ('G' toggles; kept across games) — W: player
+st_eq_inv:      .word 0             ; inventory entry picked in MODE_EQUIP, attached in MODE_EQUIP_SLOT — W: player; read: ui
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon
 

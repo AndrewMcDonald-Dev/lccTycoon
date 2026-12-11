@@ -8,7 +8,9 @@
 ;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
-;   MODE_EQUIP  1-4 attach that inventory part, Esc cancel
+;   MODE_EQUIP  1-4 attach that inventory part, Esc cancel; when it would replace an attached
+;               part and 2+ slots take its kind → MODE_EQUIP_SLOT
+;   MODE_EQUIP_SLOT 1-8 attach it into that slot (other digits ignored), Esc cancel
 ;   MODE_REMOVE 1-8 detach that loadout slot, Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
 ;   MODE_HELP   any key closes
@@ -47,6 +49,8 @@
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
 ;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry → PR_NONE
+;; ply_equip_pick    r0=inv index  -> r0=PR_*  MODE_EQUIP choice: replaces an attached part and prt_slot_count >= 2 → st_eq_inv, MODE_EQUIP_SLOT, PR_NONE; else ply_equip
+;; ply_equip_to      r0=inv index r1=slot -> r0=PR_*  like ply_equip, via prt_attach_to (that slot)
 ;; ply_remove        r0=slot       -> r0=PR_*  prt_detach; detached → message, TIME_SWAP; empty slot / inventory full → message, PR_NONE
 ;; ply_drop          r0=inv index  -> r0=PR_*  itm_place on the player's tile (or nearby), prt_inv_clear, message, TIME_DROP; empty entry / no room → PR_NONE
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
@@ -212,6 +216,8 @@ ply_key:
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
+        cmp r3, MODE_EQUIP_SLOT
+        brz ply_k_deck_csi
         cmp r3, MODE_DECK
         brnz ply_k_arr_code
 ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the
@@ -263,9 +269,8 @@ ply_k_modes:
         ldr r1, r4, PLY_ST_MODE
         cmp r1, 0
         brn ply_k_cancel
-        cmp r1, MODE_LAST+1
-        brlt ply_k_mdisp
-        br ply_k_cancel
+        cmp r1, MODE_LAST
+        brgt ply_k_cancel
 ply_k_mdisp:
         lea r2, ply_mode_jt
         add r2, r2, r1
@@ -289,7 +294,7 @@ ply_k_do_quit:
 ; ---- inventory / loadout menus: digit '1'..max ------------------------------
 ply_k_equip:
         mov r2, NUM_INV
-        lea r3, ply_equip
+        lea r3, ply_equip_pick
         br ply_k_digit
 ply_k_remove:
         mov r2, NUM_SLOTS
@@ -329,6 +334,21 @@ ply_k_dig_ok:
         mov r1, MODE_MAP
         str r1, r4, PLY_ST_MODE
         blr r3
+        br ply_k_ret
+
+; ---- MODE_EQUIP_SLOT: digit '1'..'8' of a slot that takes the part --------
+ply_k_eq_slot:
+        mov r1, '1'
+        sub r1, r0, r1          ; slot (prt_slot_ok rejects out of range)
+        ld r0, st_eq_inv
+        bl prt_slot_ok
+        cmp r0, -1
+        bre ply_k_none          ; not a matching slot: stay in the menu
+        mov r1, MODE_MAP
+        str r1, r4, PLY_ST_MODE
+        mov r1, r0
+        ld r0, st_eq_inv
+        bl ply_equip_to
         br ply_k_ret
 
 ; ---- MODE_TARGET: Tab / ] next, [ prev, f / Enter fire ----------------------
@@ -1542,11 +1562,54 @@ ply_pk_ret:
         pop r1
         ret
 
+; ---- MODE_EQUIP pick (r0=inv index) -> r0=PR_*. The part would replace an
+; attached one and 2+ slots take its kind → st_eq_inv, MODE_EQUIP_SLOT,
+; PR_NONE; otherwise ply_equip (the automatic slot).
+ply_equip_pick:
+        push r1
+        push r2
+        push lr
+        mov r1, r0
+        bl prt_attach_slot
+        cmp r0, 0
+        brn ply_ep_auto
+        sll r0, SLOT_SHIFT
+        lea r2, st_slots
+        add r0, r0, r2
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brz ply_ep_auto         ; a free slot: nothing is replaced
+        mov r0, r1
+        bl prt_slot_count
+        cmp r0, 2
+        brlt ply_ep_auto
+        st r1, st_eq_inv
+        lea r2, st_game_state
+        mov r0, MODE_EQUIP_SLOT
+        str r0, r2, PLY_ST_MODE
+        mov r0, PR_NONE
+        br ply_ep_ret
+ply_ep_auto:
+        mov r0, r1
+        bl ply_equip
+ply_ep_ret:
+        pop lr
+        pop r2
+        pop r1
+        ret
+
 ; ---- equip (attach) carried part at inv index -------------------------------
+; ply_equip_to (r0=inv index, r1=slot) -> r0=PR_*: same, into that slot
+ply_equip_to:
+        push r1
+        push lr
+        bl prt_attach_to
+        br ply_eq_have
 ply_equip:
         push r1
         push lr
         bl prt_attach           ; r0 = slot 0..NUM_SLOTS-1, or -1
+ply_eq_have:
         cmp r0, 0
         brn ply_eq_empty
         bl ply_clear_hold
@@ -2068,6 +2131,7 @@ ply_mode_jt:
         .word ply_k_bay_slot
         .word ply_k_bay_part
         .word ply_k_deck
+        .word ply_k_eq_slot
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP

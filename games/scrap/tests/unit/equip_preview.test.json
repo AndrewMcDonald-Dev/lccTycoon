@@ -232,7 +232,7 @@
     },
     {
       "name": "equipping lands in the previewed slots (Pulse Rifle replaces slot 6 Scatter, Strut Legs replace the damaged slot 2 legs)",
-      "keys": "a e 1 e 2",
+      "keys": "a e 1 6 e 2 2",
       "expect": {
         "status": "frames-complete",
         "memory": {
