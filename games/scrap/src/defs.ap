@@ -497,9 +497,12 @@
         .define SCORE_DEPTH     100     ; per depth climbed above 10
         .define SCORE_KILL      10      ; per robot destroyed
         .define SCORE_WIN       1000    ; reaching the surface
+        .define SCORE_QUIET     50      ; per floor left by the stairs before any reinforcement wave (st_quiet_floors)
+        .define SCORE_FAST      1500    ; fast-win bonus on a win: max(0, SCORE_FAST - st_turn)
+        .define SCORE_KILL_CAP  2876    ; kills counted in the score: (32767 - 1000 - 1000 - 10*SCORE_QUIET - SCORE_FAST)/SCORE_KILL keeps it 16-bit
         .define START_DEPTH     10
         .define KILL_TYPES      12      ; st_kill_types entries: EN_NONE..EN_HATCH
-        .define RUN_STATS_SIZE  24      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked): words main_new_game zeroes
+        .define RUN_STATS_SIZE  25      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked) + 1 (st_quiet_floors): words main_new_game zeroes
         .define RACE_SALT       251     ; versus race: floor seed = st_seed + depth*RACE_SALT + st_route*ROUTE_SALT (main_race_seed)
 
 ; ---- forked climb: st_route, the deck picked on the stairs (MODE_DECK) ----------------

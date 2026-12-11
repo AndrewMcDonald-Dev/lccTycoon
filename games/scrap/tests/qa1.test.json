@@ -51,13 +51,14 @@
           "st_kills": 20,
           "st_death_cause": 10,
           "st_turn": 468,
+          "st_quiet_floors": 4,
           "st_stat_salvaged": 6
         },
         "screen": {
           "contains": [
             "CORE DESTROYED",
             "Destroyed by: Kiln Warden at Depth 6",
-            "FINAL SCORE:            600"
+            "FINAL SCORE:            800"
           ]
         },
         "frames": [

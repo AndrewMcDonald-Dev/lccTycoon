@@ -631,19 +631,52 @@
       "keys": "w _10 Q",
       "expect": {
         "status": "halted",
-        "memory": { "drv_ret": 0, "drv_score": 2120 },
+        "memory": { "drv_ret": 0, "drv_score": 3310 },
         "screen": {
           "contains": [
             "SURFACE REACHED!",
             "VICTORY",
             "Shallowest Depth:       Surface",
-            "2120",
-            "scoring:  10 depths x 100 + 12 kills x 10 + win 1000"
+            "FINAL SCORE:            3310",
+            "scoring:  10 depths x 100 + 12 kills x 10 + win 1000",
+            "+ fast win 1190"
           ],
           "notContains": [
             "Shallowest Depth:       0",
-            "Depth 0"
+            "Depth 0",
+            "quiet floors"
           ]
+        }
+      }
+    },
+    {
+      "name": "score bonuses worst case: 32767 kills (capped at SCORE_KILL_CAP 2876), 10 quiet floors, win in 0 turns -> 32760, no 16-bit wrap; terms sum to it",
+      "keys": "x _10 Q",
+      "expect": {
+        "status": "halted",
+        "memory": { "drv_ret": 0, "drv_score": 32760 },
+        "screen": {
+          "contains": [
+            "FINAL SCORE:            32760",
+            "scoring:  10 depths x 100 + 2876 kills x 10 + win 1000",
+            "+ 10 quiet floors x 50 + fast win 1500"
+          ]
+        }
+      }
+    },
+    {
+      "name": "score bonuses slow win: st_turn 1600 >= SCORE_FAST gives no fast-win term; 3 quiet floors x 50 still count",
+      "keys": "q _10 Q",
+      "expect": {
+        "status": "halted",
+        "memory": { "drv_ret": 0, "drv_score": 2270 },
+        "screen": {
+          "contains": [
+            "FINAL SCORE:            2270",
+            "scoring:  10 depths x 100 + 12 kills x 10 + win 1000",
+            "+ 3 quiet floors x 50"
+          ],
+          "notContains": ["fast win"]
         }
       }
     },
