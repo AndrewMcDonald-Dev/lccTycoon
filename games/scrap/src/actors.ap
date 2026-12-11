@@ -9,7 +9,7 @@
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; act_init         ()                  -> -        new game: act_clear and zero st_alarm/st_alarm_acc/st_alarm_waves
-;; act_clear        ()                  -> -        free every enemy record (E_TYPE = EN_NONE)
+;; act_clear        ()                  -> -        free every enemy record (E_TYPE = EN_NONE), zero every st_wrecks record and restart the wreck ring at record 0
 ;; act_spawn_floor  r0=depth            -> -        reset floor alarm (st_alarm, st_alarm_acc, st_alarm_waves = 0), then spawn SPAWN_BASE + (11-depth)/2 hostile enemies (types whose
 ;;                   ET_DHI >= depth >= ET_DLO, by ET_WEIGHT) plus one EN_TINKER, on random floor tiles (dun_random_floor) not in st_start_room and >= SPAWN_SAFE from the player, never two on one tile.
 ;;                   Before those, spawns the st_specials guards (defs.ap SK_*) at any depth: SK_TURRETS EN_WATCHERs at room offsets (RM_W-2, RM_H-2) and (1, 1); SK_VAULT an EN_WATCHER
@@ -39,7 +39,7 @@
 ;;                   On reaching 0: dun_set(stairs, T_STAIRS) refreshes its look, posts the unsealed message (A_GOOD)
 ;; act_type_info    r0=type             -> r0=address of the type record, 0 if invalid
 ;; act_name         r0=index            -> r0=name string of that enemy's type
-;; act_kill         r0=index            -> -        free the record (combat calls it after drops)
+;; act_kill         r0=index            -> -        free the record (combat calls it after drops) and, if it held a robot, record a wreck at its (E_X, E_Y) in the st_wrecks ring (oldest overwritten)
 ;; act_alert        r0=index            -> -        alert a living enemy to (st_px,st_py): E_TX=st_px, E_TY=st_py, E_ALERT=ALERT_TURNS; if ES_IDLE switch to ES_HUNT (AI_WORKER → ES_FLEE)
 ;; act_next_visible r0=from r1=dir      -> r0=index of the next enemy (any type) on a fov_visible tile after index `from` in pool order (r1 = +1 / -1, wrapping); from = -1 →
 ;;                   the nearest visible enemy (preferring hostile over AI_WORKER); -1 if none visible
@@ -57,7 +57,9 @@ act_p_px1:        .word st_px       ; +0: st_px, +1: st_py
 act_p_bfsval1:    .word act_bfs_valid
 act_p_bfsbok1:    .word act_bfs_border_ok
 act_p_snone:      .word act_s_none
-act_c_pool_words: .word MAX_ENEMIES*ENEMY_SIZE
+act_c_pool_words: .word MAX_ENEMIES*ENEMY_SIZE+MAX_WRECKS*WRECK_SIZE ; st_enemies + st_wrecks (contiguous)
+act_p_wrecks1:    .word st_wrecks
+act_wreck_head:   .word 0         ; next st_wrecks record to write, 0..MAX_WRECKS-1
 
 ; =====================================================================
 ; Initialization, pool clearing, lookup & kill
@@ -98,6 +100,7 @@ act_clr_lp:
         add r0, r0, 8
         sub r2, r2, 8
         brp act_clr_lp
+        st r1, act_wreck_head   ; wreck ring restarts at record 0
         ld r0, act_p_bfsval1
         str r1, r0, 0           ; act_bfs_valid = 0
         ld r0, act_p_bfsbok1
@@ -160,8 +163,25 @@ act_kill:
         sll r0, ENEMY_SHIFT
         ld r1, act_p_enemies1
         add r1, r1, r0
+        ldr r0, r1, E_TYPE
+        cmp r0, EN_NONE
+        brz act_kl_done         ; already free: no wreck
         mov r0, EN_NONE
         str r0, r1, E_TYPE
+        ; wreck at (E_X, E_Y): overwrite the oldest st_wrecks record
+        push r2
+        ld r0, act_wreck_head
+        add r2, r0, 1
+        and r2, r2, MAX_WRECKS-1
+        st r2, act_wreck_head
+        add r0, r0, r0          ; x WRECK_SIZE
+        ld r2, act_p_wrecks1
+        add r2, r2, r0
+        ldr r0, r1, E_X
+        str r0, r2, W_X
+        ldr r0, r1, E_Y
+        str r0, r2, W_Y
+        pop r2
 act_kl_done:
         pop r1
         pop r0

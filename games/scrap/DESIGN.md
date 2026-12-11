@@ -240,12 +240,13 @@ the robot types are `act_types` in actors.ap.
 | Conduit Works | 7–4 | single-line cyan (`─│`) | `·` gray | yellow | gray | white `:` grating / cyan `∙` cable studs |
 | Intake Shafts | 3–1 | bright-white double-H / single-V (`═│`) | `·` white | bright cyan | green | gray `∙` grit / green `"` moss tufts |
 
+- **Robot wrecks (`st_wrecks`):** `act_kill` records each destroyed robot's `(E_X, E_Y)` in a 16-entry ring (`MAX_WRECKS` = 16, oldest overwritten, cleared with the floor in `act_clear`). Rendered as a dark-red `%` (`GL_WRECK|A_WRECK`) only on visible plain `T_FLOOR` tiles, beneath items, robots, and the player; stairs, doors, rubble, fixtures, and remembered tiles are unaffected.
 - **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions). That keeps wall joins current after door open/close, tread door-smashing, and Sapper blast breaches without extra work. A plain-ASCII fallback tile set is deliberately deferred to issue #13 (host-side glyph packs).
 
 ## Part catalog
 
 Tier 1 appears from depth 10, tier 2 from depth 7 (TIER2_DEPTH), tier 3 from depth 3
-(TIER3_DEPTH). Floor glyph by kind: propulsion `=`, power `*`, weapon `/`, utility `&`.
+(TIER3_DEPTH). Floor glyph by kind: propulsion `=`, power `*`, weapon `/`, utility `&`, broken scrap `~` (gray).
 Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 
 | id | Name | Kind | Tier | HP | Cover | Stats |
@@ -276,6 +277,8 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 24 | Jolt Caster | weapon | 2 | 14 | 3 | 1-3, range 5, energy 3, acc 75, stun (`WFX_STUN`, once per action) |
 | 25 | Barrier Grid | utility shield | 2 | 12 | 1 | absorbs up to 3/hit (`SHIELD_COST` 2 energy/pt) |
 | 26 | Salvage Rig | utility salvage | 1 | 10 | 1 | +25% drop chance; drops at 75-100% integrity |
+
+Catalog id 27 (`PT_SCRAP`, `PART_ID_MAX` = 27) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (26), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
 
 See "v2 features" below for stun, barrier absorption, and salvage drop rules. Starting
 loadout: 2× Stub Legs, Cell Pack, Rivet Gun, Spark Prod. That gives move 100,
@@ -535,7 +538,7 @@ digits highlight in `A_SELECT` like `MODE_EQUIP`/`MODE_DROP`, and each carried r
 shows `core +N` (`prt_recycle_heal`: the heal recycling it would give now, `A_GOOD`; `+0` in
 `A_DIM` when the core is full); the help bar
 (`RECYCLE: 1-4 scrap carried part for core HP   Esc cancel`) and `?` overlay both list
-it. Spare parts now double as emergency repair material: carry, attach, or scrap.
+it. Spare parts now double as emergency repair material: carry, attach, or scrap. Broken **Scrap** (`PT_SCRAP`, tier 0, 1/1) dropped from destroyed attached parts cannot be attached (`e` refuses at no time cost); it recycles for core `+3` (`1 + RECYCLE_BASE`) and repairs `+6` integrity at a service bay (`BAY_MULT × 3`).
 
 ### Service bays (`a`, `MODE_BAY_SLOT` / `MODE_BAY_PART`)
 

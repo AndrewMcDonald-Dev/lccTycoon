@@ -8,6 +8,7 @@
 ;          in the depth band's tile set (Slag Vaults 10-8, Conduit Works 7-4,
 ;          Intake Shafts 3-1): FOV_VISIBLE → band glyph + color;
 ;          FOV_KNOWN only → same glyph in A_MEMORY; unknown → blank
+;   wrecks GL_WRECK|A_WRECK for each st_wrecks record on a visible T_FLOOR tile
 ;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
 ;   enemies on visible tiles: ET_CELL of the type, A_STUN_BG for stunned robots (EF_STUNNED),
@@ -178,6 +179,34 @@ ren_items:
         add fp, sp, 4           ; restore frame pointer after Layer 1
         lea r0, st_fov
         str r0, fp, -1          ; cache st_fov ptr for ren_vis_addr
+
+        ; ---- Layer 1b: robot wrecks on visible T_FLOOR tiles (under items and robots)
+        lea r4, st_wrecks
+        mov r3, MAX_WRECKS
+ren_wr_lp:
+        ldr r0, r4, W_X
+        ldr r1, r4, W_Y
+        mov r2, r1
+        sll r2, MAP_SHIFT
+        add r2, r2, r0
+        ld r0, ren_p_map
+        add r2, r2, r0
+        ldr r2, r2, 0
+        and r2, r2, T_KIND_MASK
+        cmp r2, T_FLOOR
+        brnz ren_wr_next        ; stairs, doors, rubble, fixtures (and unused (0,0)) keep their glyph
+        ldr r0, r4, W_X
+        ldr r2, fp, -1
+        bl ren_vis_addr         ; r0 = cell ptr if visible in the viewport, else 0
+        cmp r0, 0
+        brz ren_wr_next
+        ld r1, ren_c_wreck
+        str r1, r0, 0
+ren_wr_next:
+        add r4, r4, WRECK_SIZE
+        sub r3, r3, 1
+        brp ren_wr_lp
+
         lea r0, st_item_seen
         mov r2, MAX_ITEMS
         add r0, r0, r2          ; base + MAX_ITEMS; &st_item_seen[i] = (base+MAX_ITEMS) - r3
@@ -1097,3 +1126,5 @@ ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY
+ren_c_wreck:    .word GL_WRECK|A_WRECK
+ren_p_map:      .word st_map

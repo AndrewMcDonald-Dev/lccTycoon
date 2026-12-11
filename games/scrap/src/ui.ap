@@ -1286,6 +1286,13 @@ ui_deq_row:
         add r2, r2, r3          ; carried digit
         cmp r0, -1
         brnz ui_deq_full
+        ldr r0, fp, -4          ; -1 (MODE_EQUIP only): carried PT_SCRAP or empty entry
+        sll r0, SLOT_SHIFT
+        lea r3, st_inv
+        add r0, r0, r3
+        ldr r0, r0, S_PART
+        cmp r0, PART_NONE
+        brnz ui_deq_noatt       ; carried but no slot takes it (PT_SCRAP)
         mov r3, A_DIM>>8        ; empty entry: dim "<digit> -"
         sll r3, 8
         or r2, r3
@@ -1334,6 +1341,17 @@ ui_deq_sattr:
         bl ui_put_str_n
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
+ui_deq_noatt:
+        mov r3, A_SELECT>>8
+        sll r3, 8
+        or r2, r3
+        str r2, r1, 0           ; digit (r1 = row pointer)
+        lea r2, ui_s_eq_noatt
+        add r0, r1, UI_EQ_NAME
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        br ui_deq_next
 ui_deq_slot_empty:
         lea r2, ui_s_eq_empty
         add r0, r1, UI_EQ_NAME
@@ -2012,7 +2030,7 @@ ui_ptbl_attrs:
 ; ---- helper: ui_kind_char (r0=PK_*) -> r0='P'|'E'|'W'|'U'|'?' -------
 ui_kind_char:
         push r1
-        cmp r0, PK_PROP
+        cmp r0, PK_NONE         ; PK_NONE = broken scrap (PT_SCRAP) -> GL_SCRAP
         brlt ui_kc_unk
         cmp r0, PK_UTIL
         brgt ui_kc_unk
@@ -2154,12 +2172,15 @@ ui_dps_done:
         .pool
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
-; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat.
+; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat; nothing for PK_NONE (scrap has no stat).
 ui_put_bracket_stat:
         push r1
         push r2
         push r3
         push lr
+        ldr r1, r4, P_KIND
+        cmp r1, PK_NONE
+        brz ui_pbs_out
         mov r3, A_DIM>>8
         sll r3, 8
         mov r1, '['
@@ -2186,6 +2207,7 @@ ui_put_bracket_stat:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
+ui_pbs_out:
         pop lr
         pop r3
         pop r2
@@ -2577,8 +2599,12 @@ ui_dt_lseen:
         ldr r0, fp, -1
         mov r1, SCR_COLS
         add r0, r0, r1
+        mov r1, r0
         bl ui_put_bracket_stat
+        cmp r0, r1
+        brz ui_dt_lb_none       ; nothing drawn (scrap): no gap
         add r0, r0, 2
+ui_dt_lb_none:
         ldr r2, fp, -5
         mov r3, A_TEXT>>8
         sll r3, 8
@@ -3892,7 +3918,7 @@ ui_slot_letters:
         .word 'U'
 
 ui_kind_chars:
-        .word '?'
+        .word GL_SCRAP
         .word 'P'
         .word 'E'
         .word 'W'
@@ -4372,5 +4398,6 @@ ui_pv_tbl:
         .word PV_REPAIR|(UI_PVF_SIGN<<8)
 ui_s_eq_hdr:    .pstring "-- Equip preview --"
 ui_s_eq_empty:  .pstring "empty"
+ui_s_eq_noatt:  .pstring "can't attach"
 ui_s_eqs_hdr:   .pstring "-- Replace slot --"
 ui_s_eq_same:   .pstring "same stats"
