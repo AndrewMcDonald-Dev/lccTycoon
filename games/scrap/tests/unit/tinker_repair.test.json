@@ -2,7 +2,7 @@
   "game": "tinker_repair_driver.ap",
   "scenarios": [
     {
-      "name": "Tinkers repair an adjacent damaged robot (+3, capped), not at range 2, not themselves, not full-hp robots, not the player; visible repair posts a message",
+      "name": "Tinkers repair an adjacent damaged robot (+3, capped), not at range 2, not themselves, not full-hp robots, not the player; an elite heals past ET_HP to act_max_hp; visible repair posts a message",
       "frames": 10,
       "expect": {
         "status": "halted",
@@ -20,7 +20,8 @@
           "drv_e_ret": -1,
           "drv_e_hp": 12,
           "drv_f_hp": 8,
-          "drv_f_core_d": 0
+          "drv_f_core_d": 0,
+          "drv_g_hp": 18
         },
         "screen": { "contains": ["Tinker repairs Scuttler."] }
       }

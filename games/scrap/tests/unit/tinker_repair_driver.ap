@@ -7,6 +7,7 @@
 ;   D  a damaged Tinker alone does not repair itself.
 ;   E  a full-hp neighbour is not repaired: act_repair returns -1.
 ;   F  the player standing next to the Tinker is never repaired (st_core_hp unchanged).
+;   G  an elite Scuttler (EF_ELITE, max 18) at 16 heals past ET_HP and caps at act_max_hp (18).
         .include "../../main.ap"
         .start drv_start
 
@@ -122,6 +123,28 @@ drv_start:
         st r0, drv_e_ret
         ldr r1, r4, E_HP
         st r1, drv_e_hp
+
+; ---- G: elite heals above ET_HP, capped at act_max_hp ----------------------------------
+        bl act_clear
+        mov r0, EN_TINKER
+        mov r1, 10
+        mov r2, 10
+        bl drv_spawn0
+        st r0, drv_tink
+        mov r0, EN_SCUTTLER
+        mov r1, 11
+        mov r2, 10
+        bl drv_spawn0
+        ldr r1, r4, E_FLAGS
+        mov r2, EF_ELITE
+        or r1, r2
+        str r1, r4, E_FLAGS
+        mov r1, 16
+        str r1, r4, E_HP
+        ld r0, drv_tink
+        bl act_repair
+        ldr r1, r4, E_HP
+        st r1, drv_g_hp
 
 ; ---- F: player adjacent, damaged core; Scuttler adjacent too (visible: message) --------
         bl act_clear
@@ -255,3 +278,4 @@ drv_e_hp:       .word -1
 drv_f_core0:    .word -1
 drv_f_hp:       .word -1
 drv_f_core_d:   .word -1
+drv_g_hp:       .word -1

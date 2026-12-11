@@ -21,7 +21,7 @@
           },
           {
             "frame": 6,
-            "screen": { "contains": ["RECYCLE: 1-4 scrap carried part for core HP   Esc cancel", "1 U Salvage Rig  core +0     9/10"] },
+            "screen": { "contains": ["RECYCLE: scrap 1-4 carried or 0 floor for core HP   Esc cancel", "1 U Salvage Rig  core +0     9/10"] },
             "colors": { "matches": ["^.{64}Kk C w{11}  K{7}     wKKK"] }
           },
           {
@@ -30,7 +30,7 @@
           },
           {
             "frame": 8,
-            "screen": { "contains": ["R 1-4              Recycle carried part for core HP"] }
+            "screen": { "contains": ["R 0-4              Recycle for core HP (0 = floor)"] }
           },
           {
             "frame": 131,
@@ -59,7 +59,7 @@
         "frames": [
           {
             "frame": 36,
-            "screen": { "contains": ["RECYCLE: 1-4 scrap carried part for core HP   Esc cancel", "1 W Rivet Gun    core +1     10/12"] },
+            "screen": { "contains": ["RECYCLE: scrap 1-4 carried or 0 floor for core HP   Esc cancel", "1 W Rivet Gun    core +1     10/12"] },
             "colors": { "matches": ["^.{64}Kk C w{9}    K{6}G     wwKKK"] }
           },
           {
