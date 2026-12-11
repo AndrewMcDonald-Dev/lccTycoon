@@ -26,7 +26,7 @@
 ;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
 ;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
-;;                   menu highlights and MODE_HELP/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
+;;                   menu highlights and MODE_HELP/MODE_HELP2 (robot + part legend)/MODE_LOG overlays by st_mode; in MODE_MAP while st_banner > 0, a depth banner on map row 0
 ;;                   ("═══ DEPTH n · <band name> ═══": SLAG VAULTS 10-8, CONDUIT WORKS 7-4, INTAKE SHAFTS 3-1); MODE_QUIT help row reads "Quit? y = yes, any other key = no"; MODE_DECK help row offers the two decks;
 ;;                   energy row adds "+<st_regen>/t"; move cost is A_BAD + "!" when slots 0/1 hold no propulsion; alarm "Alarm <pts> <bar> <ALARM_MAX-pts>t" (Loadout header col 15)
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
@@ -693,9 +693,14 @@ ui_draw_nobanner:
         brz ui_draw_do_help
         cmp r0, MODE_LOG
         brz ui_draw_do_log
+        add r0, r0, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r0 is free after
+        brz ui_draw_do_help2
         br ui_draw_done
 ui_draw_do_help:
         bl ui_draw_help_overlay
+        br ui_draw_done
+ui_draw_do_help2:
+        bl ui_draw_help2_overlay
         br ui_draw_done
 ui_draw_do_log:
         bl ui_draw_log_overlay
@@ -3357,7 +3362,8 @@ ui_draw_help_row:
         ldr r1, r1, UI_ST_MODE
         cmp r1, 0
         brn ui_dhr_def
-        cmp r1, MODE_LAST
+        mov r2, MODE_LAST
+        cmp r1, r2
         brgt ui_dhr_def
         br ui_dhr_ok
 ui_dhr_def:
@@ -3395,6 +3401,71 @@ ui_draw_help_overlay:
         bl ui_dbox
         lea r4, ui_help_lines
         bl ui_draw_ptbl
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+; ---- help overlay page 2 (MODE_HELP2): robot legend + part legend ----
+; Same box as page 1. Robot rows 2.. come from the actors type table
+; (act_type_info: ET_CELL glyph+color, ET_NAME); the trait text and the
+; part rows are ui tables (ui_help2_lines, ui_help2_cells).
+ui_draw_help2_overlay:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, OVL_HELP_ROW
+        mov r1, OVL_HELP_COL
+        mov r2, OVL_HELP_ROWS
+        mov r3, OVL_HELP_COLS
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        mov r4, A_LABEL>>8
+        sll r4, 8
+        bl ui_dbox
+        lea r4, ui_help2_lines
+        bl ui_draw_ptbl
+        mov r4, 1               ; robot type 1..ETYPE_COUNT on row 1+type
+ui_dh2_robot:
+        mov r0, r4
+        bl act_type_info
+        cmp r0, 0
+        brz ui_dh2_next
+        mov r2, r0              ; type record
+        add r0, r4, 1
+        mov r1, 7
+        bl ui_cell_addr
+        ldr r1, r2, ET_CELL
+        str r1, r0, 0           ; glyph in its own color
+        add r0, r0, 2
+        ldr r2, r2, ET_NAME
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_str
+ui_dh2_next:
+        add r4, r4, 1
+        cmp r4, ETYPE_COUNT
+        brlt ui_dh2_robot
+        brz ui_dh2_robot
+        lea r4, ui_help2_cells  ; part glyphs: (screen offset, cell) pairs, ended by -1
+ui_dh2_cell:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn ui_dh2_done
+        lea r1, st_cells
+        add r0, r0, r1
+        ldr r1, r4, 1
+        str r1, r0, 0
+        add r4, r4, 2
+        br ui_dh2_cell
+ui_dh2_done:
         pop lr
         pop r4
         pop r3
@@ -4275,6 +4346,7 @@ ui_help_tbl:
         .word ui_s_help_bay_part
         .word ui_s_help_deck
         .word ui_s_help_eq_slot
+        .word ui_s_help_help2
 
 ui_auto_strs:
         .word ui_sa_run
@@ -4373,6 +4445,78 @@ ui_help_lines:
         .word ui_sh_l16
         .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
         .word ui_sh_l17
+        .word -1
+
+; Help page 2 text (robot glyphs + names are drawn from act_types)
+ui_help2_lines:
+        .word (UIA_TITLE<<12)|(0*SCR_COLS+18)
+        .word ui_sh2_title
+        .word (UIA_LABEL<<12)|(1*SCR_COLS+5)
+        .word ui_sh2_robots
+        .word (UIA_DIM<<12)|(2*SCR_COLS+22)
+        .word ui_sh2_t1
+        .word (UIA_DIM<<12)|(3*SCR_COLS+22)
+        .word ui_sh2_t2
+        .word (UIA_DIM<<12)|(4*SCR_COLS+22)
+        .word ui_sh2_t3
+        .word (UIA_DIM<<12)|(5*SCR_COLS+22)
+        .word ui_sh2_t4
+        .word (UIA_DIM<<12)|(6*SCR_COLS+22)
+        .word ui_sh2_t5
+        .word (UIA_DIM<<12)|(7*SCR_COLS+22)
+        .word ui_sh2_t6
+        .word (UIA_DIM<<12)|(8*SCR_COLS+22)
+        .word ui_sh2_t7
+        .word (UIA_DIM<<12)|(9*SCR_COLS+22)
+        .word ui_sh2_t8
+        .word (UIA_DIM<<12)|(10*SCR_COLS+22)
+        .word ui_sh2_t9
+        .word (UIA_DIM<<12)|(11*SCR_COLS+22)
+        .word ui_sh2_t10
+        .word (UIA_DIM<<12)|(12*SCR_COLS+22)
+        .word ui_sh2_t11
+        .word (UIA_DIM<<12)|(13*SCR_COLS+7)
+        .word ui_sh2_elite
+        .word (UIA_LABEL<<12)|(14*SCR_COLS+5)
+        .word ui_sh2_parts
+        .word (UIA_TEXT<<12)|(15*SCR_COLS+9)
+        .word ui_sh2_p1
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+9)
+        .word ui_sh2_p2
+        .word (UIA_TEXT<<12)|(17*SCR_COLS+9)
+        .word ui_sh2_p3
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+9)
+        .word ui_sh2_p4
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+9)
+        .word ui_sh2_p5
+        .word (UIA_TEXT<<12)|(20*SCR_COLS+9)
+        .word ui_sh2_p6
+        .word (UIA_DIM<<12)|(21*SCR_COLS+9)
+        .word ui_sh2_p7
+        .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
+        .word ui_sh2_close
+        .word -1
+
+; Help page 2 part glyphs: (row*SCR_COLS + col, cell) pairs, ended by -1
+ui_help2_cells:
+        .word 15*SCR_COLS+7
+        .word GL_PROP|A_TIER1
+        .word 16*SCR_COLS+7
+        .word GL_POWER|A_TIER1
+        .word 17*SCR_COLS+7
+        .word GL_WEAPON|A_TIER1
+        .word 18*SCR_COLS+7
+        .word GL_UTIL|A_TIER1
+        .word 19*SCR_COLS+7
+        .word GL_SCRAP|A_SCRAP
+        .word 20*SCR_COLS+7
+        .word GL_WRECK|A_WRECK
+        .word 21*SCR_COLS+20
+        .word GL_WEAPON|A_TIER1
+        .word 21*SCR_COLS+21
+        .word GL_WEAPON|A_TIER2
+        .word 21*SCR_COLS+22
+        .word GL_WEAPON|A_TIER3
         .word -1
 
 ; Title screen text table: ((UIA_* << 12) | (row*SCR_COLS + col), pstr)
@@ -4546,7 +4690,8 @@ ui_s_help_equip:  .pstring "EQUIP: attach 1-4 carried or 0 floor   d=dmg r=range
 ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
-ui_s_help_help:   .pstring "HELP: press any key to close"
+ui_s_help_help:   .pstring "HELP (1/2): ? robots & parts   any other key closes"
+ui_s_help_help2:  .pstring "HELP (2/2): press any key to close"
 ui_s_help_quit:   .pstring "Quit? y = yes, any other key = no"
 ui_s_help_look:   .pstring "LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f/Enter target  t travel  Esc/; exit"
 ui_s_help_log:    .pstring "LOG: press any key to close"
@@ -4656,7 +4801,30 @@ ui_sh_l14:        .pstring "  f or Enter / Esc   Fire ranged / Cancel"
 ui_sh_l14b:       .pstring "  ; / m              Look cursor / Message log"
 ui_sh_l15:        .pstring "  Parts absorb hits. Empty slots expose your core!"
 ui_sh_l16:        .pstring "  Q+y quits.  Parts: = prop * pwr / wpn & util"
-ui_sh_l17:        .pstring "            Press any key to close help"
+ui_sh_l17:        .pstring "    ? for robots & parts  |  Any other key closes"
+ui_sh2_title:     .pstring " SCRAPCORE - ROBOTS & PARTS "
+ui_sh2_robots:    .pstring "ROBOTS"
+ui_sh2_t1:        .pstring "fast, fragile melee drone"
+ui_sh2_t2:        .pstring "steady melee crawler"
+ui_sh2_t3:        .pstring "ranged, keeps its distance"
+ui_sh2_t4:        .pstring "turret, raises alarm on sight"
+ui_sh2_t5:        .pstring "slow tank, heavy melee"
+ui_sh2_t6:        .pstring "fast ranged hunter, long sight"
+ui_sh2_t7:        .pstring "flees; repairs adjacent robots"
+ui_sh2_t8:        .pstring "melee, drains energy on hit"
+ui_sh2_t9:        .pstring "arms up close; blasts on death"
+ui_sh2_t10:       .pstring "depth 6; strikes, tier-3 drop"
+ui_sh2_t11:       .pstring "depth 1; strikes, seals hatch"
+ui_sh2_elite:     .pstring "Green background = elite (+50% HP, 100% drop rate)"
+ui_sh2_parts:     .pstring "PARTS ON THE FLOOR"
+ui_sh2_p1:        .pstring "P  propulsion: move speed, evade, terrain"
+ui_sh2_p2:        .pstring "E  power: energy capacity and regen"
+ui_sh2_p3:        .pstring "W  weapon: ranged (f / F) or melee (bump)"
+ui_sh2_p4:        .pstring "U  utility: armor, shields, sensors, repair"
+ui_sh2_p5:        .pstring "scrap: broken; recycle (R) or use at a bay"
+ui_sh2_p6:        .pstring "wreck: where a robot was destroyed"
+ui_sh2_p7:        .pstring "tiers 1-3:     (white, cyan, magenta)"
+ui_sh2_close:     .pstring "             Press any key to close help"
 ui_st_frame_hdr:  .pstring " [ SUB-COMPLEX DEPTH 10 ] "
 ui_st_sub:        .pstring "---  SCRAPCORE  *  SALVAGE  *  REBUILD  *  ASCEND  ---"
 ui_st_pitch1:     .pstring "Awaken as a salvaged robot core at Depth 10 of a buried machine complex."

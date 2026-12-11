@@ -523,7 +523,7 @@
         .define MODE_EQUIP      2       ; 'e': pick inventory 1-4 to attach
         .define MODE_REMOVE     3       ; 'r': pick slot 1-8 to detach
         .define MODE_DROP       4       ; 'x': pick inventory 1-4 to drop
-        .define MODE_HELP       5       ; '?': help overlay, any key closes
+        .define MODE_HELP       5       ; '?': help overlay page 1, '?' again → MODE_HELP2, any other key closes
         .define MODE_QUIT       6       ; 'Q': "Quit? y/n"
         .define MODE_LOOK       7       ; ';': look cursor at (st_look_x, st_look_y); moves with vi-keys/arrows
         .define MODE_LOG        8       ; 'm': message history overlay, any key closes
@@ -534,7 +534,8 @@
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
         .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
-        .define MODE_LAST       15      ; highest MODE_* (table bounds)
+        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), any key closes
+        .define MODE_LAST       16      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0

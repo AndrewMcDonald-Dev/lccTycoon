@@ -105,7 +105,7 @@ plus `You (core)` on the player or `Remembered` off-LOS), else `Unexplored`. Pan
 is a status line showing the active auto-action (`Running...` / `Resting...` /
 `Traveling...` / `Exploring... (any key stops)` in `A_LABEL`), or else the count of
 visible hostile robots (`N hostile(s) in view` in `A_WARN`), or blank. MODE_HELP draws a
-key list box over the viewport; MODE_LOG draws a full 16-message history box over the
+key list box over the viewport; MODE_HELP2 draws a second page in the same 58-wide box showing all 11 robot types (glyphs, colors, and names read from `act_types`) with trait notes, the elite green-background rule, and a legend of floor part, scrap, wreck, and tier 1–3 glyphs; `ren_note_seen` treats `MODE_HELP2` like `MODE_HELP` so items covered by the overlay are not marked seen. MODE_LOG draws a full 16-message history box over the
 viewport oldest→newest in each message's stored `st_msg_attr` color. On reaching the
 surface, the panel and win screen display `Surface` instead of `Depth 0`. Death and win
 screens include a parts summary line (`Parts: picked up N, lost N, recycled N`) below the
@@ -150,7 +150,8 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `m` | map → log | message history overlay (all 16 ring messages); any key closes |
 | `<esc>` | any menu | cancel back to map mode |
 | `<lt>` | map | take the stairs up (on a `<` tile) |
-| `?` | map → help | help overlay; any key closes |
+| `?` | map → help | help overlay page 1 (controls); `?` opens page 2, any other key closes |
+| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); any key closes (no game time passes) |
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
 | any key / `Q` | title | start / quit |
 | any key / `Q` | end screen | play again / quit |
