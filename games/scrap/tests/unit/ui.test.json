@@ -587,7 +587,7 @@
             "by depth: 10:40 9:30 8:25 7:20 6:27",
             "absorbed 37",
             "FINAL SCORE:            450",
-            "made of:  4 depths x 100 + 5 kills x 10",
+            "scoring:  4 depths x 100 + 5 kills x 10",
             "L loadout"
           ],
           "notContains": ["+ win", "FINAL LOADOUT"]
@@ -638,7 +638,7 @@
             "VICTORY",
             "Shallowest Depth:       Surface",
             "2120",
-            "made of:  10 depths x 100 + 12 kills x 10 + win 1000"
+            "scoring:  10 depths x 100 + 12 kills x 10 + win 1000"
           ],
           "notContains": [
             "Shallowest Depth:       0",

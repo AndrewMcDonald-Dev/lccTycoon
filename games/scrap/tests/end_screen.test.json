@@ -47,7 +47,7 @@
             "by depth: 10:64 9:118 8:94 7:62 6:130",
             "Parts: picked up 6, lost 9, recycled 0, absorbed 199",
             "FINAL SCORE:            600",
-            "made of:  4 depths x 100 + 20 kills x 10",
+            "scoring:  4 depths x 100 + 20 kills x 10",
             "Press any key to play again  |  L loadout  |  Q to quit"
           ],
           "notContains": [
@@ -128,7 +128,7 @@
             "by type:  f1",
             "by depth: 10:89",
             "absorbed 71",
-            "made of:  0 depths x 100 + 1 kills x 10"
+            "scoring:  0 depths x 100 + 1 kills x 10"
           ]
         }
       }

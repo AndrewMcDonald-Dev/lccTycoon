@@ -155,7 +155,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
 | any key / `Q` | title | start / quit |
 | any key / `Q` | end screen | play again / quit |
-| `l` / `L` | end screen | flip between the run summary and the final loadout |
+| `l` / `L` | end screen | toggle between the run summary and the final loadout |
 
 Esc vs arrows: on 27 the player module reads the next byte with `nbain`. 0 means Esc,
 91 means an arrow (one more byte). Any other byte means Esc followed by that key: it is
@@ -710,13 +710,21 @@ Death and win screens add a parts breakdown line below the score
 destroyed attached parts (`st_stat_lost`), and recycled parts (`st_stat_recycled`).
 `main_new_game` zeroes all three counters.
 
-The summary box (rows 10-20) also shows kills per robot type (`st_kill_types`, glyph + count,
-same rule as `st_kills`, written by combat), player actions per depth (`st_depth_turns`, counted
-by `main_turn` toward the depth the action was taken on), damage the parts took for the core
-(`st_soaked`: barrier absorption plus the integrity a hit part lost, written by `prt_damage`) at
-the end of the parts line, and the terms of `ui_score` under the score. `l` / `L` swaps the box
-for the 8 loadout slots as the panel draws them (name, integrity bar, number) and back; other
-keys keep their meaning. `main_new_game` zeroes the three new stats. Row 21 is left free.
+The summary box (rows 10–20, leaving row 21 clear for the hex seed) expands to show four
+extra details: kills per robot type (`st_kill_types`, indexed by `EN_*`, written by combat
+under the same scoring rule as `st_kills` and shown as colored `<glyph><count>` pairs, or
+`none` when zero), player actions per depth (`st_depth_turns`, incremented by `main_turn`
+toward the depth the action starts on—so climbing stairs counts toward the depth left—and
+shown as `<depth>:<turns>` for visited depths across rows 15–16), damage absorbed by parts
+for the core (`st_soaked`: Barrier absorption plus integrity lost by hit attached parts,
+capped at each part's remaining integrity, written by `prt_damage` and appended as
+`, absorbed N` on the parts line above `FINAL SCORE`), and the `ui_score` terms directly
+under `FINAL SCORE`. Pressing `l` / `L` toggles the box between the run summary and
+`FINAL LOADOUT` (the 8 slots drawn with the side panel's kind letter, part name, integrity
+bar, and value, or `-` when empty); `Q` still quits and any other key still plays again (or
+returns to the lobby in a versus race). `main_new_game` zeroes the contiguous
+`RUN_STATS_SIZE` block (`st_kill_types`, `st_depth_turns`, `st_soaked`), and all three
+counters saturate at 32767.
 
 ### Forked climb
 
