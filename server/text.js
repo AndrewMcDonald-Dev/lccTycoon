@@ -24,11 +24,11 @@ module.exports = {
   you: '(you)',
   lobbyKeys: '[Enter/Space] ready  [d] daily/random  [t] chat  [1-4] taunt  [Tab] board/chronicle  [q] leave',
   lobbyKeysRematch: '[Enter/Space] ready  [d] daily  [r] rematch  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
-  waitingKeys: 'Race in progress -- you join the next one.  [s] spectate  [t] chat  [Tab] views  [q] leave',
+  waitingKeys: 'Race in progress -- you join next.  [s] spectate  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
   // lobby chat: quick taunts on keys 1-4, chat lines, and the line being typed (text is at most 60 chars)
-  taunts: ['gg', 'Good luck down there.', 'See you at the Surface.', 'Too slow!'],
+  taunts: ['gg', 'See you at the Surface.', 'Try not to get scrapped.', 'Too slow!'],
   chatLine: (name, text) => `${name}: ${text}`,
-  chatPrompt: buf => `Say: ${buf}_   [Enter] send   [Esc] cancel`,
+  chatPrompt: buf => `Say: ${buf}_  [Enter] send  [Esc] cancel`,
   // spectator bar on row 31: r is the watched racer's standing row
   spectating: (name, r, delayMs) => {
     const where = r.outcome === 'won' ? 'Surface' : loc(r.depth);
