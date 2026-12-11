@@ -497,7 +497,7 @@
         .define GAME_WON        3
 ; st_mode: which input mode the player is in (W: player; read: ui, render)
 ; NOTE: player.ap (ply_mode_jt, ~line 178) and ui.ap (ui_help_tbl, ~line 1318)
-; jump/lookup tables follow MODE_* order and bounds-check against MODE_LAST+1.
+; jump/lookup tables follow MODE_* order and bounds-check against MODE_LAST.
 ; Keep MODE_MAP..MODE_LAST contiguous starting at 0.
         .define MODE_MAP        0       ; normal play
         .define MODE_TARGET     1       ; 'f': choosing a target (st_target)
@@ -514,7 +514,8 @@
         .define MODE_BAY_SLOT   12      ; 'a' on a service bay: pick loadout slot 1-8 to repair
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
-        .define MODE_LAST       14      ; highest MODE_* (table bounds)
+        .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
+        .define MODE_LAST       15      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0
