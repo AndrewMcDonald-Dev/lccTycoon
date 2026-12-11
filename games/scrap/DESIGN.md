@@ -50,9 +50,9 @@ cols 0-63                                                         cols 64-99
 +----------------------------------------------------------------+------------------------------------+
 | VIEWPORT rows 0-23 = the whole 64x24 floor (tile x,y = cell y,x)| 0  SCRAPCORE  Depth 10  Turn 123   |
 |                                                                | 1  Core   ██████████ 40/40         |
-|   #########                                                    | 2  Energy ██████░░░░ 12/20         |
+|   #########                                                    | 2  Energy ██████░░░░ 12/20 +3/t    |
 |   #·····@·+········                                            | 3  Move 100  Sight 8  Score Kills 3|
-|   #··/····#                         (unknown = blank,          | 4  -- Loadout --  Alarm ░░░░░░░░░░ |
+|   #··/····#                         (unknown = blank,          | 4  -- Loadout -- Alarm 243 ████░ 7t|
 |   #···r···#                          remembered = A_MEMORY,    | 5  P Stub Legs    ████████ 20      |
 |   ####+####                          visible = palette)        | 6  P Stub Legs    ████████ 20      |
 |                                                                | 7  E Cell Pack    ███████░ 13      |
@@ -79,9 +79,7 @@ cols 0-63                                                         cols 64-99
 *(The viewport mock shows `#` walls for brevity; actual walls draw as joined CP437 box-drawing glyphs per depth band — see "Depth bands, wall joins and accents" below.)*
 
 Region rectangles are defines: `VIEW_*`, `PANEL_*`, `MSG_ROW/MSG_ROWS`, `HELP_ROW`, and the
-panel rows `PR_*`. Row 4 (`PR_LOAD_HDR`) shows a compact 10-cell `Alarm` meter at the right
-of `-- Loadout --` (`A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the
-first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
+panel rows `PR_*`. Row 2 (`PR_ENERGY`) appends `+<st_regen>/t` after the energy readout to show energy regained per turn (100 TU). Row 3 (`PR_STATS`) highlights the move cost in `A_BAD` with a trailing `!` (e.g. `Move 250!`) in place of the following space when no propulsion part is attached. Row 4 (`PR_LOAD_HDR`) shows the floor alarm to the right of `-- Loadout --` as `Alarm <pts> <5-cell bar> <turns>t` (`st_alarm` right-aligned in 3 columns and `ALARM_MAX - st_alarm` turns to the next reinforcement wave if nothing else raises it; `A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
 column once its tile is `FOV_KNOWN` (`A_STAIRS`): `Stairs NE 12` — 8 compass points (a letter
 shows when its axis is more than half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
 power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (width 8) at col 16,
@@ -128,8 +126,9 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `z` | map | rest (`AUTO_REST`) until energy full and repairs done (`Rest complete.`); stops on hostile, message, or key, and stops or refuses within `REST_WAVE_TURNS` of the next reinforcement wave (`st_alarm >= ALARM_MAX - REST_WAVE_TURNS`) |
 | `o` | map | auto-explore (`AUTO_EXPLORE`) toward nearest unexplored tile. Any automatic action stopped by a visible hostile without its own sighting message posts `Hostile in view.`; run/travel/explore/goto stopped by `AUTO_MAX_STEPS` post `Auto-move step limit reached.` |
 | `t` | map | auto-travel (`AUTO_TRAVEL`) toward known `<` stairs |
-| `c` then direction | map → close | close an adjacent open door (`TIME_CLOSE`) |
+| `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
+| `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
 | `e` then `1`-`4` | map → equip | attach that inventory part (swaps if its slots are full) |
 | `e`, `1`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
@@ -681,9 +680,11 @@ Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accu
   Reinforcements incoming!` (`A_BAD`) is posted only if at least one robot spawned (if the
   pool is full or no qualifying tile exists, no message is posted, while `st_alarm_waves`
   still increments and `st_alarm` still resets).
-- The panel shows a compact `Alarm` meter on the Loadout header row that shifts from
-  `A_GOOD` to `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting,
-  and letting Watchers spot you now carry real risk.
+- The panel shows `Alarm <pts> <5-cell bar> <turns>t` on the Loadout header row—current
+  alarm points, a 5-cell fill bar, and turns remaining until the next reinforcement wave
+  (`ALARM_MAX − st_alarm`, assuming no extra alarm spikes)—shifting from `A_GOOD` to
+  `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting, and letting
+  Watchers spot you now carry real risk.
 
 ### Run summary
 

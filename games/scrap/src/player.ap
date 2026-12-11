@@ -4,7 +4,8 @@
 ;   MODE_MAP    hjkl yubn / arrows move or bump-attack, '.' or space wait,
 ;               g pick up, e equip menu, r remove menu, x drop menu, R recycle,
 ;               f targeting, F quick fire, '<' stairs, ? help, Q quit prompt,
-;               ; look, m message history, w hold fire, c close door
+;               ; look, m message history, w hold fire, c close door (the only
+;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
 ;   MODE_EQUIP  1-4 attach that inventory part, 0 the part underfoot, Esc cancel; when it would
@@ -46,7 +47,8 @@
 ;; ply_auto_finish   ()            -> -       after an automatic step and world update, stop on safety conditions (with a message), full rest ("Rest complete."), stairs or look-cursor arrival
 ;; ply_move          r0=dx r1=dy   -> r0=PR_*  enemy on the target tile → manual bump attack (TIME_MELEE) or automatic stop. Walkable and free → move (closed door: opened,
 ;;                   or MT_TREADS smashes it to T_RUBBLE with a message; T_RUBBLE: MT_TREADS crushes to T_FLOOR, MT_HOVER free, MT_WHEELS +RUBBLE_WHEELS, MT_LEGS/0 +RUBBLE_LEGS),
-;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile. Blocked → PR_NONE, no time.
+;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile; with st_autopick and a free carried slot
+;;                   the item is picked up instead (ply_pickup: + TIME_PICKUP). Blocked → PR_NONE, no time.
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
 ;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry or unattachable PT_SCRAP → message, PR_NONE
@@ -510,6 +512,41 @@ ply_km_restore:
         mov r0, r2
 
 ply_km_modes:
+        ; 'c': exactly one open door next to the player closes at once; else ask for a direction
+        mov r1, KEY_CLOSE
+        cmp r0, r1
+        brnz ply_km_autopick
+        bl ply_one_door
+        cmp r0, 0
+        brz ply_km_close_ask
+        ldr r1, r0, 2
+        ldr r0, r0, 1
+        bl ply_close
+        br ply_k_ret
+ply_km_close_ask:
+        mov r1, MODE_CLOSE
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
+        ; 'G': toggle auto-pickup (free, no time)
+ply_km_autopick:
+        mov r1, KEY_AUTOPICK
+        cmp r0, r1
+        brnz ply_km_tbl
+        ld r0, st_autopick
+        cmp r0, 0
+        brz ply_km_ap_on
+        mov r0, 0
+        lea r1, ply_s_ap_off
+        br ply_km_ap_set
+ply_km_ap_on:
+        mov r0, 1
+        lea r1, ply_s_ap_on
+ply_km_ap_set:
+        st r0, st_autopick
+        mov r0, r1
+        bl ui_pmsg
+        br ply_k_none
+ply_km_tbl:
         ; Table of simple mode-entry keys: (key, new_mode), terminated by 0
         lea r3, ply_mode_tbl
 ply_km_mlp:
@@ -640,6 +677,68 @@ ply_vi_find_hit:
 ply_vi_find_none:
         mov r0, 0
 ply_vi_find_ret:
+        pop r2
+        pop r1
+        ret
+
+; ply_one_door () -> r0 = ply_vi_tbl record (key, dx, dy) of the only open door
+; next to the player, or 0 when there is none or more than one.
+ply_one_door:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r2, ply_vi_tbl
+        mov r4, 0               ; r4 = record of the open door found so far
+ply_od_loop:
+        ldr r0, r2, 0
+        cmp r0, 0
+        brz ply_od_ret
+        ld r0, st_px
+        ldr r1, r2, 1
+        add r0, r0, r1
+        ld r1, st_py
+        ldr r3, r2, 2
+        add r1, r1, r3
+        bl dun_get
+        cmp r0, T_DOOR_OPEN
+        brne ply_od_next
+        cmp r4, 0
+        brnz ply_od_many
+        mov r4, r2
+ply_od_next:
+        add r2, r2, 3
+        br ply_od_loop
+ply_od_many:
+        mov r4, 0
+ply_od_ret:
+        mov r0, r4
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; ply_inv_room () -> r0 = 1 if a carried slot is empty, else 0
+ply_inv_room:
+        push r1
+        push r2
+        lea r1, st_inv
+        mov r2, NUM_INV
+ply_ir_loop:
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
+        brz ply_ir_yes
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brp ply_ir_loop
+        mov r0, 0
+        br ply_ir_ret
+ply_ir_yes:
+        mov r0, 1
+ply_ir_ret:
         pop r2
         pop r1
         ret
@@ -1396,6 +1495,15 @@ ply_mv_item2:
         ldr r1, r1, I_PART
         cmp r1, PART_NONE
         brz ply_mv_spend
+        ld r0, st_autopick
+        cmp r0, 0
+        brz ply_mv_see
+        bl ply_inv_room
+        cmp r0, 0
+        brz ply_mv_see
+        bl ply_pickup           ; same rules, message and TIME_PICKUP as 'g'
+        br ply_mv_spend
+ply_mv_see:
         lea r0, ply_s_see
         bl ply_msg_part
 
@@ -2168,8 +2276,6 @@ ply_mode_tbl:
         .word MODE_LOG
         .word KEY_TOGGLE
         .word MODE_TOGGLE
-        .word KEY_CLOSE
-        .word MODE_CLOSE
         .word KEY_RECYCLE
         .word MODE_RECYCLE
         .word 0
@@ -2228,6 +2334,8 @@ ply_s_nostairs: .pstring "No stairs here."
 ply_s_fire_held:    .pstring " on hold."
 ply_s_fire_ready:   .pstring " ready."
 ply_s_door_closed:  .pstring "Door closed."
+ply_s_ap_on:        .pstring "Auto-pickup on."
+ply_s_ap_off:       .pstring "Auto-pickup off."
 ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."
