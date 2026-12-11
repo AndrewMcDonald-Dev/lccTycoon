@@ -455,6 +455,7 @@
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
         .define ALERT_TURNS     12      ; E_ALERT on sighting
+        .define TINKER_REPAIR   3       ; hp a Tinker (AI_WORKER) restores to an adjacent damaged robot per action
         .define FLEE_PCT        25      ; hp below this % of max → ES_FLEE (not turrets)
         .define SPAWN_BASE      4       ; enemies per floor = SPAWN_BASE + (11-depth)/2 (+ 1 worker)
         .define SPAWN_SAFE      6       ; no spawn within this distance of the player start

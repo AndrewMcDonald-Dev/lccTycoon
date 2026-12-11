@@ -368,8 +368,11 @@ the field valid so the next rebuild clears it in full instead of using the visit
 - **AI_RANGED:** at distance ≤ 2 it steps away (higher distance value). Otherwise it
   attacks if in range with LOS, else approaches.
 - **AI_TURRET:** never moves; attacks when in range with LOS, else waits.
-- **AI_WORKER:** never attacks. When it sees the player it flees (highest distance
-  value), otherwise wanders.
+- **AI_WORKER:** never attacks. If another adjacent robot (8-way; first in pool order)
+  is damaged (E_HP < ET_HP), it repairs it for TINKER_REPAIR (3) hp, capped at max hp,
+  costing TIME_WAIT — never itself or the player. A visible Tinker posts
+  "Tinker repairs <name>." (A_WARN). Otherwise it flees when it sees the player (highest
+  distance value), or wanders.
 - **Fleeing:** hp below FLEE_PCT 25% of max puts any non-turret into ES_FLEE (steps
   away).
 - **Movement rules:** no step onto the player, another enemy, or a non-walkable tile.

@@ -28,7 +28,9 @@
 ;;                   without EF_ALARMED sets EF_ALARMED and adds ALARM_WATCHER to st_alarm once. While EF_REINF is hunting (E_ALERT > 0), E_TX/TY refreshes to player each action (BFS tracking);
 ;;                   normal robots keep the no-omniscience rule. AI_MELEE: adjacent → attack, else chase. AI_SAPPER: hunts like melee (never flees);
 ;;                   adjacent unarmed → set EF_ARMED, warning (A_WARN), spend ET_ATK_TIME; adjacent armed → detonate via cbt_enemy_attack; stepping while EF_ARMED spends ET_ATK_TIME.
-;;                   AI_RANGED: in range with LOS → attack; dist <= 2 → step away. AI_TURRET: never moves. AI_WORKER: never attacks, flees when it sees the player.
+;;                   AI_RANGED: in range with LOS → attack; dist <= 2 → step away. AI_TURRET: never moves. AI_WORKER: never attacks, flees when it sees the player;
+;;                   but first, if another robot within Chebyshev 1 has E_HP < ET_HP (first in pool order), it repairs it instead (+TINKER_REPAIR, capped at ET_HP;
+;;                   TIME_WAIT; "<Tinker> repairs <name>." A_WARN when the Tinker's tile is fov_visible).
 ;;                   hp < FLEE_PCT% → ES_FLEE (not turrets/sappers). Idle: random walk. Steps open T_DOOR.
 ;;                   AI_GUARDIAN (EN_KILN, EN_HATCH; DESIGN.md "Guardians"): never flees or wanders. First action at <= half ET_HP: E_PHASE = 1, phase message (A_WARN);
 ;;                   EN_HATCH also calls in up to GUARD_ADDS hunting EF_REINF EN_FLITs on free neighbours. E_STRIKE set → cbt_strike, clear it, spend ET_ATK_TIME.
@@ -2069,6 +2071,15 @@ act_th_act:
         mov r0, TIME_WAIT
         st r0, act_th_cost
         ld r0, act_th_ai
+        cmp r0, AI_WORKER
+        brne act_th_act_ai
+        ld r0, act_th_idx       ; a Tinker next to a damaged robot repairs it instead
+        bl act_repair
+        cmp r0, 0
+        brn act_th_act_ai
+        br act_th_apply_cost
+act_th_act_ai:
+        ld r0, act_th_ai
         cmp r0, AI_GUARDIAN
         bre act_th_guard
         cmp r0, AI_TURRET
@@ -2309,6 +2320,101 @@ act_th_ret:
         pop r0
         ret
         .pool
+
+; act_repair r0=index -> r0=index of the robot repaired, -1 none. The first robot in pool
+; order (not the actor) within Chebyshev distance 1 of the actor whose E_HP < ET_HP gains
+; TINKER_REPAIR hp, capped at ET_HP. Posts "<actor> repairs <target>." (A_WARN) when the
+; actor's tile is fov_visible.
+act_rp_self:    .word 0
+act_rp_x:       .word 0
+act_rp_y:       .word 0
+act_repair:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        st r0, act_rp_self
+        sll r0, ENEMY_SHIFT
+        lea r4, st_enemies
+        add r4, r4, r0
+        ldr r1, r4, E_X
+        st r1, act_rp_x
+        ldr r1, r4, E_Y
+        st r1, act_rp_y
+        mov r3, 0
+        lea r4, st_enemies
+act_rp_lp:
+        ld r0, act_rp_self
+        cmp r3, r0
+        bre act_rp_next
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz act_rp_next
+        ldr r1, r4, E_X
+        ld r2, act_rp_x
+        sub r1, r1, r2
+        add r1, r1, 1           ; dx -1..1 -> 0..2
+        brn act_rp_next
+        cmp r1, 2
+        brgt act_rp_next
+        ldr r1, r4, E_Y
+        ld r2, act_rp_y
+        sub r1, r1, r2
+        add r1, r1, 1
+        brn act_rp_next
+        cmp r1, 2
+        brgt act_rp_next
+        bl act_type_info        ; r0 = type record
+        cmp r0, 0
+        brz act_rp_next
+        ldr r1, r0, ET_HP
+        ldr r2, r4, E_HP
+        cmp r2, r1
+        brlt act_rp_fix
+act_rp_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        add r3, r3, 1
+        mov r0, MAX_ENEMIES
+        cmp r3, r0
+        brlt act_rp_lp
+        mov r0, -1
+        br act_rp_ret
+act_rp_fix:
+        add r2, r2, TINKER_REPAIR
+        cmp r2, r1
+        brlt act_rp_store
+        mov r2, r1
+act_rp_store:
+        str r2, r4, E_HP
+        ld r0, act_rp_x
+        ld r1, act_rp_y
+        bl fov_visible
+        cmp r0, 0
+        brz act_rp_done
+        ld r0, act_rp_self
+        bl act_name
+        bl ui_msg
+        lea r0, act_s_repairs
+        bl ui_msg_add
+        mov r0, r3
+        bl act_name
+        bl ui_msg_add
+        lea r0, act_s_dot
+        bl ui_msg_add
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+act_rp_done:
+        mov r0, r3
+act_rp_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
 
 ; internal: act_guard_adds () -> - : up to GUARD_ADDS EN_FLITs on act_open_tile neighbours of
 ; the acting guardian (act_th_eptr, act_dx/act_dy order), hunting the player as EF_REINF
@@ -3564,6 +3670,8 @@ act_s_adds:      .string "Hatch Warden deploys Flits!"
 act_s_unseal:    .string "Surface hatch unsealed! Climb < to escape!"
 act_s_none:      .string "?"
 act_s_spotted:   .string " spotted."
+act_s_repairs:   .string " repairs "
+act_s_dot:       .string "."
 act_s_arm:       .string "Sapper arms its charge!"
 act_s_alarm:     .string "Floor alarm! Reinforcements incoming!"
 
