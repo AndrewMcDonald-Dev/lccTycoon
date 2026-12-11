@@ -174,7 +174,7 @@
         "maxStepsPerFrame": 120000,
         "screen": {
           "contains": [
-            "HELP: ? robots & parts   any other key closes",
+            "HELP (1/2): ? robots & parts   any other key closes",
             "SCRAPCORE - CONTROLS & GUIDE",
             "MOVEMENT & WORLD",
             "Shift + dir",
