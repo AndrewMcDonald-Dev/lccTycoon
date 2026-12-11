@@ -68,6 +68,15 @@ drv_floor:
         mov r1, 'c'
         cmp r4, r1
         brz drv_run_cap
+        mov r1, '2'
+        cmp r4, r1
+        brz drv_two_doors
+        mov r1, 'g'
+        cmp r4, r1
+        brz drv_floor_item
+        mov r1, 'f'
+        cmp r4, r1
+        brz drv_full_inv
 
         ; The combat setup supplies a visible stationary target.
         mov r0, EN_WATCHER
@@ -120,6 +129,33 @@ drv_door:
         mov r3, 5
         bl itm_place
         br drv_begin
+; Two open doors beside the player: 'c' must ask for a direction.
+drv_two_doors:
+        mov r0, 9
+        mov r1, 10
+        mov r2, T_DOOR_OPEN
+        bl dun_set
+        mov r0, 11
+        bl dun_set
+        br drv_begin
+
+; A part on the floor east of the player, inventory empty ('g') or full ('f').
+drv_full_inv:
+        mov r4, NUM_INV
+drv_full_lp:
+        mov r0, PT_RIVET_GUN
+        mov r1, 5
+        bl prt_inv_add
+        sub r4, r4, 1
+        brp drv_full_lp
+drv_floor_item:
+        mov r0, 11
+        mov r1, 10
+        mov r2, PT_RIVET_GUN
+        mov r3, 5
+        bl itm_place
+        br drv_begin
+
 drv_door_robot:
         mov r0, EN_WATCHER
         mov r1, 11
