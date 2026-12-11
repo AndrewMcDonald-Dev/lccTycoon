@@ -119,6 +119,7 @@ class Store {
       p.handle = r.handle;
       p.races++;
       if (won) p.wins++;
+      if (r.sprint) continue;   // a sprint starts partway up: it counts as a race (and a win), not toward best depth or fastest win
       if (p.bestDepth === null || r.best < p.bestDepth) p.bestDepth = r.best;
       if (won && (p.fastestWinMs === null || r.ms < p.fastestWinMs)) p.fastestWinMs = r.ms;
     }

@@ -1,0 +1,204 @@
+{
+  "scenarios": [
+    {
+      "name": "title shows the boot seed (millis) as 4 hex digits and the seed key",
+      "clock": 12,
+      "frames": 1,
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 12,
+          "st_game_state": 0
+        },
+        "screen": {
+          "contains": [
+            "Seed 000C  |  s to set seed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "s opens seed entry: hex digits (either case), Backspace, other keys ignored",
+      "keys": "s 1 a <bs> F x 0 9 Z",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 0,
+          "st_game_state": 0
+        },
+        "screen": {
+          "contains": [
+            "New seed: 1F09_  |  0-9 A-F, Enter set, Esc cancel"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a fifth digit is ignored; Enter sets the seed and the title shows it",
+      "keys": "s b e e f 1 <enter> _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": -16657,
+          "st_game_state": 0
+        },
+        "screen": {
+          "contains": [
+            "Seed BEEF  |  s to set seed"
+          ],
+          "notContains": [
+            "New seed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Esc cancels entry and keeps the seed; the next key still starts a game",
+      "clock": 12,
+      "keys": "s 7 <esc> _ <enter> _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 12,
+          "st_game_state": 1
+        }
+      }
+    },
+    {
+      "name": "Enter with no digits cancels; the title stays up",
+      "clock": 12,
+      "keys": "s <enter> _2",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 12,
+          "st_game_state": 0
+        },
+        "screen": {
+          "contains": [
+            "Seed 000C"
+          ],
+          "notContains": [
+            "New seed"
+          ]
+        }
+      }
+    },
+    {
+      "name": "reference: the game booted with seed 000C (clock 12)",
+      "clock": 12,
+      "keys": "<enter> l l j j h k . . . . f f",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 12,
+          "st_px": 56,
+          "st_py": 20,
+          "st_stairs_x": 15,
+          "st_stairs_y": 4,
+          "st_turn": 10,
+          "st_depth": 10,
+          "st_game_state": 1
+        },
+        "screen": {
+          "lines": {
+            "13": "                                                            ║   │-- Carried --",
+            "14": "                                                            ║   │1 -",
+            "15": "                                                           ·║   │2 -",
+            "16": "                                                      ╠═══╝,╚╗  │3 -",
+            "17": "                                                      ║··∙···║  │4 -",
+            "18": "                                                      ║··=···║  │-- Target --",
+            "19": "                                                ║ ╚═══╝···,,,║  │-",
+            "20": "                                                ║·······@····║  │",
+            "21": "                                                ╚═════╗······║  │",
+            "22": "                                                      ║·∙····║  │",
+            "23": "                                                      ╚══════╝  │"
+          }
+        }
+      }
+    },
+    {
+      "name": "the same game from seed 000C typed on the title (boot seed 0000) is identical",
+      "keys": "s c <enter> <enter> l l j j h k . . . . f f",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_seed": 12,
+          "st_px": 56,
+          "st_py": 20,
+          "st_stairs_x": 15,
+          "st_stairs_y": 4,
+          "st_turn": 10,
+          "st_depth": 10,
+          "st_game_state": 1
+        },
+        "screen": {
+          "lines": {
+            "13": "                                                            ║   │-- Carried --",
+            "14": "                                                            ║   │1 -",
+            "15": "                                                           ·║   │2 -",
+            "16": "                                                      ╠═══╝,╚╗  │3 -",
+            "17": "                                                      ║··∙···║  │4 -",
+            "18": "                                                      ║··=···║  │-- Target --",
+            "19": "                                                ║ ╚═══╝···,,,║  │-",
+            "20": "                                                ║·······@····║  │",
+            "21": "                                                ╚═════╗······║  │",
+            "22": "                                                      ║·∙····║  │",
+            "23": "                                                      ╚══════╝  │"
+          }
+        }
+      }
+    },
+    {
+      "name": "death screen shows the run's seed in hex",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _3",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_game_state": 2,
+          "st_seed": 0
+        },
+        "screen": {
+          "contains": [
+            "CORE DESTROYED",
+            "Seed 0000"
+          ]
+        }
+      }
+    },
+    {
+      "name": "win screen shows the run's seed in hex",
+      "clock": 11,
+      "keys": "<enter> n*2 j*7 n l F*3 l n u*2 n u*2 n*2 u F*4 k*6 F*2 u*3 n l*6 n l*6 n*2 u n*3 j*6 n l*4 F*7 l*2 u*3 l*2 g e1 b*2 n j b <lt> 2 k*4 u F*13 u*3 l g e1 l*2 n u n l*2 F*5 l n u <lt> 1 k u*2 l*2 F*19 l*3 u l*3 g e1 b n*2 j*4 F*5 j n*2 j n l*4 u k*6 F*2 u*2 l*9 n*2 l n j*9 n l n u F*2 n u n*2 <lt> 2 u g e1 n*2 b j*2 g e28 l n*2 l*8 u F*3 u*3 n*3 l*4 u*2 n u F*4 u l u k*2 u F*2 u n u*2 l*3 u k*3 u*2 l*5 n j*3 F*10 k*4 h n j*3 n l*2 u n g e32 y*2 <lt> 1 n*3 j*3 n*4 l*5 u*4 F*3 k F*2 k*2 F*2 j*3 F u y u F*4 u*3 n g e45 u l*4 n*2 b j*2 F*3 n*4 j F*9 j*4 n*2 l F*8 l*8 <lt> 1 l u k*5 u l*5 n j*4 n l*2 n l*7 u k*3 F*2 k*7 F*2 k u l*3 u l n F*3 j F*3 n F n <lt> 2 l u l*16 F*3 l u*4 k*8 u F*2 l F*2 l*6 <lt> 1 h y k y*2 F*2 k*6 y h*4 F h*5 b*2 j*4 F*2 j*2 F*3 j*2 F b F h*3 y h*12 F*4 h b h*5 F*3 y k y k*5 F*3 k F*5 k u <lt> 2 k y*2 k*9 F y h*2 y*2 h*5 F*3 h*7 F*5 h*5 F*3 h*2 b*3 F*2 h*7 b*3 h*3 F*6 h F*5 h F*2 y F*18 k*2 F y*2 <lt> 1 j n*2 l*2 n j F*2 j*2 n F n l F*2 l*3 n l*6 F*5 u F*15 e2 F*4 k*3 u*2 <lt> _3",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_game_state": 3
+        },
+        "screen": {
+          "contains": [
+            "SURFACE REACHED",
+            "Seed 000B"
+          ]
+        }
+      }
+    },
+    {
+      "name": "play again reseeds from millis: the title shows a new seed, not the first game's 03E8",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_game_state": 0
+        },
+        "screen": {
+          "matches": [
+            "Seed (?!03E8)[0-9A-F]{4}  \\|  s to set seed"
+          ]
+        }
+      }
+    }
+  ]
+}
