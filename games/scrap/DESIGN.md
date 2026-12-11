@@ -50,9 +50,9 @@ cols 0-63                                                         cols 64-99
 +----------------------------------------------------------------+------------------------------------+
 | VIEWPORT rows 0-23 = the whole 64x24 floor (tile x,y = cell y,x)| 0  SCRAPCORE  Depth 10  Turn 123   |
 |                                                                | 1  Core   ██████████ 40/40         |
-|   #########                                                    | 2  Energy ██████░░░░ 12/20         |
+|   #########                                                    | 2  Energy ██████░░░░ 12/20 +3/t    |
 |   #·····@·+········                                            | 3  Move 100  Sight 8  Score Kills 3|
-|   #··/····#                         (unknown = blank,          | 4  -- Loadout --  Alarm ░░░░░░░░░░ |
+|   #··/····#                         (unknown = blank,          | 4  -- Loadout -- Alarm 243 ████░ 7t|
 |   #···r···#                          remembered = A_MEMORY,    | 5  P Stub Legs    ████████ 20      |
 |   ####+####                          visible = palette)        | 6  P Stub Legs    ████████ 20      |
 |                                                                | 7  E Cell Pack    ███████░ 13      |
@@ -79,9 +79,7 @@ cols 0-63                                                         cols 64-99
 *(The viewport mock shows `#` walls for brevity; actual walls draw as joined CP437 box-drawing glyphs per depth band — see "Depth bands, wall joins and accents" below.)*
 
 Region rectangles are defines: `VIEW_*`, `PANEL_*`, `MSG_ROW/MSG_ROWS`, `HELP_ROW`, and the
-panel rows `PR_*`. Row 4 (`PR_LOAD_HDR`) shows a compact 10-cell `Alarm` meter at the right
-of `-- Loadout --` (`A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the
-first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
+panel rows `PR_*`. Row 2 (`PR_ENERGY`) appends `+<st_regen>/t` after the energy readout to show energy regained per turn (100 TU). Row 3 (`PR_STATS`) highlights the move cost in `A_BAD` with a trailing `!` (e.g. `Move 250!`) in place of the following space when no propulsion part is attached. Row 4 (`PR_LOAD_HDR`) shows the floor alarm to the right of `-- Loadout --` as `Alarm <pts> <5-cell bar> <turns>t` (`st_alarm` right-aligned in 3 columns and `ALARM_MAX - st_alarm` turns to the next reinforcement wave if nothing else raises it; `A_GOOD` up to half `ALARM_MAX`, `A_WARN` past half, `A_BAD` after the first reinforcement wave). Row 13 (`PR_INV_HDR`) shows the bearing to the `<` at the same
 column once its tile is `FOV_KNOWN` (`A_STAIRS`): `Stairs NE 12` — 8 compass points (a letter
 shows when its axis is more than half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
 power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (width 8) at col 16,
@@ -682,9 +680,11 @@ Weapon deltas (`d` average damage in `.5` steps, `r` range, `e` energy, `a` accu
   Reinforcements incoming!` (`A_BAD`) is posted only if at least one robot spawned (if the
   pool is full or no qualifying tile exists, no message is posted, while `st_alarm_waves`
   still increments and `st_alarm` still resets).
-- The panel shows a compact `Alarm` meter on the Loadout header row that shifts from
-  `A_GOOD` to `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting,
-  and letting Watchers spot you now carry real risk.
+- The panel shows `Alarm <pts> <5-cell bar> <turns>t` on the Loadout header row—current
+  alarm points, a 5-cell fill bar, and turns remaining until the next reinforcement wave
+  (`ALARM_MAX − st_alarm`, assuming no extra alarm spikes)—shifting from `A_GOOD` to
+  `A_WARN` past half and `A_BAD` after the first wave. Lingering, resting, and letting
+  Watchers spot you now carry real risk.
 
 ### Run summary
 
