@@ -5119,7 +5119,7 @@ ui_sh_recycle:    .pstring "  R 0-4              Recycle for core HP (0 = floor)
 ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Throw gate switch"
 ui_sh_brace:      .pstring "  p 1-8              Brace slot to take the next hit"
 ui_sh_l11:        .pstring "COMBAT & SYSTEM"
-ui_sh_l12:        .pstring "  f / F              Target robot / Quick-fire"
+ui_sh_l12:        .pstring "  f / F / T          Target / Quick-fire / Threats"
 ui_sh_l13:        .pstring "  Tab / ] / [        Cycle visible robots"
 ui_sh_l14:        .pstring "  f or Enter / Esc   Fire ranged / Cancel"
 ui_sh_l14b:       .pstring "  ; / m              Look cursor / Message log"
