@@ -1,0 +1,238 @@
+; Unit driver: threat overlay (render Layer 4a, st_threat_on) and the MODE_LOOK
+; sight cone of a visible robot (render Layer 5), with the real actors/dungeon/fov.
+; Scene (cases a m l b): open room (walls on the border), rows 0..12 / cols 0..31
+; visible, player at (4,9) (inside the Rifler's range: '@' keeps the tint).
+;   (8,6)   Rifler (ET_RANGE 6, ET_SIGHT 8) = enemy 0
+;   (12,4..8) T_WALL column: tiles in its shadow stay untinted
+;   (8,10)  closed T_DOOR: the door tile itself is tinted, (8,11) (8,12) behind it are not
+;   (25,3)  Tinker (ET_RANGE 0): no threat
+;   (28,10) Rifler on a remembered-only tile: unseen, no threat
+; First key picks the case:
+;   'a' MODE_MAP, overlay on      'm' MODE_MAP, overlay off
+;   'l' MODE_LOOK on the Rifler, overlay off   'b' same, overlay on
+;   'p' perf: whole map visible, 24 long-range robots (enemy 0 a Stalker, sight 10,
+;       the rest Watchers, range 8) on a grid, overlay on, MODE_LOOK on enemy 0
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 123
+        srand r0
+        lea r0, st_screen
+        bl video_bind
+        bl ui_init
+        bl prt_init
+        bl act_init
+        bl itm_clear
+        mov r0, GAME_PLAY
+        st r0, st_game_state
+        bl drv_make_open_room
+        mov r0, FRAME_MS        ; frame boundary: setup stays out of the drawn frame's steps
+        sleep r0
+        mov r0, 4
+        st r0, st_px
+        mov r0, 9
+        st r0, st_py
+        nbain r4                ; r4 = case key (kept to the end)
+        mov r0, 'p'
+        cmp r4, r0
+        brz drv_perf
+
+        ; rows 0..12, cols 0..31 visible
+        mov r1, 0
+drv_vis_y:
+        mov r0, 0
+drv_vis_x:
+        mov r2, FOV_VISIBLE|FOV_KNOWN
+        bl drv_set_fov
+        add r0, r0, 1
+        mov r3, 32
+        cmp r0, r3
+        brlt drv_vis_x
+        add r1, r1, 1
+        cmp r1, 13
+        brlt drv_vis_y
+        mov r0, 28
+        mov r1, 10
+        mov r2, FOV_KNOWN
+        bl drv_set_fov
+
+        ; wall column (12, 4..8) and a closed door at (8,10)
+        mov r0, 12
+        mov r1, 4
+drv_wall:
+        mov r2, T_WALL
+        bl dun_set
+        add r1, r1, 1
+        cmp r1, 9
+        brlt drv_wall
+        mov r0, 8
+        mov r1, 10
+        mov r2, T_DOOR
+        bl dun_set
+
+        mov r0, EN_RIFLER
+        mov r1, 8
+        mov r2, 6
+        bl act_spawn
+        mov r0, EN_TINKER
+        mov r1, 25
+        mov r2, 3
+        bl act_spawn
+        mov r0, EN_RIFLER
+        mov r1, 28
+        mov r2, 10
+        bl act_spawn
+
+        ; case: overlay flag and mode
+        mov r1, 1               ; st_threat_on
+        mov r2, MODE_MAP
+        mov r0, 'm'
+        cmp r4, r0
+        brnz drv_k_l
+        mov r1, 0
+drv_k_l:
+        mov r0, 'l'
+        cmp r4, r0
+        brnz drv_k_b
+        mov r1, 0
+        mov r2, MODE_LOOK
+drv_k_b:
+        mov r0, 'b'
+        cmp r4, r0
+        brnz drv_k_go
+        mov r2, MODE_LOOK
+drv_k_go:
+        st r1, st_threat_on
+        st r2, st_mode
+        mov r0, 8
+        st r0, st_look_x
+        mov r0, 6
+        st r0, st_look_y
+        br drv_draw
+
+drv_perf:
+        ; whole map visible
+        lea r0, st_fov
+        ld r1, drv_k_mapsize
+        mov r2, FOV_VISIBLE|FOV_KNOWN
+drv_pf_fov:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_pf_fov
+        ; 24 robots: x = 4 + 7*(i%8), y = 3 + 7*(i/8); enemy 0 a Stalker
+        mov r3, 0               ; i
+        mov r0, EN_STALKER
+drv_pf_lp:
+        mov r1, r3
+        and r1, r1, 7
+        mov r2, 7
+        mul r1, r2
+        add r1, r1, 4
+        mov r2, r3
+        srl r2, 3
+        push r0
+        mov r0, 7
+        mul r2, r0
+        pop r0
+        add r2, r2, 3
+        push r0
+        bl act_spawn
+        pop r0
+        mov r0, EN_WATCHER
+        add r3, r3, 1
+        mov r1, MAX_ENEMIES
+        cmp r3, r1
+        brlt drv_pf_lp
+        mov r0, 1
+        st r0, st_threat_on
+        mov r0, MODE_LOOK
+        st r0, st_mode
+        mov r0, 4
+        st r0, st_look_x
+        mov r0, 3
+        st r0, st_look_y
+
+drv_draw:
+        mov r0, FRAME_MS        ; frame boundary: the last frame is ren_draw only
+        sleep r0
+        bl ren_draw
+        bl video_present
+        mov r0, FRAME_MS
+        sleep r0
+        halt
+
+; r0=x r1=y r2=fov value
+drv_set_fov:
+        push r1
+        push r3
+        sll r1, MAP_SHIFT
+        add r1, r1, r0
+        lea r3, st_fov
+        add r3, r3, r1
+        str r2, r3, 0
+        pop r3
+        pop r1
+        ret
+
+; whole map T_WALL, interior T_FLOOR (poked into st_map, then dun_rk_all once)
+drv_make_open_room:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r2, T_WALL
+drv_mor_w:
+        str r2, r0, 0
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_mor_w
+        mov r1, 1
+drv_mor_y:
+        mov r0, 1
+drv_mor_x:
+        push r1
+        sll r1, MAP_SHIFT
+        add r1, r1, r0
+        lea r2, st_map
+        add r1, r1, r2
+        mov r2, T_FLOOR
+        str r2, r1, 0
+        pop r1
+        add r0, r0, 1
+        mov r3, MAP_W-1
+        cmp r0, r3
+        brlt drv_mor_x
+        add r1, r1, 1
+        mov r3, MAP_H-1
+        cmp r1, r3
+        brlt drv_mor_y
+        bl dun_rk_all
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+drv_k_mapsize:   .word MAP_SIZE
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "../../src/fov.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/actors.ap"
+        .include "../../src/combat.ap"
+        .include "../../src/player.ap"
+        .include "../../src/render.ap"
+        .include "../../src/ui.ap"
+        .include "video.ap"
+        .include "util.ap"

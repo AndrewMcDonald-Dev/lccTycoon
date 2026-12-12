@@ -612,6 +612,7 @@
         .define KEY_USE         'a'     ; use the fixture on the player's tile (service bay)
         .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
         .define KEY_BRACE       'p'     ; brace a loadout slot (MODE_BRACE)
+        .define KEY_THREAT      'T'     ; toggle the threat overlay (st_threat_on)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
         .define KEY_SEED        's'     ; title screen: type a hex seed for the next game
@@ -656,6 +657,8 @@
         .define A_STUN_BG       BG_GRAY         ; bg of a stunned robot (EF_STUNNED) on a visible tile
         .define A_ELITE_BG      BG_GREEN        ; bg of an elite robot (EF_ELITE) on a visible tile (under stunned/armed)
         .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
+        .define A_THREAT_BG     BG_MAGENTA      ; st_threat_on: visible walkable tiles a visible hostile could attack (ET_RANGE + LOS)
+        .define A_SIGHT_BG      BG_BLUE         ; MODE_LOOK on a visible robot: visible walkable tiles it could see you on (ET_SIGHT + LOS)
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW

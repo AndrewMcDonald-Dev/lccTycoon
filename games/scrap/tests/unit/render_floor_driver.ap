@@ -94,6 +94,13 @@ drv_main:
         halt
 
 ; Minimal contract stubs for modules not included (actors, items, combat)
+; render's threat overlay / look sight cone (unused here: st_threat_on = 0, no look robot)
+act_at:
+        mov r0, -1
+        ret
+act_visible_enemy:
+        mov r0, 0
+        ret
 act_type_info:
         cmp r0, EN_RIFLER
         brz drv_ai_rifler

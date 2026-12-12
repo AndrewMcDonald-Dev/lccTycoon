@@ -129,6 +129,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
 | `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
+| `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker) and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
 | `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
 | `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
@@ -147,6 +148,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `<tab>` or `]` / `[` | look | jump look cursor between visible robots |
 | `f` or `<enter>` | look | target the visible robot under the cursor (enters target mode) |
 | `t` | look | auto-travel (`AUTO_GOTO`) to the cursor tile (exits look mode) |
+| (on a robot) | look | highlight that robot's sight cone—every visible walkable tile within `ET_SIGHT` with line of sight (`fov_los`)—with a blue background. When the threat overlay is also on, attack-range tiles stay magenta so both radii show in two shades. |
 | `<esc>` or `;` | look | exit look mode back to map mode |
 | `m` | map → log | message history overlay (all 16 ring messages); any key closes |
 | `<esc>` | any menu | cancel back to map mode |

@@ -673,6 +673,16 @@ drv_pi_fusion:
         lea r0, drv_p_fusion
         ret
 
+; render's threat overlay / look sight cone (unused here: st_threat_on = 0, no look robot)
+act_at:
+        mov r0, -1
+        ret
+act_visible_enemy:
+        mov r0, 0
+        ret
+dun_walkable:
+        mov r0, 1
+        ret
 act_type_info:
         cmp r0, EN_FLIT
         brz drv_ai_flit

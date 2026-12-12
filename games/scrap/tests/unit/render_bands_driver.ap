@@ -69,6 +69,13 @@ drv_band:       .zero 10
 prt_info:
         mov r0, 0
         ret
+; render's threat overlay / look sight cone (unused here: st_threat_on = 0, no look robot)
+act_at:
+        mov r0, -1
+        ret
+act_visible_enemy:
+        mov r0, 0
+        ret
 act_type_info:
         mov r0, 0
         ret

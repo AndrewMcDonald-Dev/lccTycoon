@@ -11,9 +11,14 @@
 ;   wrecks GL_WRECK|A_WRECK for each st_wrecks record on a visible T_FLOOR tile
 ;   items  on visible tiles: the part's P_CELL;
 ;          on remembered tiles, items already seen: the part's glyph in A_MEMORY
+;   threat with st_threat_on, A_THREAT_BG on every visible walkable tile a visible robot could attack: Chebyshev
+;          distance <= min(ET_RANGE, ET_SIGHT) and fov_los (the act_think attack rule; ET_RANGE 0 never); robot tiles
+;          are then drawn over
+;   cone   in MODE_LOOK on a visible robot (act_at the cursor): A_SIGHT_BG on the visible walkable tiles within its
+;          ET_SIGHT with fov_los (where it would see you) that the threat layer left untinted
 ;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned robots (EF_STUNNED),
 ;          A_ARMED_BG for armed Sappers
-;   player GL_PLAYER | A_PLAYER
+;   player GL_PLAYER | A_PLAYER, keeping the tile's threat / sight bg
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
@@ -265,7 +270,71 @@ ren_itm_next:
         sub r3, r3, 1
         brp ren_itm_lp
 
+        ; ---- Layer 2b: threat overlay and look sight cone (no bg anywhere yet;
+        ; robots drawn next cover their own tiles, the player keeps the bg)
+        ld r0, st_threat_on
+        cmp r0, 0
+        brz ren_cone
+        lea r4, st_enemies
+        mov r3, MAX_ENEMIES
+ren_th_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz ren_th_next
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_th_next         ; an unseen robot shows no threat
+        ldr r0, r4, E_TYPE
+        bl act_type_info
+        cmp r0, 0
+        brz ren_th_next
+        ldr r2, r0, ET_RANGE    ; attacks need dist <= ET_RANGE and sight (dist <= ET_SIGHT)
+        ldr r1, r0, ET_SIGHT
+        cmp r2, r1
+        brlt ren_th_r
+        mov r2, r1
+ren_th_r:
+        cmp r2, 0
+        brz ren_th_next         ; never attacks (workers)
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        push r3
+        ld r3, ren_bg_threat
+        bl ren_zone
+        pop r3
+ren_th_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        sub r3, r3, 1
+        brp ren_th_lp
+ren_cone:
+        ld r0, st_mode
+        cmp r0, MODE_LOOK
+        brnz ren_enemies
+        ld r0, st_look_x
+        ld r1, st_look_y
+        bl act_at
+        cmp r0, 0
+        brn ren_enemies
+        bl act_visible_enemy
+        cmp r0, 0
+        brz ren_enemies
+        mov r4, r0
+        ldr r0, r4, E_TYPE
+        bl act_type_info
+        cmp r0, 0
+        brz ren_enemies
+        ldr r2, r0, ET_SIGHT
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        ld r3, ren_bg_sight
+        bl ren_zone
+
         ; ---- Layer 3: enemies on visible tiles ----------------------
+ren_enemies:
         mov r0, 0
         str r0, fp, -2          ; has_strike = 0
         lea r4, st_enemies
@@ -335,7 +404,11 @@ ren_en_next:
         bl ren_vis_addr
         cmp r0, 0
         brz ren_strikes
+        ldr r1, r0, 0
+        ld r2, ren_m_bg
+        and r1, r1, r2          ; keep a threat / sight zone bg (the only bg before robots)
         ld r2, ren_c_player
+        or r2, r1
         str r2, r0, 0
 
         ; ---- Layer 4b: guardian strike zones -------------------------
@@ -725,6 +798,128 @@ ren_bd_in:
         lea r0, ren_tbl_intake
         ret
 
+
+; ---- internal: ren_zone (r0=x, r1=y, r2=radius, r3=bg) -> - ----------
+; Only from ren_draw (its fp-1 = st_fov, fp-3 = view_base; the viewport is the whole
+; map). Every tile within Chebyshev radius of (x,y), except (x,y), that is FOV_VISIBLE,
+; has no bg yet, is walkable and has fov_los to (x,y) gets bg. Preserves r0-r4.
+ren_zone:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        st r0, ren_z_x
+        st r1, ren_z_y
+        st r3, ren_z_bg
+        sub r3, r0, r2          ; x0 = max(0, x - radius)
+        brp ren_z_x0
+        mov r3, 0
+ren_z_x0:
+        st r3, ren_z_x0v
+        add r3, r0, r2          ; x1 = min(MAP_W-1, x + radius)
+        mov r0, MAP_W-1
+        cmp r3, r0
+        brlt ren_z_x1
+        mov r3, r0
+ren_z_x1:
+        st r3, ren_z_x1v
+        add r3, r1, r2          ; y1 = min(MAP_H-1, y + radius)
+        mov r0, MAP_H-1
+        cmp r3, r0
+        brlt ren_z_y1
+        mov r3, r0
+ren_z_y1:
+        st r3, ren_z_y1v
+        sub r4, r1, r2          ; y0 = max(0, y - radius)
+        brp ren_z_row
+        mov r4, 0
+ren_z_row:
+        st r4, ren_z_cy
+        ldr r1, fp, -3          ; r1 = &cell(x0, cy)
+        mov r0, SCR_COLS
+        mul r0, r4
+        add r1, r1, r0
+        ld r0, ren_z_x0v
+        add r1, r1, r0
+        mov r2, r4              ; r2 = &st_fov(x0, cy)
+        sll r2, MAP_SHIFT
+        add r2, r2, r0
+        ldr r0, fp, -1
+        add r2, r2, r0
+        ld r3, ren_z_x0v        ; r3 = cx
+ren_z_col:
+        ldr r0, r2, 0
+        and r0, r0, FOV_VISIBLE
+        brz ren_z_next
+        ldr r0, r1, 0
+        ld r4, ren_m_bg
+        and r0, r0, r4
+        brnz ren_z_next         ; already tinted (threat before the sight cone)
+        ld r0, ren_z_x
+        cmp r0, r3
+        brnz ren_z_go
+        ld r0, ren_z_y
+        ld r4, ren_z_cy
+        cmp r4, r0
+        brz ren_z_next          ; the robot's own tile
+ren_z_go:
+        push r1
+        push r2
+        mov r0, r3
+        ld r1, ren_z_cy
+        bl dun_walkable
+        cmp r0, 0
+        brz ren_z_pop
+        push r3
+        mov r2, r3
+        ld r3, ren_z_cy
+        ld r0, ren_z_x
+        ld r1, ren_z_y
+        bl fov_los
+        pop r3
+        cmp r0, 0
+        brz ren_z_pop
+        pop r2
+        pop r1
+        ldr r0, r1, 0
+        ld r4, ren_z_bg
+        or r0, r4
+        str r0, r1, 0
+        br ren_z_next
+ren_z_pop:
+        pop r2
+        pop r1
+ren_z_next:
+        add r1, r1, 1
+        add r2, r2, 1
+        add r3, r3, 1
+        ld r0, ren_z_x1v
+        cmp r3, r0
+        brlt ren_z_col
+        bre ren_z_col
+        ld r4, ren_z_cy
+        add r4, r4, 1
+        ld r0, ren_z_y1v
+        cmp r4, r0
+        brlt ren_z_row
+        bre ren_z_row
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+ren_z_x:        .word 0
+ren_z_y:        .word 0
+ren_z_bg:       .word 0
+ren_z_x0v:      .word 0
+ren_z_x1v:      .word 0
+ren_z_y1v:      .word 0
+ren_z_cy:       .word 0
 
 ; ---- internal: ren_vis_addr (r0=x, r1=y, r2=st_fov or 0 -> r0=cell_addr or 0)
 ; Uses caller's fp-3 = view_base. If r2 != 0, also requires FOV_VISIBLE.
@@ -1180,6 +1375,8 @@ ren_bg_blast:   .word A_BLAST_BG
 ren_bg_stun:    .word A_STUN_BG
 ren_bg_elite:   .word A_ELITE_BG
 ren_bg_fire:    .word A_FIRE_BG
+ren_bg_threat:  .word A_THREAT_BG
+ren_bg_sight:   .word A_SIGHT_BG
 ren_m_bg:       .word 0xF000
 ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
 ren_m_glyph:    .word 0x00FF

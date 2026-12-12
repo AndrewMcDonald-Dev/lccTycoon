@@ -1,0 +1,37 @@
+{
+  "scenarios": [
+    {
+      "name": "T turns the threat overlay on at no time cost: the @ next to a Flit and the floor around the other Flit get A_THREAT_BG",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*8 T",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_threat_on": 1 },
+        "screen": { "contains": ["Threat overlay on.", "Turn 26"] },
+        "bg": { "lines": {
+          "16": "      kmk  kkkkkkkkkkkkkkk                                      kk k",
+          "18": "      mkm       kkkk                                            kkkkkkkkkkkkk"
+        } }
+      }
+    },
+    {
+      "name": "T again turns it off: no tint left",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*8 T T",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_threat_on": 0 },
+        "screen": { "contains": ["Threat overlay off.", "Turn 26"] },
+        "bg": { "notContains": ["m"] }
+      }
+    },
+    {
+      "name": "help overlay lists T",
+      "keys": "<enter> ?",
+      "expect": {
+        "status": "frames-complete",
+        "screen": { "contains": ["f / F / T          Target / Quick-fire / Threats"] }
+      }
+    }
+  ]
+}

@@ -5,7 +5,8 @@
 ;               g pick up, e equip menu, r remove menu, x drop menu, R recycle,
 ;               f targeting, F quick fire, '<' stairs, ? help, Q quit prompt,
 ;               ; look, m message history, w hold fire, c close door (the only
-;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off
+;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off,
+;               T threat overlay on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
 ;               p brace a loadout slot (MODE_BRACE)
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
@@ -552,7 +553,7 @@ ply_km_close_ask:
 ply_km_autopick:
         mov r1, KEY_AUTOPICK
         cmp r0, r1
-        brnz ply_km_tbl
+        brnz ply_km_threat
         ld r0, st_autopick
         cmp r0, 0
         brz ply_km_ap_on
@@ -564,6 +565,25 @@ ply_km_ap_on:
         lea r1, ply_s_ap_on
 ply_km_ap_set:
         st r0, st_autopick
+        mov r0, r1
+        bl ui_pmsg
+        br ply_k_none
+        ; 'T': toggle the threat overlay (free, no time)
+ply_km_threat:
+        mov r1, KEY_THREAT
+        cmp r0, r1
+        brnz ply_km_tbl
+        ld r0, st_threat_on
+        cmp r0, 0
+        brz ply_km_th_on
+        mov r0, 0
+        lea r1, ply_s_th_off
+        br ply_km_th_set
+ply_km_th_on:
+        mov r0, 1
+        lea r1, ply_s_th_on
+ply_km_th_set:
+        st r0, st_threat_on
         mov r0, r1
         bl ui_pmsg
         br ply_k_none
@@ -2398,6 +2418,8 @@ ply_s_fire_ready:   .pstring " ready."
 ply_s_door_closed:  .pstring "Door closed."
 ply_s_ap_on:        .pstring "Auto-pickup on."
 ply_s_ap_off:       .pstring "Auto-pickup off."
+ply_s_th_on:        .pstring "Threat overlay on."
+ply_s_th_off:       .pstring "Threat overlay off."
 ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."

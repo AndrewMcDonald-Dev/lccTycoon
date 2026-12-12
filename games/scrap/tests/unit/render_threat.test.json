@@ -1,0 +1,98 @@
+{
+  "game": "render_threat_driver.ap",
+  "scenarios": [
+    {
+      "name": "threat overlay on: visible walkable tiles within the Rifler's ET_RANGE (6) with fov_los get A_THREAT_BG; the wall column shadows tiles east of it, the closed door (8,10) is tinted but (8,11) (8,12) behind it are not; the Rifler's own tile, walls, the Tinker (range 0) and the robot on a remembered tile add nothing; the @ keeps the tint",
+      "keys": "a _ _ _",
+      "expect": {
+        "status": "halted",
+        "screen": {
+          "lines": {
+            "6": "║·······r···║···················",
+            "9": "║···@·············°°············"
+          }
+        },
+        "bg": {
+          "lines": {
+            "0": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "1": "kkmmmmmmmmmmmmmkkkkkkkkkkkkkkkkk",
+            "3": "kkmmmmmmmmmmmkkkkkkkkkkkkkkkkkkk",
+            "4": "kkmmmmmmmmmmkkkkkkkkkkkkkkkkkkkk",
+            "6": "kkmmmmmmkmmmkkkkkkkkkkkkkkkkkkkk",
+            "9": "kkmmmmmmmmmmmkkkkkkkkkkkkkkkkkkk",
+            "10": "kkmmmmmmmmmmmmmkkkkkkkkkkkkkkkkk",
+            "11": "kkmmmmmmkmmmmmmkkkkkkkkkkkkkkkkk",
+            "12": "kkmmmmmmkmmmmmmkkkkkkkkkkkkkkkkk"
+          }
+        }
+      }
+    },
+    {
+      "name": "threat overlay off: no tint",
+      "keys": "m _ _ _",
+      "expect": {
+        "status": "halted",
+        "bg": {
+          "lines": {
+            "1": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "6": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "9": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk",
+            "12": "kkkkkkkkkkkkkkkkkkkkkkkkkkkkkkkk"
+          }
+        }
+      }
+    },
+    {
+      "name": "MODE_LOOK on a visible robot, overlay off: its sight cone (ET_SIGHT 8, fov_los) gets A_SIGHT_BG; the cursor keeps A_LOOK_BG",
+      "keys": "l _ _ _",
+      "expect": {
+        "status": "halted",
+        "bg": {
+          "lines": {
+            "1": "kbbbbbbbbbbbbbbbkkkkkkkkkkkkkkkk",
+            "3": "kbbbbbbbbbbbbkkkkkkkkkkkkkkkkkkk",
+            "4": "kbbbbbbbbbbbkkkkkkkkkkkkkkkkkkkk",
+            "6": "kbbbbbbbbbbbkkkkkkkkkkkkkkkkkkkk",
+            "9": "kbbbbbbbbbbbbkkkkkkkkkkkkkkkkkkk",
+            "10": "kbbbbbbbbbbbbbbkkkkkkkkkkkkkkkkk",
+            "11": "kbbbbbbbkbbbbbbbkkkkkkkkkkkkkkkk",
+            "12": "kbbbbbbbkbbbbbbbbkkkkkkkkkkkkkkk"
+          }
+        }
+      }
+    },
+    {
+      "name": "MODE_LOOK with the overlay on: attack range keeps A_THREAT_BG, only the rest of the sight cone gets A_SIGHT_BG",
+      "keys": "b _ _ _",
+      "expect": {
+        "status": "halted",
+        "bg": {
+          "lines": {
+            "1": "kbmmmmmmmmmmmmmbkkkkkkkkkkkkkkkk",
+            "3": "kbmmmmmmmmmmmkkkkkkkkkkkkkkkkkkk",
+            "4": "kbmmmmmmmmmmkkkkkkkkkkkkkkkkkkkk",
+            "6": "kbmmmmmmbmmmkkkkkkkkkkkkkkkkkkkk",
+            "9": "kbmmmmmmmmmmmkkkkkkkkkkkkkkkkkkk",
+            "10": "kbmmmmmmmmmmmmmkkkkkkkkkkkkkkkkk",
+            "11": "kbmmmmmmkmmmmmmbkkkkkkkkkkkkkkkk",
+            "12": "kbmmmmmmkmmmmmmbbkkkkkkkkkkkkkkk"
+          }
+        }
+      }
+    },
+    {
+      "name": "crowded room: whole map visible, 24 long-range robots, overlay on + look sight cone: the draw frame stays under 500K instructions",
+      "keys": "p _ _ _",
+      "expect": {
+        "status": "halted",
+        "maxStepsPerFrame": 500000,
+        "bg": {
+          "lines": {
+            "1": "kmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmmkk",
+            "3": "kmmmbmmmmmmkmmmmmmkmmmmmmkmmmmmmkmmmmmmkmmmmmmkmmmmmmkmmmmmmmmkk"
+          }
+        }
+      }
+    }
+  ]
+}
