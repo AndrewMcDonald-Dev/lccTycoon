@@ -1,0 +1,143 @@
+; Unit driver for overclock (st_overclock) in prt_tick (src/parts.ap): each
+; TIME_TURN after regen it spends OC_UPKEEP energy, adds OC_ALARM to st_alarm
+; and wears one attached part above 1 HP by 1 (never the core, never to 0);
+; short of energy it switches overclock off and charges nothing.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 5
+        srand r0
+        bl prt_init             ; slots 0,1 Stub Legs 20, 2 Cell Pack 15, 3 Rivet Gun 12, 4 Spark Prod 15; regen 3
+        mov r0, 0
+        st r0, st_alarm
+        mov r0, 20
+        st r0, st_energy
+
+        ; 1. off: regen only
+        bl drv_hpsum
+        st r0, drv_hp0
+        mov r0, TIME_TURN
+        bl prt_tick
+        ld r0, st_energy
+        st r0, drv_t1_energy    ; 23
+        ld r0, st_alarm
+        st r0, drv_t1_alarm     ; 0
+        bl drv_hpsum
+        ld r1, drv_hp0
+        sub r0, r1, r0
+        st r0, drv_t1_worn      ; 0
+
+        ; 2. on: -4 energy after +3 regen, +2 alarm, one part -1
+        mov r0, 1
+        st r0, st_overclock
+        bl drv_hpsum
+        st r0, drv_hp0
+        mov r0, TIME_TURN
+        bl prt_tick
+        ld r0, st_energy
+        st r0, drv_t2_energy    ; 22
+        ld r0, st_alarm
+        st r0, drv_t2_alarm     ; 2
+        bl drv_hpsum
+        ld r1, drv_hp0
+        sub r0, r1, r0
+        st r0, drv_t2_worn      ; 1
+        ld r0, st_core_hp
+        st r0, drv_t2_core      ; CORE_MAX (40)
+        ld r0, st_overclock
+        st r0, drv_t2_oc        ; 1
+
+        ; 3. three turns at once: three upkeeps
+        mov r0, 3*TIME_TURN>>2
+        sll r0, 2
+        bl prt_tick
+        ld r0, st_energy
+        st r0, drv_t3_energy    ; 22 - 3 = 19
+        ld r0, st_alarm
+        st r0, drv_t3_alarm     ; 8
+        bl drv_hpsum
+        ld r1, drv_hp0
+        sub r0, r1, r0
+        st r0, drv_t3_worn      ; 4
+
+        ; 4. every part at 1 HP: upkeep still paid, nothing worn below 1
+        lea r1, st_slots
+        mov r2, NUM_SLOTS
+        mov r3, 1
+drv_one_lp:
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
+        brz drv_one_next
+        str r3, r1, S_HP
+drv_one_next:
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brp drv_one_lp
+        mov r0, TIME_TURN
+        bl prt_tick
+        bl drv_hpsum
+        st r0, drv_t4_hp        ; 5 (five parts at 1)
+        ld r0, st_energy
+        st r0, drv_t4_energy    ; 18
+
+        ; 5. short of energy: overclock off, nothing charged
+        mov r0, 0
+        st r0, st_energy
+        ld r0, st_alarm
+        st r0, drv_t5_alarm0
+        mov r0, TIME_TURN
+        bl prt_tick
+        ld r0, st_overclock
+        st r0, drv_t5_oc        ; 0
+        ld r0, st_energy
+        st r0, drv_t5_energy    ; 3
+        ld r0, st_alarm
+        ld r1, drv_t5_alarm0
+        sub r0, r0, r1
+        st r0, drv_t5_dalarm    ; 0
+        halt
+
+; drv_hpsum () -> r0 = sum of S_HP over occupied slots
+drv_hpsum:
+        push r1
+        push r2
+        push r3
+        lea r1, st_slots
+        mov r2, NUM_SLOTS
+        mov r0, 0
+drv_hs_lp:
+        ldr r3, r1, S_HP
+        add r0, r0, r3
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brp drv_hs_lp
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+drv_hp0:        .word 0
+drv_t1_energy:  .word 99
+drv_t1_alarm:   .word 99
+drv_t1_worn:    .word 99
+drv_t2_energy:  .word 99
+drv_t2_alarm:   .word 99
+drv_t2_worn:    .word 99
+drv_t2_core:    .word 99
+drv_t2_oc:      .word 99
+drv_t3_energy:  .word 99
+drv_t3_alarm:   .word 99
+drv_t3_worn:    .word 99
+drv_t4_hp:      .word 99
+drv_t4_energy:  .word 99
+drv_t5_alarm0:  .word 0
+drv_t5_oc:      .word 99
+drv_t5_energy:  .word 99
+drv_t5_dalarm:  .word 99
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/parts.ap"

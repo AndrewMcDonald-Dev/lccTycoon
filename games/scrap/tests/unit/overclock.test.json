@@ -1,0 +1,18 @@
+{
+  "game": "overclock_driver.ap",
+  "scenarios": [
+    {
+      "name": "overclock: per turn after regen -OC_UPKEEP energy, +OC_ALARM alarm, one part worn by 1 (never the core, never below 1); short of energy it switches off and charges nothing",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_t1_energy": 23, "drv_t1_alarm": 0, "drv_t1_worn": 0,
+          "drv_t2_energy": 22, "drv_t2_alarm": 2, "drv_t2_worn": 1, "drv_t2_core": 40, "drv_t2_oc": 1,
+          "drv_t3_energy": 19, "drv_t3_alarm": 8, "drv_t3_worn": 4,
+          "drv_t4_hp": 5, "drv_t4_energy": 18,
+          "drv_t5_oc": 0, "drv_t5_energy": 3, "drv_t5_dalarm": 0
+        }
+      }
+    }
+  ]
+}

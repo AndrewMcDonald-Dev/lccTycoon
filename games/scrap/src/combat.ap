@@ -162,6 +162,11 @@ cbt_roll_weapon:
         ldr r1, r4, P_W_DMAX
         bl rng_range
         mov r1, r0              ; r1 = dmg
+        ld r0, st_overclock     ; overclocked: + OC_DMG_BONUS
+        cmp r0, 0
+        brz cbt_rw_dmg
+        add r1, r1, OC_DMG_BONUS
+cbt_rw_dmg:
         push r2                 ; save enemy_idx
         ldr r0, r4, P_NAME
         mov r2, r1              ; r2 = dmg

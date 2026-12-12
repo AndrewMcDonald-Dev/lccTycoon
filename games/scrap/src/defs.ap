@@ -215,6 +215,10 @@
         .define TIME_CLOSE      100     ; 'c' close a door
         .define TIME_BRACE      100     ; 'p' brace a slot
         .define BRACE_COST      4       ; energy to brace a slot
+        .define OC_ON_COST      4       ; energy to switch overclock on ('O'; switching off is free, no time either way)
+        .define OC_UPKEEP       4       ; energy per TIME_TURN while overclocked (after regen); short → overclock switches off
+        .define OC_DMG_BONUS    2       ; + damage on every player weapon hit while overclocked
+        .define OC_ALARM        2       ; + st_alarm per TIME_TURN while overclocked
         .define TIME_RECYCLE    150     ; 'R' recycle an inventory part
         .define TIME_BAY        150     ; 'a' service-bay repair
         .define TIME_REBASE     16384   ; act_run subtracts this from all times when st_time reaches it
@@ -613,6 +617,7 @@
         .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
         .define KEY_BRACE       'p'     ; brace a loadout slot (MODE_BRACE)
         .define KEY_THREAT      'T'     ; toggle the threat overlay (st_threat_on)
+        .define KEY_OVERCLOCK   'O'     ; toggle overclock (st_overclock)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
         .define KEY_SEED        's'     ; title screen: type a hex seed for the next game
@@ -626,6 +631,7 @@
 ; ---- palette (cells = glyph | fg | bg) ----------------------------------------------
         .define GL_PLAYER       '@'
         .define A_PLAYER        FG_BWHITE
+        .define A_PLAYER_OC     FG_BYELLOW      ; '@' while st_overclock
         .define GL_FLOOR        250     ; ·
 ; GL_WALL A_WALL A_DOOR A_RUBBLE (and the GL_/A_ tile pairs) only feed the
 ; dungeon_view test viewer now: the game draws tiles from render.ap's band tables.

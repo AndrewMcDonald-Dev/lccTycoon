@@ -8,7 +8,7 @@
 ;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off,
 ;               T threat overlay on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
-;               p brace a loadout slot (MODE_BRACE)
+;               p brace a loadout slot (MODE_BRACE), O overclock on/off (no time)
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
 ;   MODE_EQUIP  1-4 attach that inventory part, 0 the part underfoot, Esc cancel; when it would
 ;               replace an attached part and 2+ slots take its kind → MODE_EQUIP_SLOT
@@ -59,6 +59,7 @@
 ;; ply_equip_pick    r0=inv index  -> r0=PR_*  MODE_EQUIP choice: replaces an attached part and prt_slot_count >= 2 → st_eq_inv, MODE_EQUIP_SLOT, PR_NONE; else ply_equip
 ;; ply_equip_to      r0=inv index r1=slot -> r0=PR_*  like ply_equip, via prt_attach_to (that slot)
 ;; ply_remove        r0=slot       -> r0=PR_*  prt_detach; detached → message, TIME_SWAP; empty slot / inventory full → message, PR_NONE
+;; ply_overclock     ()            -> r0=PR_NONE  'O': on → off ("Overclock off."); off → spend OC_ON_COST energy, st_overclock = 1, message; low energy → message. No time
 ;; ply_brace         r0=slot       -> r0=PR_*  occupied slot and BRACE_COST energy → st_brace_slot = slot, message, TIME_BRACE; empty slot / low energy → message, PR_NONE
 ;; ply_drop          r0=inv index  -> r0=PR_*  itm_place on the player's tile (or nearby), prt_inv_clear, message, TIME_DROP; empty entry / no room → PR_NONE
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
@@ -572,7 +573,7 @@ ply_km_ap_set:
 ply_km_threat:
         mov r1, KEY_THREAT
         cmp r0, r1
-        brnz ply_km_tbl
+        brnz ply_km_oc
         ld r0, st_threat_on
         cmp r0, 0
         brz ply_km_th_on
@@ -587,6 +588,13 @@ ply_km_th_set:
         mov r0, r1
         bl ui_pmsg
         br ply_k_none
+        ; 'O': toggle overclock (no time)
+ply_km_oc:
+        mov r1, KEY_OVERCLOCK
+        cmp r0, r1
+        brnz ply_km_tbl
+        bl ply_overclock
+        br ply_k_ret
 ply_km_tbl:
         ; Table of simple mode-entry keys: (key, new_mode), terminated by 0
         lea r3, ply_mode_tbl
@@ -1158,6 +1166,12 @@ ply_auto_check_hostile:
         ldr r0, r2, ST2_AUTO
         cmp r0, AUTO_REST
         brne ply_auto_valid
+        ld r0, st_overclock     ; rest never runs overclocked (it would wear the loadout down)
+        cmp r0, 0
+        brz ply_auto_rest_alarm
+        lea r0, ply_s_oc_rest
+        br ply_auto_stop_msg
+ply_auto_rest_alarm:
         ld r0, st_alarm         ; rest never sleeps into a reinforcement wave
         mov r1, ALARM_MAX-REST_WAVE_TURNS
         cmp r0, r1
@@ -1765,6 +1779,33 @@ ply_rm_msg:
 ply_rm_ret:
         pop lr
         pop r1
+        ret
+        .pool
+
+; ---- ply_overclock () -> r0=PR_NONE  toggle st_overclock; on costs OC_ON_COST energy, no time
+ply_overclock:
+        push lr
+        ld r0, st_overclock
+        cmp r0, 0
+        brz ply_oc_on
+        mov r0, 0
+        st r0, st_overclock
+        lea r0, ply_s_oc_off
+        br ply_oc_msg
+ply_oc_on:
+        mov r0, OC_ON_COST
+        bl prt_spend_energy
+        cmp r0, 0
+        brz ply_oc_noen
+        mov r0, 1
+        st r0, st_overclock
+        lea r0, ply_s_oc_on
+        br ply_oc_msg
+ply_oc_noen:
+        lea r0, ply_s_noenergy
+ply_oc_msg:
+        bl ply_fail_msg         ; posts it, r0 = PR_NONE
+        pop lr
         ret
         .pool
 
@@ -2420,6 +2461,9 @@ ply_s_ap_on:        .pstring "Auto-pickup on."
 ply_s_ap_off:       .pstring "Auto-pickup off."
 ply_s_th_on:        .pstring "Threat overlay on."
 ply_s_th_off:       .pstring "Threat overlay off."
+ply_s_oc_on:        .pstring "Overclock on: +2 damage; each turn -4 energy, part wear, alarm."
+ply_s_oc_off:       .pstring "Overclock off."
+ply_s_oc_rest:      .string "Can't rest while overclocked (O turns it off)."
 ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."

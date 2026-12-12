@@ -1,0 +1,155 @@
+{
+  "scenarios": [
+    {
+      "name": "O switches overclock on: OC_ON_COST energy, no time, [OVERCLOCK] badge on the status row, message, yellow @",
+      "keys": "<enter> _ O",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_overclock": 1,
+          "st_energy": 36,
+          "st_turn": 0
+        },
+        "screen": {
+          "contains": [
+            "│[OVERCLOCK]",
+            "Overclock on: +2 damage; each turn -4 energy, part wear, alarm."
+          ]
+        },
+        "colors": {
+          "lines": {
+            "20": "            yyYyyyyKyyy                                         K"
+          }
+        }
+      }
+    },
+    {
+      "name": "each overclocked turn: regen +3, upkeep -4, alarm +1 +2, Rivet Gun worn 12 -> 11",
+      "keys": "<enter> _ O .",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_overclock": 1,
+          "st_energy": 35,
+          "st_alarm": 3,
+          "st_turn": 1,
+          "st_slots": [1, 20, 1, 20, 9, 15, 13, 11, 12, 15, 0, 0, 0, 0, 0, 0]
+        },
+        "screen": {
+          "contains": [
+            "W Rivet Gun    ███████░ 11"
+          ]
+        }
+      }
+    },
+    {
+      "name": "O again switches it off for free: badge gone, @ white again",
+      "keys": "<enter> _ O O",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_overclock": 0,
+          "st_energy": 36,
+          "st_turn": 0
+        },
+        "screen": {
+          "contains": [
+            "Overclock off."
+          ],
+          "notContains": [
+            "[OVERCLOCK]"
+          ]
+        },
+        "colors": {
+          "lines": {
+            "20": "            yyWyyyyKyyy                                         K"
+          }
+        }
+      }
+    },
+    {
+      "name": "z refuses to rest while overclocked, no time passes",
+      "keys": "<enter> _ O z",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_overclock": 1,
+          "st_auto": 0,
+          "st_energy": 36,
+          "st_turn": 0
+        },
+        "screen": {
+          "contains": [
+            "Can't rest while overclocked (O turns it off)."
+          ]
+        }
+      }
+    },
+    {
+      "name": "energy runs short: overclock switches off with a warning; O then refuses below OC_ON_COST",
+      "keys": "<enter> _ O .*37 O",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_overclock": 0,
+          "st_energy": 3,
+          "st_turn": 37
+        },
+        "screen": {
+          "contains": [
+            "Overclock off: energy too low.",
+            "Not enough energy."
+          ],
+          "notContains": [
+            "[OVERCLOCK]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "overclocked Rivet Gun (2-4) hits for 6 (clock 123)",
+      "clock": 123,
+      "keys": "<enter> l*7 O F",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": [
+            "Rivet Gun hits Scuttler for 6.",
+            "[OVERCLOCK] 1 hostile in view"
+          ]
+        }
+      }
+    },
+    {
+      "name": "overclock does not carry over to the next floor (clock 123)",
+      "clock": 123,
+      "keys": "<enter> l*7 F*5 l*5 u*3 k*3 u*4 F l*5 n*3 l*4 n*3 j*4 n l*3 u*2 k*15 u l*3 F*4 l O <lt> 1 .*6",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 500000,
+        "memory": {
+          "st_depth": 9,
+          "st_overclock": 0,
+          "st_energy": 40
+        },
+        "screen": {
+          "notContains": [
+            "[OVERCLOCK]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "help page 1 lists the overclock key",
+      "keys": "<enter> _ ?",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": [
+            "; / m / O          Look cursor / Log / Overclock"
+          ]
+        }
+      }
+    }
+  ]
+}

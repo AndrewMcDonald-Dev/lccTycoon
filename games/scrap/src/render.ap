@@ -18,7 +18,7 @@
 ;          ET_SIGHT with fov_los (where it would see you) that the threat layer left untinted
 ;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned robots (EF_STUNNED),
 ;          A_ARMED_BG for armed Sappers
-;   player GL_PLAYER | A_PLAYER, keeping the tile's threat / sight bg
+;   player GL_PLAYER | A_PLAYER (A_PLAYER_OC while st_overclock), keeping the tile's threat / sight bg
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
@@ -408,6 +408,11 @@ ren_en_next:
         ld r2, ren_m_bg
         and r1, r1, r2          ; keep a threat / sight zone bg (the only bg before robots)
         ld r2, ren_c_player
+        ld r3, st_overclock     ; overclocked: tinted '@'
+        cmp r3, 0
+        brz ren_pl_put
+        ld r2, ren_c_player_oc
+ren_pl_put:
         or r2, r1
         str r2, r0, 0
 
@@ -1368,6 +1373,7 @@ ren_tbl_intake:
 
 ren_k_rmap_off: .word MAP_SIZE    ; st_rmap - st_fov (defs invariant 4)
 ren_c_player:   .word GL_PLAYER|A_PLAYER
+ren_c_player_oc: .word GL_PLAYER|A_PLAYER_OC
 ren_m_nobg:     .word 0x0FFF
 ren_bg_armed:   .word A_ARMED_BG
 ren_bg_strike:  .word A_STRIKE_BG

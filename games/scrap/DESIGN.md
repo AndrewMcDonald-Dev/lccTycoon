@@ -104,7 +104,8 @@ else a known tile kind (`Floor`, `Wall`, `Closed door`, `Open door`, `Stairs up`
 plus `You (core)` on the player or `Remembered` off-LOS), else `Unexplored`. Panel row 22
 is a status line showing the active auto-action (`Running...` / `Resting...` /
 `Traveling...` / `Exploring... (any key stops)` in `A_LABEL`), or else the count of
-visible hostile robots (`N hostile(s) in view` in `A_WARN`), or blank. MODE_HELP draws a
+visible hostile robots (`N hostile(s) in view` in `A_WARN`), or blank. While overclocked
+and no auto-action runs, it starts with `[OVERCLOCK]` (`A_WARN`) and the hostile count follows it. MODE_HELP draws a
 key list box over the viewport; MODE_HELP2 draws a second page in the same 58-wide box showing all 11 robot types (glyphs, colors, and names read from `act_types`) with trait notes, the elite green-background rule, and a legend of floor part, scrap, wreck, and tier 1–3 glyphs; `ren_note_seen` treats `MODE_HELP2` like `MODE_HELP` so items covered by the overlay are not marked seen. MODE_LOG draws a full 16-message history box over the
 viewport oldest→newest in each message's stored `st_msg_attr` color. On reaching the
 surface, the panel and win screen display `Surface` instead of `Depth 0`. Death and win
@@ -129,6 +130,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `c` (then direction) | map (→ close) | close the only adjacent open door (8-way) at once (`TIME_CLOSE`); with 0 or 2+ adjacent open doors, prompt for a direction (`MODE_CLOSE`). Note: with one open door, a following direction key acts as a normal move |
 | `g` | map | pick up the part on your tile into the inventory |
 | `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
+| `O` | map | toggle overclock (`st_overclock`, no time). On costs OC_ON_COST 4 energy (refused below it, `Not enough energy.`); off is free. While on: every player weapon hit deals +OC_DMG_BONUS 2, each turn costs upkeep, part wear and alarm (see `prt_tick`), `@` turns bright yellow (`A_PLAYER_OC`) and the status line shows `[OVERCLOCK]`. `z` refuses to rest while on. A new floor switches it off |
 | `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker) and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
 | `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
 | `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
@@ -343,7 +345,11 @@ SPAWN_SAFE 6 tiles of the player.
 - `prt_tick(elapsed)`: each full TIME_TURN elapsed gives `st_energy += st_regen`
   (capped). With a repair part, every `st_repair_turns` turns it repairs 1 integrity on
   whichever of the core or attached parts is missing the largest fraction of its max
-  integrity (ties prefer the core, then the earlier slot).
+  integrity (ties prefer the core, then the earlier slot). While overclocked (`st_overclock`),
+  each of those turns, after regen: energy below OC_UPKEEP 4 switches overclock off
+  (`main_turn` posts `Overclock off: energy too low.` in A_WARN) and charges nothing; else it
+  spends OC_UPKEEP, adds OC_ALARM 2 to `st_alarm`, and wears 1 integrity off the first
+  attached part above 1 HP from a random slot onward (never the core, never destroys a part).
 - The player does at most one action per frame. Remaining keys wait for the next frame.
   Idle frames only redraw.
 
