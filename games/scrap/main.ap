@@ -107,6 +107,8 @@ main_new_floor:
         mov r0, -1
         st r0, st_target
         st r0, st_brace_slot    ; braces do not carry over to a new floor
+        mov r0, 0
+        st r0, st_overclock     ; nor does overclock
         mov r0, BANNER_TURNS    ; show the depth banner for the first actions here
         st r0, st_banner
         bl fov_reset
@@ -242,8 +244,16 @@ main_turn_world:
         ld r0, st_game_state    ; skip regen/repair if player died during act_run
         cmp r0, GAME_PLAY
         brnz main_turn_count
+        ld r2, st_overclock     ; prt_tick switches overclock off when energy runs short
         mov r0, r1
         bl prt_tick
+        ld r0, st_overclock
+        cmp r0, r2
+        brz main_turn_count
+        lea r0, main_s_oc_off
+        bl ui_pmsg
+        ld r0, main_a_warn
+        bl ui_msg_attr
 main_turn_count:
         ld r0, st_banner        ; depth banner counts down to 0
         sub r0, r0, 1
@@ -287,6 +297,7 @@ main_turn_ret:
         ret
 
 main_a_good:    .word A_GOOD
+main_a_warn:    .word A_WARN
 
 ; Placed right before src/state.ap so main_start/main_loop reach all 54 scalars via near ld/st
 main_start:
@@ -375,6 +386,7 @@ main_s_supply:  .pstring ", Supply Deck."
 main_s_relay:   .pstring ", Relay Deck."
 main_s_reinf1:  .pstring "Core reinforced (+"
 main_s_reinf2:  .pstring ")."
+main_s_oc_off:  .pstring "Overclock off: energy too low."
         .pool
 
         .include "src/render.ap"

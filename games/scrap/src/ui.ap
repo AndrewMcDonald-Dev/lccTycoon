@@ -3010,6 +3010,15 @@ ui_ds_auto:
         br ui_ds_done
 
 ui_ds_hostiles:
+        ld r2, st_overclock     ; [OVERCLOCK] badge, then the hostile count after it
+        cmp r2, 0
+        brz ui_ds_nooc
+        lea r2, ui_s_overclock
+        mov r3, A_WARN>>8
+        sll r3, 8
+        bl ui_put_pstr
+        add r0, r0, 1
+ui_ds_nooc:
         push r0                 ; save dst_ptr
         lea r4, st_enemies
         mov r3, MAX_ENEMIES
@@ -5049,6 +5058,7 @@ ui_s_tgt:         .pstring "-- Target --"
 ui_s_look_hdr:    .pstring "-- Look --  "
 ui_s_hold:        .pstring "[HOLD]"
 ui_s_brace:       .pstring "[BRACE]"
+ui_s_overclock:   .pstring "[OVERCLOCK]"
 ui_s_low:         .pstring "[LOW]"
 ui_s_hit:         .pstring "Hit "
 ui_s_pct_dist:    .pstring "%  Dist "
@@ -5122,7 +5132,7 @@ ui_sh_l11:        .pstring "COMBAT & SYSTEM"
 ui_sh_l12:        .pstring "  f / F / T          Target / Quick-fire / Threats"
 ui_sh_l13:        .pstring "  Tab / ] / [        Cycle visible robots"
 ui_sh_l14:        .pstring "  f or Enter / Esc   Fire ranged / Cancel"
-ui_sh_l14b:       .pstring "  ; / m              Look cursor / Message log"
+ui_sh_l14b:       .pstring "  ; / m / O          Look cursor / Log / Overclock"
 ui_sh_l15:        .pstring "  Parts absorb hits. Empty slots expose your core!"
 ui_sh_l16:        .pstring "  Q+y quits.  Parts: = prop * pwr / wpn & util"
 ui_sh_l17:        .pstring "    ? for robots & parts  |  Any other key closes"

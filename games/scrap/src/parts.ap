@@ -47,7 +47,9 @@
 ;;                   Barrier first; then, if st_brace_slot holds a part, that slot takes the hit (armor applies) and st_brace_slot = -1 (a fully absorbed hit keeps the brace).
 ;;                   Part at 0 → slot emptied, hold-fire bit cleared, st_stat_lost incremented, prt_recalc. Core at 0 → st_core_hp=0 and st_game_state=GAME_DEAD (caller sets st_death_cause).
 ;; prt_tick         r0=elapsed TU    -> -        per TIME_TURN accumulated: st_energy += st_regen (<= max); every st_repair_turns turns repair 1 point on whichever of the core or
-;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot)
+;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot).
+;;                   Overclocked (st_overclock), after regen each turn: energy < OC_UPKEEP → st_overclock = 0; else -OC_UPKEEP energy,
+;;                   st_alarm += OC_ALARM, 1 wear on a random attached part above 1 HP (never the core, never destroys)
 ;; prt_spend_energy r0=amount        -> r0=1 deducted, 0 not enough energy (nothing deducted)
 ;; prt_random_part  r0=depth         -> r0=random part id with P_TIER allowed at that depth (TIER2_DEPTH/TIER3_DEPTH)
 ;; prt_random_tier  r0=tier 1..3      -> r0=random part id with exactly that P_TIER (one rng_range, like prt_random_part)
@@ -1434,6 +1436,7 @@ prt_tk_lp:
         mov r0, r2
 prt_tk_est:
         str r0, r4, PRT_ST_ENERGY
+        bl prt_oc_turn          ; overclock upkeep after regen
         ; self-repair if st_repair_turns > 0
         ldr r0, r4, PRT_ST_REPAIR_TURNS
         cmp r0, 0
@@ -1456,6 +1459,63 @@ prt_tk_fin:
 prt_tk_out:
         pop lr
         pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; internal: one TIME_TURN of overclock (registers preserved). Off → nothing.
+; Energy < OC_UPKEEP → st_overclock = 0. Else spend OC_UPKEEP, st_alarm += OC_ALARM,
+; and 1 wear on the first occupied slot above 1 HP from a random slot onward (never
+; the core, never destroys a part).
+prt_oc_turn:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        ld r0, st_overclock
+        cmp r0, 0
+        brz prt_oc_out
+        ld r0, st_energy
+        cmp r0, OC_UPKEEP
+        brlt prt_oc_off
+        sub r0, r0, OC_UPKEEP
+        st r0, st_energy
+        ld r0, st_alarm
+        add r0, r0, OC_ALARM
+        st r0, st_alarm
+        mov r0, 0
+        mov r1, NUM_SLOTS-1
+        bl rng_range            ; r0 = first slot to try
+        mov r3, NUM_SLOTS
+prt_oc_lp:
+        mov r1, r0
+        sll r1, SLOT_SHIFT
+        lea r2, st_slots
+        add r2, r2, r1
+        ldr r1, r2, S_PART
+        cmp r1, PART_NONE
+        brz prt_oc_next
+        ldr r1, r2, S_HP
+        cmp r1, 1
+        brgt prt_oc_wear
+prt_oc_next:
+        add r0, r0, 1
+        and r0, r0, NUM_SLOTS-1 ; NUM_SLOTS is a power of two
+        sub r3, r3, 1
+        brp prt_oc_lp
+        br prt_oc_out
+prt_oc_wear:
+        sub r1, r1, 1
+        str r1, r2, S_HP
+        br prt_oc_out
+prt_oc_off:
+        mov r0, 0
+        st r0, st_overclock
+prt_oc_out:
+        pop lr
         pop r3
         pop r2
         pop r1
