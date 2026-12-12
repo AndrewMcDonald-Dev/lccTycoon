@@ -1,0 +1,161 @@
+{
+  "scenarios": [
+    {
+      "name": "p opens the brace menu: slots numbered, brace help row, no time passes",
+      "keys": "<enter> _ p",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 17,
+          "st_brace_slot": -1,
+          "st_turn": 0
+        },
+        "screen": {
+          "contains": [
+            "4 Rivet Gun",
+            "8 -",
+            "BRACE: 1-8 slot takes the next hit after the barrier (4 energy)   Esc cancel"
+          ]
+        }
+      }
+    },
+    {
+      "name": "p 4 braces the Rivet Gun: BRACE_COST energy, one turn, [BRACE] badge and message",
+      "keys": "<enter> _ p 4",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 0,
+          "st_brace_slot": 3,
+          "st_energy": 39,
+          "st_turn": 1
+        },
+        "screen": {
+          "contains": [
+            "W Rivet Gun    ████████ 12 [BRACE]",
+            "Braced Rivet Gun."
+          ]
+        },
+        "colors": {
+          "lines": {
+            "8": "                                                                KC wwwwwwwww    GGGGGGGG ww CCCCCCC "
+          }
+        }
+      }
+    },
+    {
+      "name": "live game (clock 123): the Scuttler's first hit lands on the braced Rivet Gun and spends the brace",
+      "clock": 123,
+      "keys": "<enter> l*7 p 4 _ . . . . . .",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_brace_slot": -1
+        },
+        "frames": [
+          {
+            "frame": 15,
+            "screen": {
+              "contains": [
+                "W Rivet Gun    ████████ 12 [BRACE]",
+                "Scuttler spotted."
+              ]
+            }
+          },
+          {
+            "frame": 16,
+            "screen": {
+              "contains": [
+                "W Rivet Gun    ██████░░ 10",
+                "Scuttler hits Rivet Gun for 2."
+              ],
+              "notContains": [
+                "[BRACE]"
+              ]
+            }
+          }
+        ]
+      }
+    },
+    {
+      "name": "bracing an empty slot is refused without spending time or energy",
+      "keys": "<enter> _ p 6",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 0,
+          "st_brace_slot": -1,
+          "st_energy": 40,
+          "st_turn": 0
+        },
+        "screen": {
+          "contains": [
+            "Slot is empty."
+          ],
+          "notContains": [
+            "[BRACE]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "Esc leaves the brace menu without bracing",
+      "keys": "<enter> _ p <esc> _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_mode": 0,
+          "st_brace_slot": -1,
+          "st_turn": 0
+        }
+      }
+    },
+    {
+      "name": "bracing with less than BRACE_COST energy is refused without spending time",
+      "keys": "<enter> _ p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4 p 4",
+      "expect": {
+        "status": "frames-complete",
+        "memory": {
+          "st_energy": 3,
+          "st_turn": 37,
+          "st_brace_slot": 3
+        },
+        "screen": {
+          "contains": [
+            "Not enough energy. x3"
+          ]
+        }
+      }
+    },
+    {
+      "name": "a brace does not carry over to the next floor (clock 123)",
+      "clock": 123,
+      "keys": "<enter> l*7 F*5 l*5 u*3 k*3 u*4 F l*5 n*3 l*4 n*3 j*4 n l*3 u*2 k*15 u l*3 F*4 l p 4 <lt> 1 .*6",
+      "expect": {
+        "status": "frames-complete",
+        "maxStepsPerFrame": 500000,
+        "memory": {
+          "st_depth": 9,
+          "st_brace_slot": -1
+        },
+        "screen": {
+          "notContains": [
+            "[BRACE]"
+          ]
+        }
+      }
+    },
+    {
+      "name": "help page 1 lists the brace command",
+      "keys": "<enter> _ ?",
+      "expect": {
+        "status": "frames-complete",
+        "screen": {
+          "contains": [
+            "p 1-8              Brace slot to take the next hit"
+          ]
+        }
+      }
+    }
+  ]
+}

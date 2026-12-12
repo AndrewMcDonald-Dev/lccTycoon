@@ -31,7 +31,7 @@
 ;;                   weapon catalog deltas (an empty slot counts as zeros), derived stats via a trial prt_recalc, armor value, repair sign. Restores loadout,
 ;;                   derived stats, st_energy and st_repair_acc (no side effects)
 ;; prt_preview_slot r0=inv index r1=buf r2=slot -> prt_preview for attaching into that slot (-1 = prt_attach_slot's pick); -1 if prt_slot_ok rejects it (buf untouched)
-;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc.
+;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc. Clears st_brace_slot if it was that slot (prt_attach swaps and destroyed parts too).
 ;; prt_inv_add      r0=part r1=hp    -> r0=inventory index used, -1 inventory full
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
 ;; prt_inv_set      r0=inv index r1=part r2=hp -> -  overwrite an entry (player loads the part underfoot into INV_FLOOR)
@@ -44,6 +44,7 @@
 ;;                   adds the shield-absorbed damage and the integrity a hit part loses (min(dmg, hp)) to st_soaked (saturating)
 ;;                   and spends SHIELD_COST energy per point absorbed. If r1 != 0, stores destroyed part id (1..PART_COUNT) or -1 (none) to [r1]. Core hit chance
 ;;                   CORE_HIT_PCT + CORE_HIT_EMPTY × empty slots, else a random attached part weighted by P_COVER; armor reduces damage to itself by P_U_VALUE (min 1).
+;;                   Barrier first; then, if st_brace_slot holds a part, that slot takes the hit (armor applies) and st_brace_slot = -1 (a fully absorbed hit keeps the brace).
 ;;                   Part at 0 → slot emptied, hold-fire bit cleared, st_stat_lost incremented, prt_recalc. Core at 0 → st_core_hp=0 and st_game_state=GAME_DEAD (caller sets st_death_cause).
 ;; prt_tick         r0=elapsed TU    -> -        per TIME_TURN accumulated: st_energy += st_regen (<= max); every st_repair_turns turns repair 1 point on whichever of the core or
 ;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot)
@@ -451,6 +452,7 @@ prt_attach:
 prt_at_have:
         cmp r0, -1
         bre prt_at_out
+        bl prt_unbrace          ; a braced part swapped out loses its brace
         bl prt_swap             ; r0=slot r1=inv
         bl prt_recalc
 prt_at_out:
@@ -513,6 +515,18 @@ prt_sc_done:
         mov r0, r2
         pop lr
         pop r2
+        pop r1
+        ret
+
+; ---- prt_unbrace (r0=slot) -> -  st_brace_slot = -1 if it is that slot. Registers preserved.
+prt_unbrace:
+        push r1
+        ld r1, st_brace_slot
+        cmp r1, r0
+        brnz prt_ub_out
+        mov r1, -1
+        st r1, st_brace_slot
+prt_ub_out:
         pop r1
         ret
 
@@ -894,6 +908,7 @@ prt_dt_empty:
         mov r0, -1
         br prt_dt_out
 prt_dt_in:
+        mov r3, r0              ; r3 = slot
         sll r0, SLOT_SHIFT
         lea r2, st_slots
         add r2, r2, r0
@@ -904,10 +919,14 @@ prt_dt_in:
         bl prt_inv_add          ; r0 = inv idx or -1
         cmp r0, 0
         brn prt_dt_full
-        mov r3, PART_NONE
-        str r3, r2, S_PART
-        str r3, r2, S_HP        ; PART_NONE == 0
+        mov r1, PART_NONE
+        str r1, r2, S_PART
+        str r1, r2, S_HP        ; PART_NONE == 0
         bl prt_recalc
+        push r0
+        mov r0, r3
+        bl prt_unbrace
+        pop r0
         br prt_dt_out
 prt_dt_full:
         mov r0, -2
@@ -1203,8 +1222,25 @@ prt_dmg_absorbed:
         mov r0, -2
         br prt_dmg_out
 
-        ; check core hit chance: 100% if no parts attached
+        ; a braced occupied slot takes this (post-barrier) hit; the brace is spent either way
 prt_dmg_roll:
+        ld r3, st_brace_slot
+        cmp r3, 0
+        brn prt_dmg_roll2
+        mov r0, -1
+        st r0, st_brace_slot
+        mov r4, r3
+        sll r4, SLOT_SHIFT
+        lea r0, st_slots
+        add r4, r4, r0
+        ldr r0, r4, S_PART
+        cmp r0, PART_NONE
+        brz prt_dmg_roll2
+        bl prt_info
+        cmp r0, 0
+        brnz prt_dmg_slot
+        ; check core hit chance: 100% if no parts attached
+prt_dmg_roll2:
         bl prt_free_slots
         mov r1, r0
         cmp r1, NUM_SLOTS
@@ -1311,6 +1347,8 @@ prt_dmg_soak:
         brz prt_dmg_d_clr
         str r1, r2, 0
 prt_dmg_d_clr:
+        mov r0, r3
+        bl prt_unbrace
         mov r2, PART_NONE
         str r2, r4, S_PART
         str r2, r4, S_HP        ; PART_NONE == 0

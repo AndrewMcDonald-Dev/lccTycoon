@@ -978,6 +978,9 @@ ui_dl_hset:
         ldr r0, fp, -4          ; st_mode
         cmp r0, MODE_REMOVE
         brz ui_dl_remtag
+        mov r3, MODE_BRACE      ; > imm5
+        cmp r0, r3
+        brz ui_dl_remtag
         cmp r0, MODE_BAY_SLOT
         brz ui_dl_remtag
         cmp r0, MODE_EQUIP_SLOT ; number only the slots that take the part
@@ -1083,7 +1086,15 @@ ui_dl_bar:
         ; hp number after the bar
         add r0, r0, 9
         bl ui_put_num
-        ; marker at row_ptr + 28: [LOW] if hp*10 < max*3, else [HOLD] if held
+        ; marker at row_ptr + 28: [BRACE] if braced, else [LOW] if hp*10 < max*3, else [HOLD] if held
+        ldr r2, fp, -2          ; i
+        ld r1, st_brace_slot
+        cmp r2, r1
+        brnz ui_dl_nobrace
+        lea r2, ui_s_brace
+        mov r3, A_LABEL>>8
+        br ui_dl_mark
+ui_dl_nobrace:
         ldr r2, fp, -5          ; hp
         ldr r4, fp, -8
         ldr r1, r4, P_MAXHP
@@ -4640,6 +4651,7 @@ ui_help_tbl:
         .word ui_s_help_deck
         .word ui_s_help_eq_slot
         .word ui_s_help_help2
+        .word ui_s_help_brace
 
 ui_auto_strs:
         .word ui_sa_run
@@ -4723,6 +4735,8 @@ ui_help_lines:
         .word ui_sh_recycle
         .word (UIA_TEXT<<12)|(13*SCR_COLS+5)
         .word ui_sh_bay
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+5)
+        .word ui_sh_brace
         .word (UIA_LABEL<<12)|(15*SCR_COLS+5)
         .word ui_sh_l11
         .word (UIA_TEXT<<12)|(16*SCR_COLS+5)
@@ -4995,6 +5009,7 @@ ui_s_help_target: .pstring "TARGET: Tab / ] / [ cycle target   f or Enter fire  
 ui_s_help_equip:  .pstring "EQUIP: attach 1-4 carried or 0 floor   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=energy a=acc (green better)   Esc cancel"
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
+ui_s_help_brace:  .pstring "BRACE: 1-8 slot takes the next hit after the barrier (4 energy)   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
 ui_s_help_help:   .pstring "HELP (1/2): ? robots & parts   any other key closes"
 ui_s_help_help2:  .pstring "HELP (2/2): press any key to close"
@@ -5033,6 +5048,7 @@ ui_s_inv:         .pstring "-- Carried --"
 ui_s_tgt:         .pstring "-- Target --"
 ui_s_look_hdr:    .pstring "-- Look --  "
 ui_s_hold:        .pstring "[HOLD]"
+ui_s_brace:       .pstring "[BRACE]"
 ui_s_low:         .pstring "[LOW]"
 ui_s_hit:         .pstring "Hit "
 ui_s_pct_dist:    .pstring "%  Dist "
@@ -5101,6 +5117,7 @@ ui_sh_l8:         .pstring "  e 0-4 / r 1-8      Equip (0 = floor) / Remove slot
 ui_sh_l9:         .pstring "  x 1-4 / w 1-3      Drop carried / Hold weapon fire"
 ui_sh_recycle:    .pstring "  R 0-4              Recycle for core HP (0 = floor)"
 ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Throw gate switch"
+ui_sh_brace:      .pstring "  p 1-8              Brace slot to take the next hit"
 ui_sh_l11:        .pstring "COMBAT & SYSTEM"
 ui_sh_l12:        .pstring "  f / F              Target robot / Quick-fire"
 ui_sh_l13:        .pstring "  Tab / ] / [        Cycle visible robots"

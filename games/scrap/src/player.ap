@@ -7,11 +7,13 @@
 ;               ; look, m message history, w hold fire, c close door (the only
 ;               adjacent open door at once, else MODE_CLOSE), G auto-pickup on/off
 ;               Shift+vi-key run, z rest, t travel to stairs, o explore, a service bay
+;               p brace a loadout slot (MODE_BRACE)
 ;   MODE_TARGET Tab or ] next target, [ previous, f or Enter fire, Esc cancel
 ;   MODE_EQUIP  1-4 attach that inventory part, 0 the part underfoot, Esc cancel; when it would
 ;               replace an attached part and 2+ slots take its kind → MODE_EQUIP_SLOT
 ;   MODE_EQUIP_SLOT 1-8 attach it into that slot (other digits ignored), Esc cancel
 ;   MODE_REMOVE 1-8 detach that loadout slot, Esc cancel
+;   MODE_BRACE  1-8 brace that loadout slot ('p'), Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
 ;   MODE_HELP   '?' shows page 2 (MODE_HELP2), any other key closes
 ;   MODE_HELP2  any key closes
@@ -56,6 +58,7 @@
 ;; ply_equip_pick    r0=inv index  -> r0=PR_*  MODE_EQUIP choice: replaces an attached part and prt_slot_count >= 2 → st_eq_inv, MODE_EQUIP_SLOT, PR_NONE; else ply_equip
 ;; ply_equip_to      r0=inv index r1=slot -> r0=PR_*  like ply_equip, via prt_attach_to (that slot)
 ;; ply_remove        r0=slot       -> r0=PR_*  prt_detach; detached → message, TIME_SWAP; empty slot / inventory full → message, PR_NONE
+;; ply_brace         r0=slot       -> r0=PR_*  occupied slot and BRACE_COST energy → st_brace_slot = slot, message, TIME_BRACE; empty slot / low energy → message, PR_NONE
 ;; ply_drop          r0=inv index  -> r0=PR_*  itm_place on the player's tile (or nearby), prt_inv_clear, message, TIME_DROP; empty entry / no room → PR_NONE
 ;; ply_recycle       r0=inv index  -> r0=PR_*  prt_recycle; restored HP → message, TIME_RECYCLE; empty entry / full core → message, PR_NONE
 ;; ply_target        r0=dir        -> -        st_target = act_next_visible(st_target, dir); no visible enemy → message, back to MODE_MAP
@@ -316,6 +319,10 @@ ply_k_equip:
 ply_k_remove:
         mov r2, NUM_SLOTS
         lea r3, ply_remove
+        br ply_k_digit
+ply_k_brace:
+        mov r2, NUM_SLOTS
+        lea r3, ply_brace
         br ply_k_digit
 ply_k_drop:
         mov r2, NUM_INV
@@ -1741,6 +1748,42 @@ ply_rm_ret:
         ret
         .pool
 
+; ---- ply_brace (r0=slot) -> r0=PR_*  arm a one-shot brace on an occupied slot
+ply_brace:
+        push r1
+        push r2
+        push lr
+        mov r2, r0              ; r2 = slot
+        sll r0, SLOT_SHIFT
+        lea r1, st_slots
+        add r1, r1, r0
+        ldr r1, r1, S_PART
+        cmp r1, PART_NONE
+        brz ply_br_empty
+        mov r0, BRACE_COST
+        bl prt_spend_energy
+        cmp r0, 0
+        brz ply_br_noen
+        st r2, st_brace_slot
+        lea r0, ply_s_braced
+        bl ply_msg_part
+        mov r0, TIME_BRACE
+        bl ply_act
+        br ply_br_ret
+ply_br_empty:
+        lea r0, ply_s_slotemp
+        br ply_br_msg
+ply_br_noen:
+        lea r0, ply_s_noenergy
+ply_br_msg:
+        bl ply_fail_msg
+ply_br_ret:
+        pop lr
+        pop r2
+        pop r1
+        ret
+        .pool
+
 ; ---- the part underfoot as menu choice '0' ----------------------------------
 ; ply_floor_load () -> -  copy the item on the player's tile into INV_FLOOR
 ; (empty if none) and remember its item index. Registers preserved.
@@ -2265,6 +2308,7 @@ ply_mode_jt:
         .word ply_k_deck
         .word ply_k_eq_slot
         .word ply_k_cancel      ; MODE_HELP2
+        .word ply_k_brace       ; MODE_BRACE
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP
@@ -2293,6 +2337,8 @@ ply_mode_tbl:
         .word MODE_TOGGLE
         .word KEY_RECYCLE
         .word MODE_RECYCLE
+        .word KEY_BRACE
+        .word MODE_BRACE
         .word 0
 
 ply_vi_tbl:
@@ -2341,6 +2387,7 @@ ply_s_invfull:  .pstring "Inventory full."
 ply_s_noinv:    .pstring "No carried part there."
 ply_s_noattach: .pstring "Scrap can't be attached; recycle it or use at a bay."
 ply_s_slotemp:  .pstring "Slot is empty."
+ply_s_braced:   .pstring "Braced "
 ply_s_noroom:   .pstring "No room to drop that here."
 ply_s_notgt:    .pstring "No targets in sight."
 ply_s_nofire:   .pstring "Nothing can fire."

@@ -213,6 +213,8 @@
         .define TIME_DROP       50      ; 'x'
         .define TIME_STAIRS     100     ; '<'
         .define TIME_CLOSE      100     ; 'c' close a door
+        .define TIME_BRACE      100     ; 'p' brace a slot
+        .define BRACE_COST      4       ; energy to brace a slot
         .define TIME_RECYCLE    150     ; 'R' recycle an inventory part
         .define TIME_BAY        150     ; 'a' service-bay repair
         .define TIME_REBASE     16384   ; act_run subtracts this from all times when st_time reaches it
@@ -548,7 +550,8 @@
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
         .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
         .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), any key closes
-        .define MODE_LAST       16      ; highest MODE_* (table bounds)
+        .define MODE_BRACE      17      ; 'p': pick occupied slot 1-8 to take the next post-barrier hit (st_brace_slot)
+        .define MODE_LAST       17      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0
@@ -608,6 +611,7 @@
         .define KEY_RECYCLE     'R'     ; recycle an inventory part
         .define KEY_USE         'a'     ; use the fixture on the player's tile (service bay)
         .define KEY_AUTOPICK    'G'     ; toggle auto-pickup (st_autopick)
+        .define KEY_BRACE       'p'     ; brace a loadout slot (MODE_BRACE)
         .define KEY_SHIFT       32      ; run keys = vi-key - KEY_SHIFT (H J K L Y U B N)
         .define KEY_ESC         27
         .define KEY_SEED        's'     ; title screen: type a hex seed for the next game

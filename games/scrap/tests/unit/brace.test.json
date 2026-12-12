@@ -1,0 +1,21 @@
+{
+  "game": "brace_driver.ap",
+  "scenarios": [
+    {
+      "name": "brace: braced slot takes the post-barrier hit with armor, spent on use; full absorb keeps it; detach/attach clear it, preview does not",
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_b1_slot": 3, "drv_b1_hp": 7, "drv_b1_brace": -1,
+          "drv_b2_slot": 6, "drv_b2_hp": 26, "drv_b2_brace": -1,
+          "drv_b3_slot": 4, "drv_b3_abs": 3, "drv_b3_hp": 13, "drv_b3_energy": 34, "drv_b3_brace": -1,
+          "drv_b4_ret": -2, "drv_b4_brace": 4, "drv_b4_hp": 13,
+          "drv_b5_dest": 13, "drv_b5_slot": 3, "drv_b5_brace": -1, "drv_b5_part": 0,
+          "drv_b6_not3": 1, "drv_b6_brace": -1,
+          "drv_b7_keep": 4, "drv_b7_clear": -1,
+          "drv_b8_pv": 1, "drv_b8_at": 1, "drv_b8_brace": -1
+        }
+      }
+    }
+  ]
+}
