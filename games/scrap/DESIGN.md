@@ -84,7 +84,7 @@ column once its tile is `FOV_KNOWN` (`A_STAIRS`): `Stairs NE 12` — 8 compass p
 shows when its axis is more than half the other), Chebyshev moves — or `Stairs here` on it. Loadout rows: kind letter at panel col 1 (`P` propulsion, `E`
 power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (width 8) at col 16,
 number at col 25. Weapons whose `st_wpn_off` bit is set are dimmed (`A_DIM`) and tagged
-`[HOLD]` (`A_WARN`) at col 28 in every mode. Carried rows show digit `1`-`4`, kind letter,
+`[HOLD]` (`A_WARN`) at col 28 in every mode; the braced slot (`st_brace_slot`) shows `[BRACE]` (`A_LABEL`) there instead, ahead of `[LOW]`/`[HOLD]`. Carried rows show digit `1`-`4`, kind letter,
 name, compact key stat (weapon damage/range/energy per shot, e.g. `4-7 r8 e4`, `2-5 mel e0`,
 or `1-3 r5 e3 S` for stun; propulsion move cost; power regen; utility effect incl. `abs N`
 and `drop +N%`), and `hp/max` at panel
@@ -132,6 +132,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
 | `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
+| `p` then `1`-`8` | map → brace | brace that occupied slot (`MODE_BRACE`, `TIME_BRACE`, `BRACE_COST` 4 energy): the next hit the Barrier does not fully absorb lands on it (armor applies), then the brace is spent. Empty slot or low energy: refused, no time. Detaching or replacing the part, or a new floor, clears it |
 | `x` then `1`-`4` | map → drop | drop that inventory part on the floor |
 | `R` then `1`-`4` or `0` | map → recycle | scrap that carried part (`1`-`4`) or the part underfoot (`0`, no free carried slot needed; ignored with nothing underfoot) to restore core integrity (`TIME_RECYCLE`) |
 | `a` then `1`-`8`, `1`-`4` | map → bay slot → bay part | at a service bay, sacrifice a carried part to repair a damaged attached part (`TIME_BAY`) |
@@ -398,7 +399,9 @@ the field valid so the next rebuild clears it in full instead of using the visit
   walkable, not a closed door and free of robots (turrets and guardians never move).
 - **Damage to the player** (`prt_damage`): the core is hit with chance CORE_HIT_PCT 6
   + CORE_HIT_EMPTY 6 × empty slots. Otherwise one attached part is picked, weighted by
-  P_COVER. Armor parts reduce damage to themselves by P_U_VALUE (min 1). A part at 0
+  P_COVER. A braced slot (`st_brace_slot`, set by `p`) skips that roll: the hit left after
+  the Barrier lands on it and the brace is spent (a fully absorbed hit keeps it; an empty
+  braced slot just spends it). Armor parts reduce damage to themselves by P_U_VALUE (min 1). A part at 0
   integrity is destroyed: slot emptied, derived stats recomputed, and the destroyed part
   id is reported to the caller (`cbt_enemy_attack` posts "<Part> destroyed!" in A_BAD
   after the hit message). Core at 0 means GAME_DEAD, with st_death_cause = attacker type.

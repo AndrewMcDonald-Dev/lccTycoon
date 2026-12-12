@@ -106,6 +106,7 @@ main_new_floor:
         st r0, st_ply_next
         mov r0, -1
         st r0, st_target
+        st r0, st_brace_slot    ; braces do not carry over to a new floor
         mov r0, BANNER_TURNS    ; show the depth banner for the first actions here
         st r0, st_banner
         bl fov_reset

@@ -22,7 +22,7 @@
 ;; player     st_px st_py st_ply_next st_core_hp st_energy      W: player (pos/time), parts (hp/energy), combat
 ;; derived    st_move_cost st_regen st_energy_max st_sight st_acc_bonus st_evade st_repair_turns st_mtype  W: prt_recalc only
 ;; game       st_game_state st_mode st_depth st_turn st_time st_kills st_target st_climb st_death_cause
-;; controls   st_auto st_auto_dx st_auto_dy st_auto_steps st_look_x st_look_y st_wpn_off st_autopick  W: player (st_wpn_off also parts, when a slot is emptied)
+;; controls   st_auto st_auto_dx st_auto_dy st_auto_steps st_look_x st_look_y st_wpn_off st_autopick  st_brace_slot  W: player (st_wpn_off also parts, when a slot is emptied; st_brace_slot also parts on use/detach/attach/destroy, main per floor)
 ;; alarm      st_alarm st_alarm_acc st_alarm_waves                W: actors (reset per floor in act_spawn_floor), combat (cbt_blast adds ALARM_BLAST to st_alarm)
 ;; v2 derived st_shield st_salvage (prt_recalc), st_absorbed (prt_damage)  W: parts
 ;; race       st_race, st_race_depth (poked by the versus server; read: main_race_seed, main_new_game)
@@ -100,6 +100,7 @@ st_hatch:       .word 0             ; depth-1 hatch: gate switches still to thro
 st_dirty:       .word 1             ; 1 = screen needs redraw this frame (cleared by main after ren_draw+ui_draw) — W: main, player
 st_autopick:    .word 0             ; 1 = stepping onto a part picks it up when a carried slot is free ('G' toggles; kept across games) — W: player
 st_eq_inv:      .word 0             ; inventory entry picked in MODE_EQUIP, attached in MODE_EQUIP_SLOT — W: player; read: ui
+st_brace_slot:  .word -1            ; braced loadout slot 0..NUM_SLOTS-1 (next post-barrier hit lands there, then -1), -1 none — W: player (set), parts (use/detach/swap/destroy), main (new floor)
 st_race_depth:  .word 0             ; versus sprint start depth 1..START_DEPTH, 0 = START_DEPTH (main_new_game) — W: server (server/), never the game
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon

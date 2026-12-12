@@ -1,0 +1,175 @@
+; Unit driver for the brace (st_brace_slot) paths in src/parts.ap:
+; prt_damage sends the post-barrier hit to the braced slot (armor applies) and
+; spends the brace; a fully absorbed hit keeps it; an emptied braced slot falls
+; back to the random roll; prt_detach / prt_attach_to clear it for that slot
+; only; prt_preview_slot (temporary swap) leaves it alone.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        mov r0, 5
+        srand r0
+        bl prt_init             ; slots 0,1 Stub Legs 20, 2 Cell Pack 15, 3 Rivet Gun 12, 4 Spark Prod 15
+        mov r0, 6
+        mov r1, PT_SCRAP_PLATE  ; slot 6: Scrap Plate (armor -1), hp 30
+        bl prt_set_full
+        bl prt_recalc
+        mov r0, 0
+        st r0, st_shield
+        mov r0, 40
+        st r0, st_energy
+
+        ; 1. braced weapon takes the whole hit, brace spent
+        mov r0, 3
+        st r0, st_brace_slot
+        mov r0, 5
+        mov r1, 0
+        bl prt_damage
+        st r0, drv_b1_slot      ; 3
+        lea r1, st_slots
+        ldr r0, r1, 3*SLOT_SIZE+S_HP
+        st r0, drv_b1_hp        ; 12 - 5 = 7
+        ld r0, st_brace_slot
+        st r0, drv_b1_brace     ; -1
+
+        ; 2. braced armor still reduces the hit
+        mov r0, 6
+        st r0, st_brace_slot
+        mov r0, 5
+        mov r1, 0
+        bl prt_damage
+        st r0, drv_b2_slot      ; 6
+        lea r1, st_slots
+        ldr r0, r1, 6*SLOT_SIZE+S_HP
+        st r0, drv_b2_hp        ; 30 - (5 - 1) = 26
+        ld r0, st_brace_slot
+        st r0, drv_b2_brace     ; -1
+
+        ; 3. barrier absorbs first, the rest hits the braced slot
+        mov r0, 3
+        st r0, st_shield
+        mov r0, 4
+        st r0, st_brace_slot
+        mov r0, 5
+        mov r1, 0
+        bl prt_damage
+        st r0, drv_b3_slot      ; 4
+        ld r0, st_absorbed
+        st r0, drv_b3_abs       ; 3
+        lea r1, st_slots
+        ldr r0, r1, 4*SLOT_SIZE+S_HP
+        st r0, drv_b3_hp        ; 15 - 2 = 13
+        ld r0, st_energy
+        st r0, drv_b3_energy    ; 40 - 3*SHIELD_COST = 34
+        ld r0, st_brace_slot
+        st r0, drv_b3_brace     ; -1
+
+        ; 4. a hit the barrier fully absorbs keeps the brace armed
+        mov r0, 4
+        st r0, st_brace_slot
+        mov r0, 2
+        mov r1, 0
+        bl prt_damage
+        st r0, drv_b4_ret       ; -2
+        ld r0, st_brace_slot
+        st r0, drv_b4_brace     ; 4
+        lea r1, st_slots
+        ldr r0, r1, 4*SLOT_SIZE+S_HP
+        st r0, drv_b4_hp        ; 13
+        mov r0, 0
+        st r0, st_shield
+
+        ; 5. braced hit that destroys the part: reported, slot emptied, brace spent
+        mov r0, 3
+        st r0, st_brace_slot
+        mov r0, 20
+        lea r1, drv_b5_dest
+        bl prt_damage
+        st r0, drv_b5_slot      ; 3
+        ld r0, st_brace_slot
+        st r0, drv_b5_brace     ; -1
+        lea r1, st_slots
+        ldr r0, r1, 3*SLOT_SIZE+S_PART
+        st r0, drv_b5_part      ; 0
+
+        ; 6. brace on an empty slot (3, now empty): spent, hit rolls elsewhere
+        mov r0, 3
+        st r0, st_brace_slot
+        mov r0, 1
+        mov r1, 0
+        bl prt_damage
+        mov r1, 0               ; drv_b6_not3 = (slot hit != 3)
+        cmp r0, 3
+        bre drv_b6_set
+        mov r1, 1
+drv_b6_set:
+        st r1, drv_b6_not3      ; 1
+        ld r0, st_brace_slot
+        st r0, drv_b6_brace     ; -1
+
+        ; 7. detaching another slot keeps the brace; detaching the braced slot clears it
+        mov r0, 4
+        st r0, st_brace_slot
+        mov r0, 0
+        bl prt_detach
+        ld r0, st_brace_slot
+        st r0, drv_b7_keep      ; 4
+        mov r0, 4
+        bl prt_detach
+        ld r0, st_brace_slot
+        st r0, drv_b7_clear     ; -1
+
+        ; 8. a preview (temporary swap) keeps it; attaching into the braced slot clears it
+        mov r0, PT_STRUT_LEGS
+        mov r1, 10
+        bl prt_inv_add          ; r0 = inv index
+        st r0, drv_inv
+        mov r0, 1
+        st r0, st_brace_slot
+        ld r0, drv_inv
+        lea r1, drv_pv_buf
+        mov r2, 1
+        bl prt_preview_slot
+        ld r0, st_brace_slot
+        st r0, drv_b8_pv        ; 1
+        ld r0, drv_inv
+        mov r1, 1
+        bl prt_attach_to
+        st r0, drv_b8_at        ; 1
+        ld r0, st_brace_slot
+        st r0, drv_b8_brace     ; -1
+        halt
+
+drv_inv:       .word 0
+drv_pv_buf:    .zero 16
+drv_b1_slot:   .word 99
+drv_b1_hp:     .word 99
+drv_b1_brace:  .word 99
+drv_b2_slot:   .word 99
+drv_b2_hp:     .word 99
+drv_b2_brace:  .word 99
+drv_b3_slot:   .word 99
+drv_b3_abs:    .word 99
+drv_b3_hp:     .word 99
+drv_b3_energy: .word 99
+drv_b3_brace:  .word 99
+drv_b4_ret:    .word 99
+drv_b4_brace:  .word 99
+drv_b4_hp:     .word 99
+drv_b5_dest:   .word 99
+drv_b5_slot:   .word 99
+drv_b5_brace:  .word 99
+drv_b5_part:   .word 99
+drv_b6_not3:   .word 99
+drv_b6_brace:  .word 99
+drv_b7_keep:   .word 99
+drv_b7_clear:  .word 99
+drv_b8_pv:     .word 99
+drv_b8_at:     .word 99
+drv_b8_brace:  .word 99
+
+        .include "../../src/state.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/parts.ap"
