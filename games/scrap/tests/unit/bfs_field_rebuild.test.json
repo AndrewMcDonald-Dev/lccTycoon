@@ -1,12 +1,11 @@
 {
-  "game": "bfs_shared_queue_driver.ap",
+  "game": "bfs_field_rebuild_driver.ap",
   "scenarios": [
     {
-      "name": "act_player_path shares act_queue but keeps the AI distance field valid; the next rebuild clears the whole field and rechecks the border",
+      "name": "act_player_path keeps the AI distance field valid; each rebuild clears the whole field and rechecks the border",
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_alias": 0,
           "drv_sum1": 48,
           "drv_border1": 1,
           "drv_step": 326,
@@ -15,7 +14,6 @@
           "drv_diff2": 0,
           "drv_diff3": 2,
           "drv_sum4": 15,
-          "drv_lost4": 0,
           "drv_sum5": 12,
           "drv_border6": -1,
           "drv_sum6": 12,
