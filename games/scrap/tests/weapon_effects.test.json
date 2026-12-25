@@ -13905,7 +13905,7 @@
    "expect": {
     "status": "frames-complete",
     "memory": {
-     "st_alarm": 4,
+     "st_alarm": 5,
      "st_enemies+9": 33
     }
    }

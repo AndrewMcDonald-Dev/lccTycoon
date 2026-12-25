@@ -24,6 +24,8 @@
 ;;                   lower index) until none is left or st_game_state != GAME_PLAY; set st_time = st_ply_next; rebase at TIME_REBASE; while GAME_PLAY accumulate ALARM_PER_TURN per
 ;;                   TIME_TURN elapsed (st_alarm_acc) and if st_alarm >= ALARM_MAX refresh FOV+BFS, spawn up to REINF_COUNT reachable hunting hostiles (EF_REINF, E_ALERT=REINF_ALERT,
 ;;                   no turrets/workers, >= REINF_MIN_DIST, not fov-visible), post alarm (A_BAD) if any spawned, st_alarm_waves++, st_alarm = ALARM_MAX - REINF_AFTER
+;; act_make_noise   r0=radius (NOISE_*) -> -        the player (or a blast) made a noise; the loudest since the last act_run counts
+;; act_hear         ()                  -> -        start of act_run: idle robots (not workers, turrets, guardians, spoofed) with act_dist within st_noise → act_alert; st_noise = 0
 ;; act_think        r0=index            -> -        one action of that enemy, adds its cost (ET_SPEED for a step, ET_ATK_TIME for an attack or armed Sapper step, TIME_WAIT otherwise) to E_NEXT.
 ;;                   Sight: dist <= ET_SIGHT and fov_los → ES_HUNT, E_TX/TY = player, E_ALERT = ALERT_TURNS, first sighting while fov_visible posts "<name> spotted."; Watcher sighting
 ;;                   without EF_ALARMED sets EF_ALARMED and adds ALARM_WATCHER to st_alarm once. While EF_REINF is hunting (E_ALERT > 0), E_TX/TY refreshes to player each action (BFS tracking);
@@ -44,6 +46,7 @@
 ;; act_max_hp       r0=enemy record     -> r0=max hp: ET_HP, + ET_HP/2 with EF_ELITE; 0 if the type is invalid
 ;; act_name         r0=index            -> r0=name string of that enemy's type
 ;; act_hz_moved     r0=index r1=old x r2=old y -> r0=1 if destroyed, else 0. Floor hazards after its E_X/E_Y changed: collapse left grating, magnet pull, coolant delay, conduit damage
+;; act_zap          r0=index            -> r0=1 if destroyed: CONDUIT_DMG from live conduit, message if visible
 ;; act_kill         r0=index            -> -        free the record (combat calls it after drops) and, if it held a robot, record a wreck at its (E_X, E_Y) in the st_wrecks ring (oldest overwritten)
 ;; act_alert        r0=index            -> -        alert a living enemy to (st_px,st_py): E_TX=st_px, E_TY=st_py, E_ALERT=ALERT_TURNS; if ES_IDLE switch to ES_HUNT (AI_WORKER → ES_FLEE)
 ;; act_spoof        r0=index            -> -        Watcher: EF_SPOOF for SPOOF_ACTIONS of its actions (blind, no attack, ES_IDLE)
@@ -424,6 +427,8 @@ act_spawn_floor:
         push r3
         push r4
         push lr
+        mov r1, 0
+        st r1, st_noise
         lea r2, st_auto
         mov r1, 0
         str r1, r2, ST2_ALARM
@@ -903,6 +908,31 @@ act_spawn_tile_ok:
         ldr r2, r3, 0
         cmp r2, T_FLOOR
         brne act_sto_no
+        ldr r2, r3, 1           ; not beside glass, conduit, a magnet or grating: a Watcher in the gap
+        cmp r2, T_GLASS         ; of a hazard line would close it
+        brlt act_sto_w
+        br act_sto_no
+act_sto_w:
+        ldr r2, r3, -1
+        cmp r2, T_GLASS
+        brlt act_sto_n
+        br act_sto_no
+act_sto_n:
+        mov r2, MAP_W
+        sub r3, r3, r2
+        ldr r2, r3, 0
+        cmp r2, T_GLASS
+        brlt act_sto_s
+        br act_sto_no
+act_sto_s:
+        mov r2, MAP_W
+        add r3, r3, r2
+        add r3, r3, r2
+        ldr r2, r3, 0
+        cmp r2, T_GLASS
+        brlt act_sto_room
+        br act_sto_no
+act_sto_room:
         bl dun_room_of
         ld r1, act_p_srm2
         ldr r1, r1, 0
@@ -1456,6 +1486,88 @@ act_bst_ret:
 ; Action-time Scheduler: act_run
 ; =====================================================================
 
+; ---- noise ------------------------------------------------------------
+; act_make_noise r0=radius -> - : keep the loudest noise until act_hear
+act_make_noise:
+        push r1
+        ld r1, st_noise
+        cmp r0, r1
+        brlt act_mn_ret
+        st r0, st_noise
+act_mn_ret:
+        pop r1
+        ret
+
+; act_hear () -> - : idle robots within st_noise steps of the player (act_dist: around walls, through
+; doors) go and look; workers, turrets, guardians and spoofed robots do not. Then silence.
+act_hear:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ld r0, st_noise
+        cmp r0, 0
+        brz act_hr_ret
+        bl act_ensure_bfs
+        lea r4, st_enemies
+        mov r3, 0
+act_hr_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz act_hr_next
+        ldr r1, r4, E_STATE
+        cmp r1, ES_IDLE
+        brnz act_hr_next
+        ldr r1, r4, E_FLAGS
+        mov r2, EF_SPOOF
+        and r1, r1, r2
+        brnz act_hr_next
+        ldr r0, r4, E_Y
+        sll r0, MAP_SHIFT
+        ldr r1, r4, E_X
+        add r0, r0, r1
+        lea r1, act_dist
+        add r1, r1, r0
+        ldr r1, r1, 0           ; steps + 1, 0 = no way there
+        cmp r1, 0
+        brz act_hr_next
+        sub r1, r1, 1
+        ld r2, st_noise
+        cmp r1, r2
+        brgt act_hr_next
+        ldr r0, r4, E_TYPE
+        bl act_type_info
+        cmp r0, 0
+        brz act_hr_next
+        ldr r0, r0, ET_AI
+        cmp r0, AI_WORKER
+        bre act_hr_next
+        cmp r0, AI_TURRET
+        bre act_hr_next
+        cmp r0, AI_GUARDIAN
+        bre act_hr_next
+        mov r0, r3
+        bl act_alert
+act_hr_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        add r3, r3, 1
+        mov r0, MAX_ENEMIES
+        cmp r3, r0
+        brlt act_hr_lp
+        mov r0, 0
+        st r0, st_noise
+act_hr_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
 ; ---- local pool 4 (before act_run) ----------------------------------
 act_p_gstate4:  .word st_game_state
 act_p_pnext4:   .word st_ply_next
@@ -1470,6 +1582,7 @@ act_run:
         push r3
         push r4
         push lr
+        bl act_hear
 act_run_lp:
         ld r0, act_p_gstate4
         ldr r0, r0, 0
@@ -2792,6 +2905,39 @@ act_hz_ox:      .word 0
 act_hz_oy:      .word 0
 act_mv_cur:     .word 0             ; score of standing still: a step must beat it
 
+; act_zap r0=index -> r0=1 if destroyed: live conduit shocks a robot for CONDUIT_DMG (message if visible)
+act_zap:
+        push r1
+        push r2
+        push r3
+        push lr
+        mov r3, r0
+        sll r0, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r2, r2, r0
+        ldr r0, r2, E_X
+        ldr r1, r2, E_Y
+        bl fov_visible
+        cmp r0, 0
+        brz act_zp_hit
+        mov r0, r3
+        bl act_name
+        bl ui_msg
+        lea r0, act_s_zap
+        bl ui_msg_add
+        mov r0, CONDUIT_DMG
+        bl ui_msg_addn
+        lea r0, act_s_dot
+        bl ui_msg_add
+act_zp_hit:
+        mov r0, r3
+        mov r1, CONDUIT_DMG
+        bl cbt_env_enemy
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        ret
 ; act_hz_moved r0=enemy index r1=old x r2=old y -> r0=1 if it was destroyed, else 0
 ; Floor hazards for a robot whose E_X/E_Y just changed: grating it left collapses, a magnet
 ; plate may pull it on (when no actor is there), coolant adds COOLANT_TU to E_NEXT, live
@@ -2858,24 +3004,8 @@ act_hm_ok:
         mov r0, 0
         br act_hm_ret
 act_hm_zap:
-        ldr r0, r4, E_X
-        ldr r1, r4, E_Y
-        bl fov_visible
-        cmp r0, 0
-        brz act_hm_hit
         ldr r0, sp, 0
-        bl act_name
-        bl ui_msg
-        lea r0, act_s_zap
-        bl ui_msg_add
-        mov r0, CONDUIT_DMG
-        bl ui_msg_addn
-        lea r0, act_s_dot
-        bl ui_msg_add
-act_hm_hit:
-        ldr r0, sp, 0
-        mov r1, CONDUIT_DMG
-        bl cbt_env_enemy
+        bl act_zap
 act_hm_ret:
         add sp, sp, 1
         pop lr

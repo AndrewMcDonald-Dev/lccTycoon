@@ -290,11 +290,11 @@
     {
       "name": "a held weapon destroyed in combat leaves no hold on its empty slot",
       "clock": 1000,
-      "keys": "<enter> w 1 l*2 u k*4 y h*8 b j .*3 j*2 .*65",
+      "keys": "<enter> w 1 l*2 u k*4 y h*8 b j .*3 j*2 .*25",
       "expect": {
         "memory": { "st_wpn_off": 0 },
         "screen": { "notContains": ["[HOLD]"] },
-        "frames": [{ "frame": 72, "memory": { "st_wpn_off": 8 }, "screen": { "contains": ["Rivet Gun    █░░░░░░░ 1  [LOW]"], "notContains": ["Rivet Gun destroyed!"] } }, { "frame": 73, "screen": { "contains": ["Rivet Gun destroyed!"], "notContains": ["[HOLD]"] } }]
+        "frames": [{ "frame": 36, "memory": { "st_wpn_off": 8 }, "screen": { "contains": ["Rivet Gun    █░░░░░░░ 2  [LOW]"], "notContains": ["Rivet Gun destroyed!"] } }, { "frame": 37, "screen": { "contains": ["Rivet Gun destroyed!"], "notContains": ["[HOLD]"] } }]
       }
     },
     {

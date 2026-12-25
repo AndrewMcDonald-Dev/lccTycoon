@@ -17,13 +17,13 @@
     {
       "name": "regression: a key typed in the same frame as the fatal hit does not skip the death screen",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _3",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _3",
       "expect": {
         "status": "frames-complete",
         "memory": {
           "st_game_state": 2,
           "st_core_hp": 0,
-          "st_turn": 89
+          "st_turn": 69
         },
         "screen": {
           "contains": [
@@ -36,7 +36,7 @@
     {
       "name": "play again after death (clock 1000): typed-ahead key is ignored, then end screen -> title -> clean new game",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _ a _2",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _12 a _ a _2",
       "expect": {
         "status": "frames-complete",
         "memory": {

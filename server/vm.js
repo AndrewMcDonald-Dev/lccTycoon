@@ -111,6 +111,10 @@ class RaceGame extends InterpreterPlus {
     return s;
   }
   partName(id) { return id >= 1 && id <= this.opts.build.defines.PART_COUNT ? this.str(this.mem[this.sym.prt_catalog + (id - 1) * RECORD + P_NAME]) : null; }
+  killerName(cause) {
+    const d = this.opts.build.defines;
+    return this.robotName(cause) || { [d.CAUSE_CANISTER]: 'Explosive canister', [d.CAUSE_CONDUIT]: 'Live conduit' }[cause] || null;
+  }
   robotName(type) { return type >= 1 && type <= ETYPE_COUNT ? this.str(this.mem[this.sym.act_types + (type - 1) * RECORD + ET_NAME]) : null; }
 
   // What the post-race chronicle shows for this run, read from game memory.
@@ -122,7 +126,7 @@ class RaceGame extends InterpreterPlus {
     }
     return {
       loadout,
-      cause: this.peek('st_game_state') === GAME.DEAD ? this.robotName(this.peek('st_death_cause')) : null,
+      cause: this.peek('st_game_state') === GAME.DEAD ? this.killerName(this.peek('st_death_cause')) : null,
       salvaged: this.peek('st_stat_salvaged'),
       lost: this.peek('st_stat_lost'),
       recycled: this.peek('st_stat_recycled'),

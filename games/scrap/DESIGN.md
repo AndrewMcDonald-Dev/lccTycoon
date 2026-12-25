@@ -955,15 +955,35 @@ Watcher is a way past, not a free kill. After a map scan `o` finds nothing left 
 `st_heat` (0 to `HEAT_MAX` 30) is a second limit on fire: energy says how much a build can shoot, heat how fast.
 
 - **Gain** (`P_HEAT`, catalog offset 13): a ranged shot heats by its energy cost + 1, a melee swing by its energy
-        cost. Rim Wheels and a Lift Fan add 1 per step, a Grav Skimmer 2 (the hottest attached part counts,
-        `st_step_heat`). A step fills the bar but never overheats.
+  cost. Rim Wheels and a Lift Fan add 1 per step, a Grav Skimmer 2 (the hottest attached part counts,
+  `st_step_heat`). A step fills the bar but never overheats.
 - **Loss** (`prt_cool_turn`, every `TIME_TURN`): `st_cool` = `HEAT_COOL` 3 + `P_COOL` (offset 14) of the power parts
-        (Cell Pack 1, Arc Battery 2, Fusion Knot 4), plus `HEAT_IDLE` 3 for a turn in which nothing added heat.
+  (Cell Pack 1, Arc Battery 2, Fusion Knot 4), plus `HEAT_IDLE` 3 for a turn in which nothing added heat.
 - **Overheat** (`prt_heat_check`): the volley that ends above 30 still lands in full, then the weapons vent. `st_vent` counts
-        `VENT_TURNS` 2 (the volley's own turn and one more): `f`
-        `F` are refused for free, a bump is a core ram.
+  `VENT_TURNS` 2 (the volley's own turn and one more): `f`
+  `F` are refused for free, a bump is a core ram.
 - The core row shows `Heat n/30` while warm (yellow from 15, red from 24) or `VENTING`. The equip preview shows `ht`
-        (weapon heat) where it fits and `co` (cooling). `z` rests until the heat is gone.
+  (weapon heat) where it fits and `co` (cooling). `z` rests until the heat is gone.
 
 One tier-1 gun never warms up with a Cell Pack attached, so early fights play as before. A Coil Lance with
 two Pulse Rifles adds 18 a volley: it overheats on the second one with a Cell Pack, on the third with a Fusion Knot.
+
+### Noise
+
+What the player does makes a noise (`st_noise`, `act_make_noise`: the loudest of the turn counts). Before the
+robots act, `act_hear` alerts every idle robot whose walking distance to the player (`act_dist`, 4-way steps
+around walls) is within the radius: it goes to look at that spot. Waiting, parts work and hacking are silent.
+
+| Noise | Radius | Made by |
+|---|---|---|
+| `NOISE_HOVER` | 2 | a step on hover |
+| `NOISE_STEP` | 3 | a step on legs, wheels, a mix or the bare core |
+| `NOISE_DOOR` | 5 | opening or closing a door |
+| `NOISE_MELEE` | 5 | a melee swing |
+| `NOISE_TREADS` | 6 | a step on treads |
+| `NOISE_SHOT` | 7 | a ranged shot, also +`ALARM_SHOT` (1) floor alarm |
+| `NOISE_LOUD` | 14 | a blast, or a shot of a weapon with `P_HEAT` >= `NOISE_LOUD_HEAT` (Coil Lance, Lance Array), +`ALARM_LOUD` (2) |
+
+- Walls and distance muffle, closed doors do not: robots walk through them, and the noise uses their path field.
+- Workers, turrets, guardians and spoofed Watchers do not react. Hunting robots keep their own target.
+- The radii are below the first proposal in issue #29 (4 / 7 / 9), lowered after scripted bot runs.

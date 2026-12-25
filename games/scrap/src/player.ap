@@ -1010,6 +1010,8 @@ ply_close_shut:
         mov r0, r2
         mov r2, T_DOOR
         bl dun_set
+        mov r0, NOISE_DOOR
+        bl act_make_noise
         lea r0, ply_s_door_closed
         bl ui_pmsg
         mov r0, TIME_CLOSE
@@ -1540,6 +1542,8 @@ ply_mv_step:
         bre ply_mv_smash_door
         mov r2, T_DOOR_OPEN
         bl dun_set              ; opens door and bumps st_map_ver
+        mov r0, NOISE_DOOR
+        bl act_make_noise
         br ply_mv_item
 ply_mv_smash_door:
         mov r2, T_RUBBLE
@@ -1626,6 +1630,16 @@ ply_mv_see:
         bl ply_msg_part
 
 ply_mv_spend:
+        ld r1, st_mtype
+        mov r0, NOISE_HOVER
+        cmp r1, MT_HOVER
+        bre ply_mv_noise
+        mov r0, NOISE_TREADS
+        cmp r1, MT_TREADS
+        bre ply_mv_noise
+        mov r0, NOISE_STEP
+ply_mv_noise:
+        bl act_make_noise
         bl prt_step_heat
         bl ply_hz_moved         ; r0 = extra TU
         add r3, r3, r0
@@ -1793,8 +1807,7 @@ ply_brk_rob:
         cmp r0, 0
         brz ply_brk_rnext
         mov r0, r3
-        mov r1, CONDUIT_DMG
-        bl cbt_env_enemy
+        bl act_zap
 ply_brk_rnext:
         mov r0, ENEMY_SIZE
         add r4, r4, r0

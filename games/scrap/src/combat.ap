@@ -409,6 +409,20 @@ cbt_pf_lp:
 cbt_pf_fire:
         ldr r0, r4, P_HEAT
         bl prt_add_heat
+        mov r1, ALARM_SHOT
+        mov r2, NOISE_SHOT
+        cmp r0, NOISE_LOUD_HEAT
+        brlt cbt_pf_noise
+        mov r1, ALARM_LOUD
+        mov r2, NOISE_LOUD
+cbt_pf_noise:
+        mov r0, r2
+        bl act_make_noise
+        ld r0, st_alarm_mult
+        mul r1, r0
+        ld r0, st_alarm
+        add r0, r0, r1
+        st r0, st_alarm
         ldr r0, fp, -4
         add r0, r0, 1
         str r0, fp, -4
@@ -620,6 +634,30 @@ cbt_bo_out:
 cbt_beam:       .zero 16          ; packed tiles of the beam, near to far (ranges are below 16)
         .pool
 
+; cbt_adjacent r0=enemy index -> r0=1 if it stands next to the player, else 0
+cbt_adjacent:
+        push r1
+        push r2
+        push r3
+        push lr
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_aj_ret
+        ldr r2, r0, E_X
+        ldr r3, r0, E_Y
+        ld r0, st_px
+        ld r1, st_py
+        bl dun_dist
+        cmp r0, 1
+        mov r0, 1
+        brz cbt_aj_ret          ; mov keeps the flags
+        mov r0, 0
+cbt_aj_ret:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        ret
 ; ---- player melee / core ram ------------------------------------------------
 ; r0 = enemy index -> -
 ; Locals relative to fp:
@@ -647,6 +685,8 @@ cbt_player_melee:
         ldr r0, fp, -1
         bl act_name
         str r0, fp, -2          ; ename
+        mov r0, NOISE_MELEE
+        bl act_make_noise
 
         mov r0, 0
         str r0, fp, -3          ; swung = 0
@@ -663,6 +703,14 @@ cbt_pm_lp:
         bl cbt_held_mask
         cmp r0, 0
         brnz cbt_pm_next
+        ldr r0, fp, -3
+        cmp r0, 0
+        brz cbt_pm_reach
+        ldr r0, fp, -1          ; the last swing may have knocked it out of reach
+        bl cbt_adjacent
+        cmp r0, 0
+        brz cbt_pm_out
+cbt_pm_reach:
         ldr r4, fp, -4
         ldr r1, r4, S_MOD
         ldr r0, r4, S_PART
@@ -1324,7 +1372,9 @@ cbt_bl_msg_do:
         sll r0, 8
         bl ui_msg_attr
 
-        ; 2. Floor alarm += ALARM_BLAST
+        ; 2. Noise, floor alarm += ALARM_BLAST
+        mov r0, NOISE_LOUD
+        bl act_make_noise
         ld r0, st_alarm
         mov r1, ALARM_BLAST
         ld r2, st_alarm_mult

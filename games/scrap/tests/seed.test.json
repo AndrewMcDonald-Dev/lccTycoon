@@ -152,7 +152,7 @@
     {
       "name": "death screen shows the run's seed in hex",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _3",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _3",
       "expect": {
         "status": "frames-complete",
         "memory": {
@@ -170,7 +170,7 @@
     {
       "name": "play again reseeds from millis: the title shows a new seed, not the first game's 03E8",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _12 a _",
       "expect": {
         "status": "frames-complete",
         "memory": {

@@ -8,7 +8,7 @@
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_elites": 5,
+          "drv_elites": 6,
           "drv_bad_hp": 0,
           "drv_bad_kind": 0,
           "drv_mh_plain": 40,
@@ -26,7 +26,7 @@
       "expect": {
         "status": "halted",
         "memory": {
-          "drv_elites": 5,
+          "drv_elites": 6,
           "drv_bad_hp": 0,
           "drv_bad_kind": 0,
           "drv_mh_plain": 40,

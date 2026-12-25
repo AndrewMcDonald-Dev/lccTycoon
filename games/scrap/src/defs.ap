@@ -585,6 +585,17 @@
         .define ALARM_PER_TURN  1       ; + per TIME_TURN of world time on the floor
         .define ALARM_WATCHER   40      ; + when a Watcher spots the player (once per Watcher, EF_ALARMED)
         .define ALARM_BLAST     25      ; + per Sapper blast
+; ---- noise: the loudest thing the player's action did wakes idle robots within that many steps -----
+        .define NOISE_HOVER     2       ; a step on hover propulsion
+        .define NOISE_STEP      3       ; legs, wheels, mixed or none
+        .define NOISE_TREADS    6
+        .define NOISE_DOOR      5       ; opening or closing a door
+        .define NOISE_MELEE     5
+        .define NOISE_SHOT      7
+        .define NOISE_LOUD      14      ; a blast, or a shot of a weapon with P_HEAT >= NOISE_LOUD_HEAT
+        .define NOISE_LOUD_HEAT 8       ; Coil Lance, Lance Array
+        .define ALARM_SHOT      1       ; + st_alarm per shot (x st_alarm_mult); loud weapons ALARM_LOUD
+        .define ALARM_LOUD      2
         .define REINF_COUNT     2       ; hostile robots per wave (pool permitting)
         .define REINF_AFTER     150     ; after a wave st_alarm drops to ALARM_MAX - REINF_AFTER
         .define REINF_MIN_DIST  12      ; wave robots spawn at least this far from the player, out of view

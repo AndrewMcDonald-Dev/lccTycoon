@@ -44,37 +44,39 @@
       }
     },
     {
+      "name": "broken scrap is a gray ~ on the map",
+      "clock": 1000,
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*12 _",
+      "poke": { "36": { "st_py": 15, "st_dirty": 1 } },
+      "expect": {
+        "screen": { "lines": { "16": "      ║~║  ╠════╣··╔══════                                      │3 -" } },
+        "colors": { "matches": ["^.{7}K"] }
+      }
+    },
+    {
       "name": "a destroyed attached part drops gray broken scrap; it can be picked up, refuses to attach without spending time, and recycles for core +3",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*52 g e 1 R 1 _",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*12 g e 1 R 1 _",
       "expect": {
         "status": "frames-complete",
         "memory": {
-          "st_stat_lost": 2,
+          "st_stat_lost": 1,
           "st_stat_salvaged": 1,
           "st_stat_recycled": 1,
           "st_inv": [0, 0, 0, 0]
         },
         "frames": [
           {
-            "frame": 75,
+            "frame": 35,
             "screen": {
               "contains": [
-                "Spark Prod destroyed!",
+                "Rivet Gun destroyed!",
                 "Here: Scrap"
-              ],
-              "matches": [
-                "^.{7}~"
-              ]
-            },
-            "colors": {
-              "matches": [
-                "^.{7}K"
               ]
             }
           },
           {
-            "frame": 76,
+            "frame": 36,
             "screen": {
               "contains": [
                 "Picked up Scrap.",
@@ -83,7 +85,7 @@
             }
           },
           {
-            "frame": 77,
+            "frame": 37,
             "screen": {
               "contains": [
                 "-- Equip preview --",
@@ -97,7 +99,7 @@
             }
           },
           {
-            "frame": 78,
+            "frame": 38,
             "screen": {
               "contains": [
                 "Scrap can't be attached; recycle it or use at a bay."
@@ -105,7 +107,7 @@
             }
           },
           {
-            "frame": 79,
+            "frame": 39,
             "screen": {
               "contains": [
                 "1 ~ Scrap        core +3"
@@ -123,7 +125,7 @@
     {
       "name": "looking at floor scrap shows its name and 1/1 with no empty stat bracket gap",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*52 ; k _",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*12 ; k _",
       "expect": {
         "status": "frames-complete",
         "screen": {

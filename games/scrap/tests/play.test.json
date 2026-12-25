@@ -356,14 +356,15 @@
     {
       "name": "climbing stairs on depth 10 and picking the Supply Deck reaches depth 9 with new floor and updated best depth",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> 1",
+      "poke": { "2": { "st_px": 62, "st_py": 3 } },
+      "keys": "<enter> _ <lt> 1",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
         "memory": {
           "st_depth": 9,
           "st_depth_best": 9,
-          "st_turn": 55,
+          "st_turn": 1,
           "st_game_state": 1,
           "st_climb": 0,
           "st_target": -1,
@@ -378,13 +379,14 @@
     {
       "name": "forked climb: '<' on the depth-10 stairs asks for a deck without spending time; Esc stays",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> <esc>",
+      "poke": { "2": { "st_px": 62, "st_py": 3 } },
+      "keys": "<enter> _ <lt> <esc>",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
-        "memory": { "st_depth": 10, "st_turn": 54, "st_ply_next": 5450, "st_mode": 0, "st_climb": 0, "st_route": 0 },
+        "memory": { "st_depth": 10, "st_turn": 0, "st_ply_next": 0, "st_mode": 0, "st_climb": 0, "st_route": 0 },
         "frames": [
-          { "frame": 55, "screen": { "contains": ["NEXT DECK: 1 Supply", "Depth 10  Turn 54"] } }
+          { "frame": 2, "screen": { "contains": ["NEXT DECK: 1 Supply", "Depth 10  Turn 0"] } }
         ],
         "screen": { "notContains": ["NEXT DECK: 1 Supply"] }
       }
@@ -392,32 +394,34 @@
     {
       "name": "forked climb: an escape sequence with digits (Shift+Up = ESC [ 1 ; 2 A, F1 = ESC [ 1 1 ~) never picks a deck",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> <27><91><49><59><50><65> <27><91><49><49><126> <up>",
+      "poke": { "2": { "st_px": 62, "st_py": 3 } },
+      "keys": "<enter> _ <lt> <27><91><49><59><50><65> <27><91><49><49><126> <up>",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
-        "memory": { "st_depth": 10, "st_turn": 54, "st_mode": 14, "st_climb": 0, "st_route": 0 }
+        "memory": { "st_depth": 10, "st_turn": 0, "st_mode": 14, "st_climb": 0, "st_route": 0 }
       }
     },
     {
       "name": "forked climb: the Relay Deck arrives with its '<' already on the map (remembered color), deck named on the panel",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*2 u*2 l*21 u*2 l*9 u*4 k*4 u l*2 u l*3 <lt> 2",
+      "poke": { "2": { "st_px": 62, "st_py": 3 } },
+      "keys": "<enter> _ <lt> 2",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
-        "memory": { "st_depth": 9, "st_route": 2, "st_mode": 0, "st_stairs_x": 12, "st_stairs_y": 14 },
+        "memory": { "st_depth": 9, "st_route": 2, "st_mode": 0, "st_stairs_x": 46, "st_stairs_y": 3 },
         "screen": {
           "contains": ["RELAY      Depth 9", "You climb to depth 9, Relay Deck."],
-          "lines": { "14": "            <                                                   \u25021 -" }
+          "matches": ["^ {46}< {17}\u2502Move"]
         },
-        "colors": { "lines": { "14": "            b                                                   KK K" } }
+        "colors": { "matches": ["^ {46}b {17}Kw"] }
       }
     },
     {
       "name": "core destruction shows death end screen with killer and score, and Q quits",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*66",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*46",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
@@ -435,7 +439,7 @@
     {
       "name": "play again from death screen returns to title and starts a clean new game",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*66 _20 <space> <enter>",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*46 _20 <space> <enter>",
       "expect": {
         "status": "frames-complete",
         "maxStepsPerFrame": 2000000,
