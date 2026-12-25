@@ -198,7 +198,7 @@ module.exports = {
   tooSmall: (c, r) => `Window is ${c}x${r} -- resize to at least 100x31 to play.`,
   full: 'This SCRAPCORE versus server is full. Try again later.\r\n',
   badPassword: 'Incorrect password.',
-  needPassword: 'This server needs a password.',
+  needPassword: 'This server requires a password.',
   webFull: 'This SCRAPCORE versus server is full. Try again later.',
   bye: 'Thanks for racing SCRAPCORE.\r\n',
   hudLabel: 'RIVALS',
