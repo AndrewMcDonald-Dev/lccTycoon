@@ -17,7 +17,7 @@ from any existing game.
 | No file I/O | No save games (permadeath fits the genre anyway) |
 | Single assembly unit | Modules via `.include`, per-module label prefixes, far references handled by the build |
 
-Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 32 parts and
+Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 33 parts and
 9 robot types fit well inside the budget. Out of reach for v1: heat, hacking, factions,
 allies, saving. Estimate 5–8K lines of assembly, 11 work packages + QA, 5 waves.
 
@@ -179,15 +179,15 @@ the robot types are `act_types` in actors.ap.
   3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
   6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast), 9-18 hazards and power-circuit tiles ("Floor hazards", "Power circuit"). A kind is walkable iff `kind & 5` is not 0. Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
-- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_BRK_A` / `RK_BRK_B` (34 / 35) for the power breaker, `kind + RK_HAZ` (36-45) for kinds 9-18, `RK_COUNT` = 64. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
+- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_BRK_A` / `RK_BRK_B` (34 / 35) for the power breaker, `RK_TERM` / `RK_TERM_OFF` (32 / 33) for terminals, `kind + RK_HAZ` (36-45) for kinds 9-18, `RK_COUNT` = 64. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
   RM_H; `st_room_count`, `st_start_room`; `st_stairs_x/y`.
 - **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
   (integrity). Slots 0-1 propulsion, 2 power, 3-5 weapon, 6-7 utility. **Inventory**
   `st_inv` NUM_INV 4 × 2, same layout. Written only by parts.
-- **Part catalog** (static, parts.ap) PART_COUNT 32 × PART_SIZE 16: P_KIND, P_NAME
+- **Part catalog** (static, parts.ap) PART_COUNT 33 × PART_SIZE 16: P_KIND, P_NAME
   (string address), P_CELL (glyph|fg), P_MAXHP, P_TIER, P_COVER, then kind stats in
-  P_S0..P_S5 plus P_W_FX. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
+  P_S0..P_S5 plus P_W_FX, P_HEAT and P_COOL. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
   P_W_MELEE, P_W_FX (`WFX_*`). Propulsion: P_M_COST, P_M_EVADE, P_M_TYPE. Power:
   P_E_REGEN, P_E_CAP. Utility: P_U_TYPE, P_U_VALUE.
 - **Robot types** (static, actors.ap) ETYPE_COUNT 9 × ETYPE_SIZE 16: ET_NAME, ET_CELL,
@@ -195,7 +195,7 @@ the robot types are `act_types` in actors.ap.
   ET_DHI, ET_DROP (address of `count, id, id, ...`), ET_DROP_PCT, ET_SIGHT, ET_WEIGHT.
 - **Enemies** `st_enemies` MAX_ENEMIES 24 × ENEMY_SIZE 16: E_TYPE (0 = free), E_X,
   E_Y, E_HP, E_NEXT (next-act time), E_STATE (ES_IDLE/HUNT/FLEE), E_TX, E_TY,
-  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE), 10-15 spare for actors. Written by actors. Combat writes
+  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE/EF_SPOOF), 10-13 guardian state, E_SPOOF, 1 spare. Written by actors. Combat writes
   E_HP and frees records through `act_kill`.
 - **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 8: I_PART (0 = free), I_X, I_Y, I_MOD,
   I_HP. One item per tile. Written by items.
@@ -289,6 +289,7 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 30 | Lance Array | weapon | 3 | 24 | 3 | 5-10, range 9, energy 8, acc 70, pierce |
 | 31 | Shock Baton | weapon melee | 1 | 16 | 3 | 1-4, energy 1, acc 80, EMP |
 | 32 | Arc Disrupt | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
+| 33 | Signal Tap | utility hack | 1 | 10 | 1 | +25% terminal hack odds |
 
 Catalog id 33 (`PT_SCRAP`, `PART_ID_MAX` = 33) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (32), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
 
@@ -929,3 +930,40 @@ Depths 9-1 hold one two-state circuit when it fits (about nine floors in ten):
 `st_circ_pol`, `st_circ_n` and `st_circ_cells` (up to `CIRC_MAX` map indices) hold the state.
 `dun_toggle_circuit` flips every cell with `dun_set`, so sight and robot paths refresh on the same turn. Both
 states keep every safe tile reachable, so no pull of the breaker can lock the way up.
+### Terminals and hacking
+
+Depths 9-1 hold one or two terminals (cyan `⌂`, `FX_TERM`, gray once used) in the top-right interior corner of a
+room that is neither the start room nor special. Placement is a room hash (`dun_place_terminals`), no RNG draw.
+
+`a` on one opens `MODE_TERMINAL`. The message line shows the odds before anything is spent:
+`HACK_BASE` 45 + `HACK_DEPTH` 4 x depth + `st_hack`, at most 95 (81% at depth 9, 49% at depth 1; an attached
+Signal Tap adds 25). Each terminal gives one try and costs `TIME_WAIT`.
+
+| Key | On success |
+|---|---|
+| 1 Map scan | every tile that is not rock becomes `FOV_KNOWN` (`fov_reveal`); robots and parts stay hidden |
+| 2 Purge alarm | `st_alarm` - 150, not below 0 |
+| 3 Vault override | the vault's door opens, its room is mapped and its Watcher is spoofed (`ply_hk_open`) |
+| 4 Spoof Watcher | the nearest Watcher goes blind for `SPOOF_ACTIONS` 20 of its actions (`EF_SPOOF`, `E_SPOOF`) |
+
+A failed hack locks the terminal and adds `HACK_ALARM` 40 (x `st_alarm_mult`) to the alarm. An option with nothing
+to act on (silent alarm, no vault, no Watcher) is refused for free. Damage ends a spoof early: a spoofed
+Watcher is a way past, not a free kill. After a map scan `o` finds nothing left to explore; `;` then `t` travels.
+
+### Heat
+
+`st_heat` (0 to `HEAT_MAX` 30) is a second limit on fire: energy says how much a build can shoot, heat how fast.
+
+- **Gain** (`P_HEAT`, catalog offset 13): a ranged shot heats by its energy cost + 1, a melee swing by its energy
+        cost. Rim Wheels and a Lift Fan add 1 per step, a Grav Skimmer 2 (the hottest attached part counts,
+        `st_step_heat`). A step fills the bar but never overheats.
+- **Loss** (`prt_cool_turn`, every `TIME_TURN`): `st_cool` = `HEAT_COOL` 3 + `P_COOL` (offset 14) of the power parts
+        (Cell Pack 1, Arc Battery 2, Fusion Knot 4), plus `HEAT_IDLE` 3 for a turn in which nothing added heat.
+- **Overheat** (`prt_heat_check`): the volley that ends above 30 still lands in full, then the weapons vent. `st_vent` counts
+        `VENT_TURNS` 2 (the volley's own turn and one more): `f`
+        `F` are refused for free, a bump is a core ram.
+- The core row shows `Heat n/30` while warm (yellow from 15, red from 24) or `VENTING`. The equip preview shows `ht`
+        (weapon heat) where it fits and `co` (cooling). `z` rests until the heat is gone.
+
+One tier-1 gun never warms up with a Cell Pack attached, so early fights play as before. A Coil Lance with
+two Pulse Rifles adds 18 a volley: it overheats on the second one with a Cell Pack, on the third with a Fusion Knot.

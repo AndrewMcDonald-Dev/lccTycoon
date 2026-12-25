@@ -121,6 +121,11 @@ st_circ_pol:    .word 0             ; power circuit polarity (defs.ap CIRC_*) �
 st_circ_n:      .word 0             ; cells in st_circ_cells, 0 = no circuit on this floor — W: dungeon
 st_circ_cells:  .zero CIRC_MAX      ; map indices: gate cells, then strip cells — W: dungeon
 st_hack:        .word 0             ; best attached UT_HACK P_U_VALUE (+ hack odds %), 0 none — W: prt_recalc
+st_heat:        .word 0             ; 0..HEAT_MAX between turns — W: parts
+st_vent:        .word 0             ; TIME_TURNs the weapons stay locked after overheating, 0 = ready — W: parts
+st_cool:        .word HEAT_COOL     ; heat shed per TIME_TURN — W: prt_recalc
+st_heat_hot:    .word 0             ; 1 = heat was added since the last TIME_TURN (no HEAT_IDLE) — W: parts
+st_step_heat:   .word 0             ; heat per step of the hottest attached propulsion — W: prt_recalc
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon
 

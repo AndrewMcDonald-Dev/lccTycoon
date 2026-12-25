@@ -193,7 +193,7 @@ class Bot {
       const p = this.path(v, (x, y) => Math.max(Math.abs(x - armed.x), Math.abs(y - armed.y)) > 3);
       if (p) return this.step(p);
     }
-    if (guns.length && energy >= cheapest && near.dist <= reach && this.stuck < 4) return 'F';
+    if (guns.length && !v.get('st_vent') && energy >= cheapest && near.dist <= reach && this.stuck < 4) return 'F';
     if (near.dist === 1) return KEY[`${near.x - v.px},${near.y - v.py}`];
     if (near.range > 1 || !guns.length || near.dist > reach) {
       const p = this.path(v, (x, y) => Math.max(Math.abs(x - near.x), Math.abs(y - near.y)) <= 1);

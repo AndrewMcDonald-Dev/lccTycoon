@@ -143,7 +143,7 @@ drv_b6_set:
         halt
 
 drv_inv:       .word 0
-drv_pv_buf:    .zero 16
+drv_pv_buf:    .zero PV_COUNT
 drv_b1_slot:   .word 99
 drv_b1_hp:     .word 99
 drv_b1_brace:  .word 99
@@ -169,6 +169,10 @@ drv_b7_clear:  .word 99
 drv_b8_pv:     .word 99
 drv_b8_at:     .word 99
 drv_b8_brace:  .word 99
+
+ui_msg:                         ; stubs (prt_heat_check)
+ui_msg_attr:
+        ret
 
         .include "../../src/state.ap"
         .include "../../src/rng.ap"

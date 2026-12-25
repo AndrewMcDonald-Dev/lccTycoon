@@ -55,6 +55,9 @@
 ;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot).
 ;;                   Overclocked (st_overclock), after regen each turn: energy < OC_UPKEEP → st_overclock = 0; else -OC_UPKEEP energy,
 ;;                   st_alarm += OC_ALARM, 1 wear on a random attached part above 1 HP (never the core, never destroys)
+;; prt_add_heat     r0=heat          -> -        st_heat += heat (a shot or swing; prt_heat_check follows the volley)
+;; prt_step_heat    ()               -> -        st_heat += st_step_heat, at most HEAT_MAX (a step never overheats)
+;; prt_heat_check   ()               -> -        st_heat > HEAT_MAX → HEAT_MAX, st_vent = VENT_TURNS, warning (A_BAD). prt_tick sheds st_cool per TIME_TURN (+ HEAT_IDLE when nothing heated) and counts st_vent down
 ;; prt_spend_energy r0=amount        -> r0=1 deducted, 0 not enough energy (nothing deducted)
 ;; prt_random_part  r0=depth         -> r0=random part id with P_TIER allowed at that depth (TIER2_DEPTH/TIER3_DEPTH)
 ;; prt_random_tier  r0=tier 1..3      -> r0=random part id with exactly that P_TIER (one rng_range, like prt_random_part)
@@ -134,6 +137,9 @@ prt_init_max:
         str r0, r2, PRT_ST_CORE_HP
         mov r0, 0
         str r0, r2, PRT_ST_REGEN_ACC
+        st r0, st_heat
+        st r0, st_vent
+        st r0, st_heat_hot
         str r0, r2, PRT_ST_REPAIR_ACC
         bl prt_recalc
         ldr r0, r2, PRT_ST_ENERGY_MAX
@@ -214,8 +220,9 @@ prt_recalc:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 12
+        sub sp, sp, 14
         mov r0, 0
+        str r0, fp, -14         ; step heat = 0
         str r0, fp, -12         ; hack = 0
         str r0, fp, -1          ; prop_count = 0
         str r0, fp, -2          ; prop_sum = 0
@@ -225,6 +232,8 @@ prt_recalc:
         str r0, fp, -9
         str r0, fp, -10
         str r0, fp, -11         ; mtype = 0
+        mov r0, HEAT_COOL
+        str r0, fp, -13         ; cool = HEAT_COOL
         mov r0, CORE_REGEN
         str r0, fp, -4          ; regen = CORE_REGEN
         mov r0, CORE_ECAP
@@ -324,6 +333,12 @@ prt_rc_mt_chk:
         mov r2, 0
         str r2, fp, -11
 prt_rc_mt_done:
+        ldr r1, r0, P_HEAT
+        ldr r2, fp, -14
+        cmp r1, r2
+        brlt prt_rc_ht_done
+        str r1, fp, -14
+prt_rc_ht_done:
         ldr r1, r0, P_M_COST
         ldr r2, fp, -2
         add r2, r2, r1
@@ -346,6 +361,10 @@ prt_rc_power:
         ldr r2, fp, -5
         add r2, r2, r1
         str r2, fp, -5
+        ldr r1, r0, P_COOL
+        ldr r2, fp, -13
+        add r2, r2, r1
+        str r2, fp, -13
 
 prt_rc_next:
         add r4, r4, SLOT_SIZE
@@ -414,6 +433,10 @@ prt_rc_s_ok:
         str r0, r1, ST2_SALVAGE
         ldr r0, fp, -12
         st r0, st_hack
+        ldr r0, fp, -13
+        st r0, st_cool
+        ldr r0, fp, -14
+        st r0, st_step_heat
         ldr r0, fp, -11
         str r0, r1, ST2_MTYPE
         ldr r0, fp, -7
@@ -1261,6 +1284,10 @@ prt_pvc_wold:
         ldr r3, r2, P_W_ACC
         sub r0, r0, r3
         str r0, r4, PV_ACC
+        ldr r0, r1, P_HEAT
+        ldr r3, r2, P_HEAT
+        sub r0, r0, r3
+        str r0, r4, PV_HEAT
         br prt_pvc_done
 prt_pvc_util:
         mov r0, r1
@@ -1865,6 +1892,7 @@ prt_tk_lp:
 prt_tk_est:
         str r0, r4, PRT_ST_ENERGY
         bl prt_oc_turn          ; overclock upkeep after regen
+        bl prt_cool_turn
         ; self-repair if st_repair_turns > 0
         ldr r0, r4, PRT_ST_REPAIR_TURNS
         cmp r0, 0
@@ -1893,6 +1921,93 @@ prt_tk_out:
         pop r0
         ret
 
+; ---- heat --------------------------------------------------------------------
+; prt_add_heat r0=heat -> - : a shot or swing; may pass HEAT_MAX until prt_heat_check
+prt_add_heat:
+        push r0
+        push r1
+        cmp r0, 0
+        brz prt_ah_ret
+        ld r1, st_heat
+        add r0, r0, r1
+        st r0, st_heat
+        mov r0, 1
+        st r0, st_heat_hot
+prt_ah_ret:
+        pop r1
+        pop r0
+        ret
+
+; prt_step_heat () -> - : one step of the attached propulsion; fills the bar, never overheats
+prt_step_heat:
+        push r0
+        push r1
+        push lr
+        ld r0, st_step_heat
+        bl prt_add_heat
+        ld r0, st_heat
+        mov r1, HEAT_MAX
+        cmp r0, r1
+        brlt prt_sh_ret
+        st r1, st_heat
+prt_sh_ret:
+        pop lr
+        pop r1
+        pop r0
+        ret
+
+; prt_heat_check () -> - : after a volley: over HEAT_MAX → overheated, weapons locked for VENT_TURNS
+prt_heat_check:
+        push r0
+        push r1
+        push lr
+        ld r0, st_heat
+        mov r1, HEAT_MAX
+        cmp r0, r1
+        brgt prt_hc_over
+        br prt_hc_ret
+prt_hc_over:
+        st r1, st_heat
+        mov r0, VENT_TURNS
+        st r0, st_vent
+        lea r0, prt_s_overheat
+        bl ui_msg
+        mov r0, A_BAD>>8
+        sll r0, 8
+        bl ui_msg_attr
+prt_hc_ret:
+        pop lr
+        pop r1
+        pop r0
+        ret
+
+; internal: one TIME_TURN of cooling (registers preserved)
+prt_cool_turn:
+        push r0
+        push r1
+        ld r0, st_vent
+        cmp r0, 0
+        brz prt_ct_shed
+        sub r0, r0, 1
+        st r0, st_vent
+prt_ct_shed:
+        ld r1, st_cool
+        ld r0, st_heat_hot
+        cmp r0, 0
+        brnz prt_ct_hot
+        add r1, r1, HEAT_IDLE
+prt_ct_hot:
+        mov r0, 0
+        st r0, st_heat_hot
+        ld r0, st_heat
+        sub r0, r0, r1
+        brp prt_ct_set
+        mov r0, 0
+prt_ct_set:
+        st r0, st_heat
+        pop r1
+        pop r0
+        ret
 ; internal: one TIME_TURN of overclock (registers preserved). Off → nothing.
 ; Energy < OC_UPKEEP → st_overclock = 0. Else spend OC_UPKEEP, st_alarm += OC_ALARM,
 ; and 1 wear on the first occupied slot above 1 HP from a random slot onward (never
@@ -2194,10 +2309,11 @@ prt_fs_next:
 
 ; ---- tables & strings -------------------------------------------------------
 prt_s_none:     .string "-"
+prt_s_overheat: .string "Overheated! Weapons locked while they vent."
 
 prt_pv_zero:    .zero PART_SIZE      ; stand-in catalog record for an empty weapon slot
 prt_pv_old:     .zero PART_SIZE   ; modified copy of the replaced part (prt_preview_slot)
-prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_HACK, in PV order
+prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_COOL, in PV order
                 .word st_evade
                 .word st_regen
                 .word st_energy_max
@@ -2206,6 +2322,7 @@ prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_HACK, in PV order
                 .word st_shield
                 .word st_salvage
         .word st_hack
+        .word st_cool
 prt_slot_kinds:
         .word PK_PROP           ; 0
         .word PK_PROP           ; 1
@@ -2291,7 +2408,7 @@ prt_catalog:
         .word MT_WHEELS
         .zero 7
 
-        ; 4: PT_RIM_WHEELS — prop (wheels), tier 2, hp 18, cover 2, cost 60, evade 12
+        ; 4: PT_RIM_WHEELS — prop (wheels), tier 2, hp 18, cover 2, cost 60, evade 12, heat 1
         .word PK_PROP
         .word prt_n_4
         .word GL_PROP|A_TIER2
@@ -2301,7 +2418,9 @@ prt_catalog:
         .word 60
         .word 12
         .word MT_WHEELS
-        .zero 7
+        .zero 4
+        .word 1                 ; P_HEAT
+        .zero 2
 
         ; 5: PT_GRIP_TREADS — prop (treads), tier 1, hp 45, cover 5, cost 140, evade 0
         .word PK_PROP
@@ -2327,7 +2446,7 @@ prt_catalog:
         .word MT_TREADS
         .zero 7
 
-        ; 7: PT_LIFT_FAN — prop (hover), tier 2, hp 10, cover 1, cost 50, evade 15
+        ; 7: PT_LIFT_FAN — prop (hover), tier 2, hp 10, cover 1, cost 50, evade 15, heat 1
         .word PK_PROP
         .word prt_n_7
         .word GL_PROP|A_TIER2
@@ -2337,9 +2456,11 @@ prt_catalog:
         .word 50
         .word 15
         .word MT_HOVER
-        .zero 7
+        .zero 4
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 8: PT_SKIMMER — prop (hover), tier 3, hp 16, cover 1, cost 40, evade 20
+        ; 8: PT_SKIMMER — prop (hover), tier 3, hp 16, cover 1, cost 40, evade 20, heat 2
         .word PK_PROP
         .word prt_n_8
         .word GL_PROP|A_TIER3
@@ -2349,9 +2470,11 @@ prt_catalog:
         .word 40
         .word 20
         .word MT_HOVER
-        .zero 7
+        .zero 4
+        .word 2                 ; P_HEAT
+        .zero 2
 
-        ; 9: PT_CELL_PACK — power, tier 1, hp 15, cover 2, regen 2, cap +20
+        ; 9: PT_CELL_PACK — power, tier 1, hp 15, cover 2, regen 2, cap +20, cool 1
         .word PK_POWER
         .word prt_n_9
         .word GL_POWER|A_TIER1
@@ -2360,9 +2483,11 @@ prt_catalog:
         .word 2
         .word 2
         .word 20
-        .zero 8
+        .zero 6
+        .word 1                 ; P_COOL
+        .zero 1
 
-        ; 10: PT_ARC_BATTERY — power, tier 2, hp 22, cover 2, regen 3, cap +35
+        ; 10: PT_ARC_BATTERY — power, tier 2, hp 22, cover 2, regen 3, cap +35, cool 2
         .word PK_POWER
         .word prt_n_10
         .word GL_POWER|A_TIER2
@@ -2371,9 +2496,11 @@ prt_catalog:
         .word 2
         .word 3
         .word 35
-        .zero 8
+        .zero 6
+        .word 2                 ; P_COOL
+        .zero 1
 
-        ; 11: PT_FUSION_KNOT — power, tier 3, hp 30, cover 3, regen 5, cap +50
+        ; 11: PT_FUSION_KNOT — power, tier 3, hp 30, cover 3, regen 5, cap +50, cool 4
         .word PK_POWER
         .word prt_n_11
         .word GL_POWER|A_TIER3
@@ -2382,7 +2509,9 @@ prt_catalog:
         .word 3
         .word 5
         .word 50
-        .zero 8
+        .zero 6
+        .word 4                 ; P_COOL
+        .zero 1
 
         ; 12: PT_SPARK_PROD — weapon melee, tier 1, hp 15, cover 3, 2-5, range 1, energy 0, acc 80, melee 1
         .word PK_WEAPON
@@ -2399,7 +2528,7 @@ prt_catalog:
         .word 1
         .zero 4
 
-        ; 13: PT_RIVET_GUN — weapon, tier 1, hp 12, cover 3, 2-4, range 7, energy 2, acc 70, melee 0
+        ; 13: PT_RIVET_GUN — weapon, tier 1, hp 12, cover 3, 2-4, range 7, energy 2, acc 70, melee 0, heat 3
         .word PK_WEAPON
         .word prt_n_13
         .word GL_WEAPON|A_TIER1
@@ -2412,9 +2541,11 @@ prt_catalog:
         .word 2
         .word 70
         .word 0
-        .zero 4
+        .zero 1
+        .word 3                 ; P_HEAT
+        .zero 2
 
-        ; 14: PT_SCATTER — weapon, tier 1, hp 14, cover 3, 1-6, range 4, energy 3, acc 75, melee 0
+        ; 14: PT_SCATTER — weapon, tier 1, hp 14, cover 3, 1-6, range 4, energy 3, acc 75, melee 0, heat 4
         .word PK_WEAPON
         .word prt_n_14
         .word GL_WEAPON|A_TIER1
@@ -2427,9 +2558,11 @@ prt_catalog:
         .word 3
         .word 75
         .word 0
-        .zero 4
+        .zero 1
+        .word 4                 ; P_HEAT
+        .zero 2
 
-        ; 15: PT_PULSE_RIFLE — weapon, tier 2, hp 18, cover 3, 4-7, range 8, energy 4, acc 70, melee 0
+        ; 15: PT_PULSE_RIFLE — weapon, tier 2, hp 18, cover 3, 4-7, range 8, energy 4, acc 70, melee 0, heat 5
         .word PK_WEAPON
         .word prt_n_15
         .word GL_WEAPON|A_TIER2
@@ -2442,9 +2575,11 @@ prt_catalog:
         .word 4
         .word 70
         .word 0
-        .zero 4
+        .zero 1
+        .word 5                 ; P_HEAT
+        .zero 2
 
-        ; 16: PT_CUTTER_ARM — weapon melee, tier 2, hp 25, cover 4, 5-9, range 1, energy 1, acc 80, melee 1
+        ; 16: PT_CUTTER_ARM — weapon melee, tier 2, hp 25, cover 4, 5-9, range 1, energy 1, acc 80, melee 1, heat 1
         .word PK_WEAPON
         .word prt_n_16
         .word GL_WEAPON|A_TIER2
@@ -2457,9 +2592,11 @@ prt_catalog:
         .word 1
         .word 80
         .word 1
-        .zero 4
+        .zero 1
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 17: PT_COIL_LANCE — weapon, tier 3, hp 22, cover 3, 7-12, range 9, energy 7, acc 65, melee 0
+        ; 17: PT_COIL_LANCE — weapon, tier 3, hp 22, cover 3, 7-12, range 9, energy 7, acc 65, melee 0, heat 8
         .word PK_WEAPON
         .word prt_n_17
         .word GL_WEAPON|A_TIER3
@@ -2472,9 +2609,11 @@ prt_catalog:
         .word 7
         .word 65
         .word 0
-        .zero 4
+        .zero 1
+        .word 8                 ; P_HEAT
+        .zero 2
 
-        ; 18: PT_RAM_HAMMER — weapon melee, tier 3, hp 35, cover 4, 8-14, range 1, energy 2, acc 75, melee 1
+        ; 18: PT_RAM_HAMMER — weapon melee, tier 3, hp 35, cover 4, 8-14, range 1, energy 2, acc 75, melee 1, heat 2
         .word PK_WEAPON
         .word prt_n_18
         .word GL_WEAPON|A_TIER3
@@ -2487,7 +2626,9 @@ prt_catalog:
         .word 2
         .word 75
         .word 1
-        .zero 4
+        .zero 1
+        .word 2                 ; P_HEAT
+        .zero 2
 
         ; 19: PT_SCRAP_PLATE — utility armor, tier 1, hp 30, cover 6, -1 dmg
         .word PK_UTIL
@@ -2544,7 +2685,7 @@ prt_catalog:
         .word 15
         .zero 8
 
-        ; 24: PT_JOLT_CASTER — weapon, tier 2, hp 14, cover 3, 1-3, range 5, energy 3, acc 75, melee 0, stun
+        ; 24: PT_JOLT_CASTER — weapon, tier 2, hp 14, cover 3, 1-3, range 5, energy 3, acc 75, melee 0, stun, heat 4
         .word PK_WEAPON
         .word prt_n_24
         .word GL_WEAPON|A_TIER2
@@ -2558,7 +2699,8 @@ prt_catalog:
         .word 75
         .word 0
         .word WFX_STUN
-        .zero 3
+        .word 4                 ; P_HEAT
+        .zero 2
 
         ; 25: PT_BARRIER — utility shield, tier 2, hp 12, cover 1, absorbs up to 3 per hit (SHIELD_COST energy/point)
         .word PK_UTIL
@@ -2582,7 +2724,7 @@ prt_catalog:
         .word 25
         .zero 8
 
-        ; 27: PT_THUMP_GUN — weapon, tier 1, hp 14, cover 3, 1-4, range 5, energy 3, acc 75, WFX_KNOCK
+        ; 27: PT_THUMP_GUN — weapon, tier 1, hp 14, cover 3, 1-4, range 5, energy 3, acc 75, WFX_KNOCK, heat 4
         .word PK_WEAPON
         .word prt_n_27
         .word GL_WEAPON|A_TIER1
@@ -2596,9 +2738,10 @@ prt_catalog:
         .word 75
         .word 0
         .word WFX_KNOCK
-        .zero 3
+        .word 4                 ; P_HEAT
+        .zero 2
 
-        ; 28: PT_PISTON_RAM — weapon melee, tier 2, hp 26, cover 4, 4-7, range 1, energy 1, acc 80, WFX_KNOCK
+        ; 28: PT_PISTON_RAM — weapon melee, tier 2, hp 26, cover 4, 4-7, range 1, energy 1, acc 80, WFX_KNOCK, heat 1
         .word PK_WEAPON
         .word prt_n_28
         .word GL_WEAPON|A_TIER2
@@ -2612,9 +2755,10 @@ prt_catalog:
         .word 80
         .word 1
         .word WFX_KNOCK
-        .zero 3
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 29: PT_RAIL_BEAM — weapon, tier 2, hp 16, cover 3, 3-6, range 8, energy 5, acc 75, WFX_PIERCE
+        ; 29: PT_RAIL_BEAM — weapon, tier 2, hp 16, cover 3, 3-6, range 8, energy 5, acc 75, WFX_PIERCE, heat 6
         .word PK_WEAPON
         .word prt_n_29
         .word GL_WEAPON|A_TIER2
@@ -2628,9 +2772,10 @@ prt_catalog:
         .word 75
         .word 0
         .word WFX_PIERCE
-        .zero 3
+        .word 6                 ; P_HEAT
+        .zero 2
 
-        ; 30: PT_LANCE_ARRAY — weapon, tier 3, hp 24, cover 3, 5-10, range 9, energy 8, acc 70, WFX_PIERCE
+        ; 30: PT_LANCE_ARRAY — weapon, tier 3, hp 24, cover 3, 5-10, range 9, energy 8, acc 70, WFX_PIERCE, heat 9
         .word PK_WEAPON
         .word prt_n_30
         .word GL_WEAPON|A_TIER3
@@ -2644,9 +2789,10 @@ prt_catalog:
         .word 70
         .word 0
         .word WFX_PIERCE
-        .zero 3
+        .word 9                 ; P_HEAT
+        .zero 2
 
-        ; 31: PT_SHOCK_BATON — weapon melee, tier 1, hp 16, cover 3, 1-4, range 1, energy 1, acc 80, WFX_EMP
+        ; 31: PT_SHOCK_BATON — weapon melee, tier 1, hp 16, cover 3, 1-4, range 1, energy 1, acc 80, WFX_EMP, heat 1
         .word PK_WEAPON
         .word prt_n_31
         .word GL_WEAPON|A_TIER1
@@ -2660,9 +2806,10 @@ prt_catalog:
         .word 80
         .word 1
         .word WFX_EMP
-        .zero 3
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 32: PT_ARC_DISRUPT — weapon, tier 2, hp 14, cover 3, 1-4, range 6, energy 3, acc 75, WFX_EMP
+        ; 32: PT_ARC_DISRUPT — weapon, tier 2, hp 14, cover 3, 1-4, range 6, energy 3, acc 75, WFX_EMP, heat 4
         .word PK_WEAPON
         .word prt_n_32
         .word GL_WEAPON|A_TIER2
@@ -2676,7 +2823,8 @@ prt_catalog:
         .word 75
         .word 0
         .word WFX_EMP
-        .zero 3
+        .word 4                 ; P_HEAT
+        .zero 2
 
         ; 33: PT_SIGNAL_TAP — utility hack, tier 1, hp 10, cover 1, +25% terminal hack odds
         .word PK_UTIL

@@ -253,6 +253,12 @@
         .define TIME_CLOSE      100     ; 'c' close a door
         .define TIME_BRACE      100     ; 'p' brace a slot
         .define BRACE_COST      4       ; energy to brace a slot
+; heat: st_heat rises with shots, swings and fast steps, falls every TIME_TURN; a volley that takes it
+; over HEAT_MAX overheats: the weapons vent (st_vent) and stay locked
+        .define HEAT_MAX        30
+        .define HEAT_COOL       3       ; heat the core sheds per TIME_TURN (+ P_COOL of the power parts)
+        .define HEAT_IDLE       3       ; extra for a TIME_TURN in which nothing added heat
+        .define VENT_TURNS      2       ; TIME_TURNs from the overheating volley on: the volley's own turn + 1 locked
         .define OC_ON_COST      4       ; energy to switch overclock on ('O'; switching off is free, no time either way)
         .define OC_UPKEEP       4       ; energy per TIME_TURN while overclocked (after regen); short → overclock switches off
         .define OC_DMG_BONUS    2       ; + damage on every player weapon hit while overclocked
@@ -328,9 +334,11 @@
         .define PV_SHIELD       10      ; st_shield
         .define PV_SALV         11      ; st_salvage
         .define PV_HACK         12      ; st_hack
-        .define PV_ARMOR        13      ; armor P_U_VALUE of the part itself
-        .define PV_REPAIR       14      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
-        .define PV_COUNT        15
+        .define PV_COOL         13      ; st_cool
+        .define PV_ARMOR        14      ; armor P_U_VALUE of the part itself
+        .define PV_REPAIR       15      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
+        .define PV_HEAT         16      ; weapon: P_HEAT (lower is better)
+        .define PV_COUNT        17
 ; part kinds
         .define PK_NONE         0
         .define PK_PROP         1
@@ -355,6 +363,8 @@
         .define P_S4            10
         .define P_S5            11
         .define P_W_FX          12      ; weapon only: WFX_* on-hit effect (0 = none)
+        .define P_HEAT          13      ; weapon: heat per shot or swing; propulsion: heat per step (hottest attached part counts)
+        .define P_COOL          14      ; power: + heat shed per TIME_TURN
 ; weapon stats
         .define P_W_DMIN        6
         .define P_W_DMAX        7

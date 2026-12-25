@@ -1437,6 +1437,9 @@ ply_rest_done:
         ld r1, st_energy_max
         cmp r0, r1
         brlt ply_rest_pending
+        ld r0, st_heat
+        cmp r0, 0
+        brnz ply_rest_pending
         ld r0, st_repair_turns
         cmp r0, 0
         brz ply_rest_full
@@ -1623,6 +1626,7 @@ ply_mv_see:
         bl ply_msg_part
 
 ply_mv_spend:
+        bl prt_step_heat
         bl ply_hz_moved         ; r0 = extra TU
         add r3, r3, r0
         ldr r0, r4, PLY_ST_MOVE_COST
@@ -2571,11 +2575,17 @@ ply_fire:
         ldr r0, r2, PLY_ST_TARGET
         cmp r0, 0
         brn ply_fr_notgt
+        ld r1, st_vent
+        cmp r1, 0
+        brnz ply_fr_vent
         bl cbt_player_fire      ; r0 = >0 fired, -1 low energy, 0 nothing
         cmp r0, 0
         brp ply_fr_ok
         brn ply_fr_noenergy
         lea r0, ply_s_nofire
+        br ply_fr_fail
+ply_fr_vent:
+        lea r0, ply_s_vent
         br ply_fr_fail
 ply_fr_noenergy:
         lea r0, ply_s_noenergy
@@ -3005,6 +3015,7 @@ ply_s_brk_here:     .pstring "Power breaker here. Press a to reroute the floor."
 ply_s_brk_a:        .pstring "Route A: shortcut gate sealed, power strip dead."
 ply_s_brk_b:        .pstring "Route B: shortcut gate open, power strip LIVE."
 ply_s_brk_jam:      .pstring "Something is standing in the shortcut gate."
+ply_s_vent:         .pstring "Weapons are venting heat."
 ply_s_term_here:    .pstring "Terminal here. Press a to hack it."
 ply_s_term_odds:    .pstring "Terminal: "
 ply_s_term_odds2:   .pstring "% odds, one try. Failure raises the alarm."

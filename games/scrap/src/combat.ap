@@ -407,6 +407,8 @@ cbt_pf_lp:
         br cbt_pf_next
 
 cbt_pf_fire:
+        ldr r0, r4, P_HEAT
+        bl prt_add_heat
         ldr r0, fp, -4
         add r0, r0, 1
         str r0, fp, -4
@@ -448,6 +450,7 @@ cbt_pf_ret0:
         mov r0, 0
         br cbt_pf_out
 cbt_pf_done:
+        bl prt_heat_check
         ldr r0, fp, -4
         cmp r0, 0
         brp cbt_pf_out
@@ -652,6 +655,9 @@ cbt_player_melee:
         str r4, fp, -4
         mov r0, NUM_WEAP
         str r0, fp, -5
+        ld r0, st_vent          ; venting: the weapons are locked, ram instead
+        cmp r0, 0
+        brnz cbt_pm_ram
 cbt_pm_lp:
         ldr r0, fp, -5          ; remaining slots: 3, 2, 1
         bl cbt_held_mask
@@ -675,6 +681,8 @@ cbt_pm_lp:
         bl prt_spend_energy
         cmp r0, 0
         brz cbt_pm_next
+        ldr r0, r4, P_HEAT
+        bl prt_add_heat
         ldr r0, fp, -3
         add r0, r0, 1
         str r0, fp, -3
@@ -698,7 +706,7 @@ cbt_pm_next:
         ldr r0, fp, -3
         cmp r0, 0
         brnz cbt_pm_out
-
+cbt_pm_ram:
         mov r0, RAM_ACC
         mov r1, 1
         bl cbt_hit_chance
@@ -738,6 +746,7 @@ cbt_pm_ram_miss:
         bl ui_msg_attr
 
 cbt_pm_out:
+        bl prt_heat_check
         mov sp, fp
         pop fp
         pop lr

@@ -28,7 +28,7 @@
         },
         "colors": {
           "lines": {
-            "19": "                                                                KKKk wwwwwwwww    GGGGG GGG RRR",
+            "19": "                                                                KKKk wwwwwwwww    GGGGG GGG RRR RRRR",
             "20": "                                                                KKKk wwwwwwwwww   GGG GGG RRR RRRR",
             "21": "                                                                KKKk wwwwwwwwwwww GGG GGG RRR RRR"
           }
@@ -36,7 +36,7 @@
         "bg": {
           "lines": {
             "8": "                                                                kC kkkkkkkkk    kkkkkkkk kk",
-            "19": "                                                                kkkC kkkkkkkkk    kkkkk kkk kkk"
+            "19": "                                                                kkkC kkkkkkkkk    kkkkk kkk kkk kkkk"
           }
         }
       }

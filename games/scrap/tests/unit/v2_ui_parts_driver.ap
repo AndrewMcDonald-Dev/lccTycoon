@@ -285,6 +285,10 @@ drv_arm_res:            .zero 5
 drv_arm_kill:           .zero 5
 drv_recycle_results:    .zero 10*4
 
+ui_msg:                         ; stubs (prt_heat_check)
+ui_msg_attr:
+        ret
+
         .include "../../src/state.ap"
         .include "../../src/parts.ap"
         .include "util.ap"

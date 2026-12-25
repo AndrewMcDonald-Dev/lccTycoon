@@ -622,6 +622,7 @@ ui_draw_turn:
         add r0, r0, 1
         ld r2, st_core_max
         bl ui_put_num
+        bl ui_draw_heat
 
         ; 4. Row PR_ENERGY (2): bar + energy/energy_max
         ldr r0, fp, -1
@@ -3749,6 +3750,55 @@ ui_dhr_done:
         pop r0
         ret
 
+; ---- heat, right end of the core row ("Heat 12/30", "VENTING"), nothing while cold --
+ui_draw_heat:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        mov r0, PR_CORE
+        mov r1, PANEL_COL+26
+        bl ui_cell_addr
+        ld r1, st_vent
+        cmp r1, 0
+        brz ui_dht_num
+        lea r2, ui_s_venting
+        mov r3, A_BAD>>8
+        sll r3, 8
+        bl ui_put_pstr
+        br ui_dht_ret
+ui_dht_num:
+        ld r1, st_heat
+        cmp r1, 0
+        brz ui_dht_ret
+        mov r3, A_TEXT>>8
+        cmp r1, HEAT_MAX/2
+        brlt ui_dht_put
+        mov r3, A_WARN>>8
+        mov r2, HEAT_MAX*4/5
+        cmp r1, r2
+        brlt ui_dht_put
+        mov r3, A_BAD>>8
+ui_dht_put:
+        sll r3, 8
+        lea r2, ui_s_heat
+        bl ui_put_pstr
+        mov r2, r1
+        bl ui_put_num
+        mov r1, '/'
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        mov r2, HEAT_MAX
+        bl ui_put_num
+ui_dht_ret:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
 ; ---- help overlay (MODE_HELP, centered over 64x24 viewport) ---------
 ui_draw_help_overlay:
         push r0
@@ -5615,6 +5665,8 @@ ui_s_surface:     .pstring "Surface"
 ui_s_turn:        .pstring "Turn "
 ui_s_core:        .pstring "Core"
 ui_s_energy:      .pstring "Energy"
+ui_s_heat:        .pstring "Heat "
+ui_s_venting:     .pstring "VENTING"
 ui_s_move:        .pstring "Move "
 ui_s_sight:       .word 0x2020           ; "  " then ui_s_sight1 (one string)
 ui_s_sight1:      .pstring "Sight "
@@ -5822,6 +5874,8 @@ ui_pv_tbl:
         .word PV_NRG|(UI_PVF_LOW<<8)
         .word ('a'<<8)
         .word PV_ACC
+        .word ('h'<<8)|'t'
+        .word PV_HEAT|(UI_PVF_LOW<<8)
         .word ('m'<<8)|'v'
         .word PV_MOVE|(UI_PVF_LOW<<8)
         .word ('e'<<8)|'v'
@@ -5830,6 +5884,8 @@ ui_pv_tbl:
         .word PV_REGEN
         .word ('e'<<8)|'n'
         .word PV_ECAP
+        .word ('c'<<8)|'o'
+        .word PV_COOL
         .word ('s'<<8)|'i'
         .word PV_SIGHT
         .word ('a'<<8)|'i'
