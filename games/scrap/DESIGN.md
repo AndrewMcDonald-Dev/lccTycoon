@@ -175,11 +175,11 @@ Static tables belong to their module: the part catalog is `prt_catalog` in parts
 the robot types are `act_types` in actors.ap.
 
 - **Map** `st_map: .zero MAP_SIZE` (64x24 = 1536 words), index `(y<<6)|x`, one T_* kind
-  per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
+  per word (read without a mask). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
   3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
-  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast). Written only by dungeon (`dun_set`).
+  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast), 9-18 hazards and power-circuit tiles ("Floor hazards", "Power circuit"). A kind is walkable iff `kind & 5` is not 0. Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
-- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_COUNT` = 32. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
+- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_BRK_A` / `RK_BRK_B` (34 / 35) for the power breaker, `kind + RK_HAZ` (36-45) for kinds 9-18, `RK_COUNT` = 64. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
   RM_H; `st_room_count`, `st_start_room`; `st_stairs_x/y`.
 - **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
@@ -393,6 +393,9 @@ the field valid so the next rebuild clears it in full instead of using the visit
   distance value), or wanders.
 - **Fleeing:** hp below FLEE_PCT 25% of max puts any non-turret into ES_FLEE (steps
   away).
+- **Hazards:** the distance field stays unweighted. Among the steps that gain ground, a robot takes one
+  onto coolant or live conduit only when no safe neighbor gains any (`act_hz_pen`), and it never
+  wanders onto one.
 - **Movement rules:** no step onto the player, another enemy, or a non-walkable tile.
   Entering T_DOOR opens it.
 
@@ -886,3 +889,43 @@ energy cost: `S` stun, `K` knockback, `P` pierce, `E` EMP.
   pushed the target out of range, out of sight or behind a canister.
 - Drops: Scuttler (Shock Baton), Rifler (Thump Gun), Watcher (Arc Disrupt), Bulwark (Piston Ram),
   Stalker (Rail Beam), Kiln Warden (Lance Array).
+
+### Floor hazards
+
+Depths 9-1 place up to `HAZ_MAX` (3) hazard rooms (`dun_place_hazards`), each depth band with its own two
+kinds. A room hash decides, with no random numbers, so race floors stay identical. Depth 10 has none, and
+the start, stairs, bay and special rooms never get one.
+
+| Band | Tile | Look | Effect on whoever steps on it |
+|---|---|---|---|
+| Slag Vaults 9-8 | `T_COOLANT` pool | cyan `≈` | the step takes `COOLANT_TU` (50) longer; the player loses `COOLANT_DRAIN` (2) energy |
+| Slag Vaults 9-8 | `T_GRATE` line | white `┼` | becomes `T_BREACH` (red `▼`, solid, see-through) when stepped off |
+| Conduit Works 7-4 | `T_CONDUIT` line | yellow `≡` | `CONDUIT_DMG` (5), through Barrier and armor like any hit |
+| Conduit Works 7-4, Intake 3-1 | `T_GLASS` line | cyan `▒` | solid, but sight and shots pass; a blast shatters it to rubble |
+| Intake Shafts 3-1 | `T_MAGNET` plate | magenta `∩` | stepping next to it from 2 or more tiles away pulls you onto it |
+
+- **Both sides:** `ply_hz_moved` and `act_hz_moved` run after every step, robot knockback included. Hover
+  propulsion and Flits skim coolant and grating. Conduit kills count as yours and robots it hurts are not
+  alerted. `CAUSE_CONDUIT` names it on the end screen.
+- **Never a dead end:** lines cross a room over its shorter side (`dun_hz_cross`), start and end at solid wall
+  and leave one gap with walkable tiles around it. Someone who never touches conduit or grating can still
+  reach every tile, which `tests/unit/dungeon_seeds` checks with its own search.
+- **Automatic movement:** routes for travel, explore and go-to treat live conduit as a wall, and a run stops
+  in front of it with a message.
+
+### Power circuit
+
+Depths 9-1 hold one two-state circuit when it fits (about nine floors in ten):
+
+- **Shortcut gate** (red `╪` sealed, green `:` open): `dun_ci_ray` looks for a straight run of 1 to
+  `CIRC_GATE_MAX` (7) solid tiles between two floor tiles whose distances from the start differ by at least
+  `CIRC_GAIN_MIN` (10), never into a special room. The best one is carved and filled with gate tiles.
+- **Power strip** (gray `≡` dead, yellow `≡` live): a hazard line across another room.
+- **Breaker** (`ƒ`, `FX_BREAKER`): stands in the far corner of a third room, never the start or stairs room.
+  `a` flips it any number of times for `TIME_WAIT`. Route A keeps the gate sealed and the strip dead;
+  Route B opens the gate and makes the strip live conduit. Robots on the strip at that moment take the
+  shock. A robot standing in the open gate jams the breaker.
+
+`st_circ_pol`, `st_circ_n` and `st_circ_cells` (up to `CIRC_MAX` map indices) hold the state.
+`dun_toggle_circuit` flips every cell with `dun_set`, so sight and robot paths refresh on the same turn. Both
+states keep every safe tile reachable, so no pull of the breaker can lock the way up.

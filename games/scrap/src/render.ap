@@ -199,7 +199,6 @@ ren_wr_lp:
         ld r0, ren_p_map
         add r2, r2, r0
         ldr r2, r2, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_FLOOR
         brnz ren_wr_next        ; stairs, doors, rubble, fixtures (and unused (0,0)) keep their glyph
         ldr r0, r4, W_X
@@ -783,7 +782,7 @@ ren_tc_ld:
         ret
         .pool
 
-; ---- internal: ren_band () -> r0 = st_depth's 128-word band table ------
+; ---- internal: ren_band () -> r0 = st_depth's 256-word band table ------
 ren_band:
         ld r0, st_depth
         cmp r0, BAND_SLAG_MIN
@@ -969,7 +968,7 @@ ren_va_no:
         ret
 
 ; ---- lookup tables & constants --------------------------------------
-; Band tables (generated): 128 words each, indexed by (fov << RK_SHIFT) + render
+; Band tables (generated): 256 words each, indexed by (fov << RK_SHIFT) + render
 ; kind (defs.ap RK_*). Wall join masks are WSEN bits (J_W J_S J_E J_N).
 ; Slag Vaults (depths 10-8): double-line walls (═║). Blocks by fov: 0 blank, 1 visible,
 ; 2 remembered (A_MEMORY), 3 visible.
@@ -1006,6 +1005,38 @@ ren_tbl_slag:
         .word G_SPACE
         .word G_SPACE
         .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_YELLOW        ; vis RK 1 T_FLOOR
         .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1038,6 +1069,38 @@ ren_tbl_slag:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
         .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1070,6 +1133,38 @@ ren_tbl_slag:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
+        .word G_SPACE                   ; mem RK 32 unused
+        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
+        .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
+        .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
+        .word GL_GLASS|A_MEMORY         ; mem RK 37 T_GLASS
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MEMORY        ; mem RK 39 T_MAGNET
+        .word GL_GRATE|A_MEMORY         ; mem RK 40 T_GRATE
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_MEMORY     ; mem RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_MEMORY        ; mem RK 43 T_BREACH
+        .word G_SPACE                   ; mem RK 44 unused
+        .word GL_GATE|A_MEMORY          ; mem RK 45 T_GATE
+        .word G_SPACE                   ; mem RK 46 unused
+        .word G_SPACE                   ; mem RK 47 unused
+        .word G_SPACE                   ; mem RK 48 unused
+        .word G_SPACE                   ; mem RK 49 unused
+        .word G_SPACE                   ; mem RK 50 unused
+        .word G_SPACE                   ; mem RK 51 unused
+        .word G_SPACE                   ; mem RK 52 unused
+        .word G_SPACE                   ; mem RK 53 unused
+        .word G_SPACE                   ; mem RK 54 unused
+        .word G_SPACE                   ; mem RK 55 unused
+        .word G_SPACE                   ; mem RK 56 unused
+        .word G_SPACE                   ; mem RK 57 unused
+        .word G_SPACE                   ; mem RK 58 unused
+        .word G_SPACE                   ; mem RK 59 unused
+        .word G_SPACE                   ; mem RK 60 unused
+        .word G_SPACE                   ; mem RK 61 unused
+        .word G_SPACE                   ; mem RK 62 unused
+        .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_YELLOW        ; vis RK 1 T_FLOOR
         .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1102,6 +1197,38 @@ ren_tbl_slag:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
 
 ; Conduit Works (depths 7-4): single-line walls (─│). Blocks by fov: 0 blank, 1 visible,
 ; 2 remembered (A_MEMORY), 3 visible.
@@ -1138,6 +1265,38 @@ ren_tbl_conduit:
         .word G_SPACE
         .word G_SPACE
         .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_GRAY          ; vis RK 1 T_FLOOR
         .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1170,6 +1329,38 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
         .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1202,6 +1393,38 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
+        .word G_SPACE                   ; mem RK 32 unused
+        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
+        .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
+        .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
+        .word GL_GLASS|A_MEMORY         ; mem RK 37 T_GLASS
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MEMORY        ; mem RK 39 T_MAGNET
+        .word GL_GRATE|A_MEMORY         ; mem RK 40 T_GRATE
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_MEMORY     ; mem RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_MEMORY        ; mem RK 43 T_BREACH
+        .word G_SPACE                   ; mem RK 44 unused
+        .word GL_GATE|A_MEMORY          ; mem RK 45 T_GATE
+        .word G_SPACE                   ; mem RK 46 unused
+        .word G_SPACE                   ; mem RK 47 unused
+        .word G_SPACE                   ; mem RK 48 unused
+        .word G_SPACE                   ; mem RK 49 unused
+        .word G_SPACE                   ; mem RK 50 unused
+        .word G_SPACE                   ; mem RK 51 unused
+        .word G_SPACE                   ; mem RK 52 unused
+        .word G_SPACE                   ; mem RK 53 unused
+        .word G_SPACE                   ; mem RK 54 unused
+        .word G_SPACE                   ; mem RK 55 unused
+        .word G_SPACE                   ; mem RK 56 unused
+        .word G_SPACE                   ; mem RK 57 unused
+        .word G_SPACE                   ; mem RK 58 unused
+        .word G_SPACE                   ; mem RK 59 unused
+        .word G_SPACE                   ; mem RK 60 unused
+        .word G_SPACE                   ; mem RK 61 unused
+        .word G_SPACE                   ; mem RK 62 unused
+        .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_GRAY          ; vis RK 1 T_FLOOR
         .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1234,6 +1457,38 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
 
 ; Intake Shafts (depths 3-1): mixed-line walls (═│). Blocks by fov: 0 blank, 1 visible,
 ; 2 remembered (A_MEMORY), 3 visible.
@@ -1270,6 +1525,38 @@ ren_tbl_intake:
         .word G_SPACE
         .word G_SPACE
         .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
+        .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_WHITE         ; vis RK 1 T_FLOOR
         .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1302,6 +1589,38 @@ ren_tbl_intake:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
         .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1334,6 +1653,38 @@ ren_tbl_intake:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
+        .word G_SPACE                   ; mem RK 32 unused
+        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
+        .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
+        .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
+        .word GL_GLASS|A_MEMORY         ; mem RK 37 T_GLASS
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MEMORY        ; mem RK 39 T_MAGNET
+        .word GL_GRATE|A_MEMORY         ; mem RK 40 T_GRATE
+        .word GL_CONDUIT|A_MEMORY       ; mem RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_MEMORY     ; mem RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_MEMORY        ; mem RK 43 T_BREACH
+        .word G_SPACE                   ; mem RK 44 unused
+        .word GL_GATE|A_MEMORY          ; mem RK 45 T_GATE
+        .word G_SPACE                   ; mem RK 46 unused
+        .word G_SPACE                   ; mem RK 47 unused
+        .word G_SPACE                   ; mem RK 48 unused
+        .word G_SPACE                   ; mem RK 49 unused
+        .word G_SPACE                   ; mem RK 50 unused
+        .word G_SPACE                   ; mem RK 51 unused
+        .word G_SPACE                   ; mem RK 52 unused
+        .word G_SPACE                   ; mem RK 53 unused
+        .word G_SPACE                   ; mem RK 54 unused
+        .word G_SPACE                   ; mem RK 55 unused
+        .word G_SPACE                   ; mem RK 56 unused
+        .word G_SPACE                   ; mem RK 57 unused
+        .word G_SPACE                   ; mem RK 58 unused
+        .word G_SPACE                   ; mem RK 59 unused
+        .word G_SPACE                   ; mem RK 60 unused
+        .word G_SPACE                   ; mem RK 61 unused
+        .word G_SPACE                   ; mem RK 62 unused
+        .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_WHITE         ; vis RK 1 T_FLOOR
         .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
@@ -1366,6 +1717,38 @@ ren_tbl_intake:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
+        .word G_SPACE                   ; vis RK 32 unused
+        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
+        .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
+        .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
+        .word GL_GLASS|A_GLASS          ; vis RK 37 T_GLASS
+        .word GL_CONDUIT|A_CONDUIT      ; vis RK 38 T_CONDUIT
+        .word GL_MAGNET|A_MAGNET        ; vis RK 39 T_MAGNET
+        .word GL_GRATE|A_GRATE          ; vis RK 40 T_GRATE
+        .word GL_CONDUIT|A_CONDUIT_OFF  ; vis RK 41 T_CONDUIT_OFF
+        .word GL_GATE_OPEN|A_GATE_OPEN  ; vis RK 42 T_GATE_OPEN
+        .word GL_BREACH|A_BREACH        ; vis RK 43 T_BREACH
+        .word G_SPACE                   ; vis RK 44 unused
+        .word GL_GATE|A_GATE            ; vis RK 45 T_GATE
+        .word G_SPACE                   ; vis RK 46 unused
+        .word G_SPACE                   ; vis RK 47 unused
+        .word G_SPACE                   ; vis RK 48 unused
+        .word G_SPACE                   ; vis RK 49 unused
+        .word G_SPACE                   ; vis RK 50 unused
+        .word G_SPACE                   ; vis RK 51 unused
+        .word G_SPACE                   ; vis RK 52 unused
+        .word G_SPACE                   ; vis RK 53 unused
+        .word G_SPACE                   ; vis RK 54 unused
+        .word G_SPACE                   ; vis RK 55 unused
+        .word G_SPACE                   ; vis RK 56 unused
+        .word G_SPACE                   ; vis RK 57 unused
+        .word G_SPACE                   ; vis RK 58 unused
+        .word G_SPACE                   ; vis RK 59 unused
+        .word G_SPACE                   ; vis RK 60 unused
+        .word G_SPACE                   ; vis RK 61 unused
+        .word G_SPACE                   ; vis RK 62 unused
+        .word G_SPACE                   ; vis RK 63 unused
 
 ren_k_rmap_off: .word MAP_SIZE    ; st_rmap - st_fov (defs invariant 4)
 ren_c_player:   .word GL_PLAYER|A_PLAYER

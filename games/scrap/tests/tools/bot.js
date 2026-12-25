@@ -21,7 +21,7 @@ class View {
   rec(label, i, size) { const a = this.sym[label] + i * size; return Array.from(this.mem.slice(a, a + size), S); }
   get px() { return this.get('st_px'); }
   get py() { return this.get('st_py'); }
-  kind(x, y) { return x < 0 || y < 0 || x >= 64 || y >= 24 ? 0 : this.mem[this.sym.st_map + y * 64 + x] & 15; }
+  kind(x, y) { return x < 0 || y < 0 || x >= 64 || y >= 24 ? 0 : this.mem[this.sym.st_map + y * 64 + x]; }
   fov(x, y) { return this.mem[this.sym.st_fov + y * 64 + x]; }
   part(id) { return this.rec('prt_catalog', id - 1, this.d.PART_SIZE); }
   // effective catalog record of a part with a modifier (mirrors prt_mod_info)
@@ -135,7 +135,7 @@ class Bot {
         const nx = x + dx, ny = y + dy, n = ny * 64 + nx;
         if (nx < 0 || ny < 0 || nx > 63 || ny > 23 || from.has(n)) continue;
         const k = v.kind(nx, ny);
-        const ok = [d.T_FLOOR, d.T_DOOR, d.T_DOOR_OPEN, d.T_STAIRS, d.T_RUBBLE, d.T_FIXTURE].includes(k);
+        const ok = (k & 5) !== 0 && k !== d.T_CONDUIT;   // walkable (defs.ap invariant 1), not live conduit
         if (!ok || !v.fov(nx, ny) || busy.has(n) || avoid(nx, ny)) continue;
         from.set(n, c);
         q.push(n);

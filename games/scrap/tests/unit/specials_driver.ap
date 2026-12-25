@@ -1139,10 +1139,13 @@ drv_mc_lp:
         ret
 
 ; ---- Stubs required by included modules -------------------------------------
+cbt_env_enemy:
+cbt_env_hit:
 cbt_strike:                     ; guardian strike stub (#20)
         ret
 cbt_enemy_attack:
 ui_msg:
+ui_msg_addn:
 ui_msg_add:
 ui_msg_attr:
         ret

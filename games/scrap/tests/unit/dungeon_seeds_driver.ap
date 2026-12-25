@@ -6,7 +6,8 @@
 ;   - every room within ROOM_MIN/MAX_W/H and strictly inside walls [1..MAP_W-2] x [1..MAP_H-2]
 ;   - player tile is T_FLOOR and inside st_start_room
 ;   - stairs tile is T_STAIRS, inside a room != st_start_room, and unique (count == 1)
-;   - BFS from player over dun_walkable reaches stairs AND 100% of walkable tiles
+;   - BFS from player over safe tiles (walkable, not live conduit or grating) reaches stairs
+;     AND 100% of them, in both states of the power circuit; no hazards at START_DEPTH
 ;   - 10 calls to dun_random_floor per seed (600 total) all return room T_FLOOR tiles
 ;   - doors and rubble both appear across the 60 floors
 ;   - T_CANISTER: at most CAN_MAX per floor, none at START_DEPTH, some across the 60 floors;
@@ -32,6 +33,9 @@ drv_main:
         st r0, drv_total_doors
         st r0, drv_total_rubble
         st r0, drv_total_can
+        st r0, drv_total_circ
+        st r0, drv_total_haz
+        st r0, drv_fail_haz
         st r0, drv_fail_can
         st r0, drv_min_rooms
         mov r0, 99
@@ -267,8 +271,7 @@ drv_sm_next:
         add r0, r0, 1
         sub r1, r1, 1
         brp drv_sm_loop
-        st r3, drv_walkable_total
-        ld r3, drv_floor_can    ; canisters: <= CAN_MAX, none at START_DEPTH
+        ld r3, drv_floor_can
         ld r4, drv_total_can
         add r4, r4, r3
         st r4, drv_total_can
@@ -292,6 +295,10 @@ drv_can_ok:
 
         ; 5. Fast BFS over st_map from (st_px, st_py)
 drv_do_bfs:
+        mov r0, 0
+        st r0, drv_state
+drv_do_bfs2:
+        bl drv_count_safe
         bl drv_run_bfs
         ; Check stairs visited and visited_cnt == walkable_total
         ld r0, st_stairs_y
@@ -306,11 +313,24 @@ drv_do_bfs:
         ld r0, drv_visited_cnt
         ld r1, drv_walkable_total
         cmp r0, r1
-        bre drv_do_rf
+        bre drv_ok_bfs
 drv_bad_bfs:
         ld r0, drv_fail_bfs
         add r0, r0, 1
         st r0, drv_fail_bfs
+drv_ok_bfs:                     ; the same with the power circuit flipped, then flip it back
+        ld r0, st_circ_n
+        cmp r0, 0
+        brz drv_do_rf
+        bl dun_toggle_circuit
+        ld r0, drv_state
+        add r0, r0, 1
+        st r0, drv_state
+        cmp r0, 1
+        bre drv_do_bfs2
+        ld r0, drv_total_circ
+        add r0, r0, 1
+        st r0, drv_total_circ
 
         ; 6. 10 calls to dun_random_floor
 drv_do_rf:
@@ -371,6 +391,50 @@ drv_st_r:
         st r0, drv_has_rubble
         halt
 
+; r2 = kind -> r2 = 1 if an actor can stand there without harm or breaking it, else 0
+drv_safe:
+        cmp r2, T_CONDUIT
+        bre drv_sf_no
+        cmp r2, T_GRATE
+        bre drv_sf_no
+        and r2, r2, 5
+        brz drv_sf_ret
+        mov r2, 1
+        ret
+drv_sf_no:
+        mov r2, 0
+drv_sf_ret:
+        ret
+
+; drv_walkable_total = safe tiles; hazard tiles (kinds past T_CANISTER) counted into
+; drv_total_haz; any at START_DEPTH fails
+drv_count_safe:
+        push lr
+        lea r0, st_map
+        ld r1, drv_k_mapsize
+        mov r3, 0
+drv_cs_lp:
+        ldr r2, r0, 0
+        cmp r2, T_CANISTER
+        brgt drv_cs_haz
+drv_cs_safe:
+        bl drv_safe
+        add r3, r3, r2
+        add r0, r0, 1
+        sub r1, r1, 1
+        brp drv_cs_lp
+        st r3, drv_walkable_total
+        pop lr
+        ret
+drv_cs_haz:
+        ld r4, drv_total_haz
+        add r4, r4, 1
+        st r4, drv_total_haz
+        ld r4, dun_depth
+        cmp r4, START_DEPTH
+        brnz drv_cs_safe
+        st r1, drv_fail_haz
+        br drv_cs_safe
 ; Fast BFS using index offsets (+/-1, +/-MAP_W); every walkable tile has x in 1..62, y in 1..22.
 drv_run_bfs:
         push lr
@@ -435,14 +499,11 @@ drv_bf_visit:
         lea r2, st_map
         add r2, r2, r0
         ldr r2, r2, 0
-        ; walkable iff != T_ROCK (0) and != T_WALL (2)
-        cmp r2, T_ROCK
-        bre drv_bf_v_ret
-        cmp r2, T_WALL
-        bre drv_bf_v_ret
-        cmp r2, T_CANISTER
-        bre drv_bf_v_ret
-        mov r2, 1
+        push lr
+        bl drv_safe
+        pop lr
+        cmp r2, 0
+        brz drv_bf_v_ret
         str r2, r1, 0
         ld r2, drv_q_tail
         lea r3, drv_q
@@ -474,6 +535,10 @@ drv_total_doors:    .word 0
 drv_total_rubble:   .word 0
 drv_total_can:      .word 0             ; T_CANISTER tiles over all seeds
 drv_floor_can:      .word 0
+drv_state:          .word 0
+drv_total_circ:     .word 0             ; floors with a power circuit
+drv_total_haz:      .word 0             ; hazard and circuit tiles, both states
+drv_fail_haz:       .word 0
 drv_fail_can:       .word 99
 drv_total_fix:      .word 0             ; T_FIXTURE tiles over all seeds (one bay per floor + SWITCH_COUNT gate switches per depth-1 floor)
 drv_fail_fix:       .word 0

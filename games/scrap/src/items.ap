@@ -190,7 +190,6 @@ itm_pl_off_lp:
         ld r2, itm_p_map
         add r2, r2, r1
         ldr r2, r2, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_ROCK
         brz itm_pl_off_next
         cmp r2, T_WALL
@@ -606,7 +605,6 @@ itm_sto_not_st:
         ld r3, itm_p_map
         add r3, r3, r2
         ldr r2, r3, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_ROCK
         brz itm_sto_no
         cmp r2, T_WALL
@@ -714,7 +712,6 @@ itm_fst_x_ok:
         ld r3, itm_p_map
         add r3, r3, r2
         ldr r2, r3, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_FLOOR
         brnz itm_fst_x_next
         bl itm_spawn_tile_ok

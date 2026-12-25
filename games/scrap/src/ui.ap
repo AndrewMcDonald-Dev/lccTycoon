@@ -3358,8 +3358,8 @@ ui_ds_done:
         ret
 
 ; ---- internal: ui_tile_name (r1=map idx -> r2=pstr) ----------------
-; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_CANISTER
-; (spent bay, gate switch, thrown switch, sealed hatch, canister) read ui_rk_names. Preserves r0, r1, r3, r4.
+; ui_tile_names[kind] (unknown kinds read as rock); render kinds RK_FIX_SPENT..RK_LAST
+; (spent bay, gate switch, thrown switch, sealed hatch, canister, breaker, hazards) read ui_rk_names. Preserves r0, r1, r3, r4.
 ui_tile_name:
         push r1
         push r3
@@ -3369,8 +3369,6 @@ ui_tile_name:
         mov r3, RK_FIX_SPENT
         sub r2, r2, r3
         brn ui_tn_kind
-        cmp r2, RK_CANISTER-RK_FIX_SPENT
-        brgt ui_tn_kind
         lea r3, ui_rk_names
         add r2, r2, r3
         ldr r2, r2, 0
@@ -3379,7 +3377,6 @@ ui_tn_kind:
         lea r2, st_map
         add r2, r2, r1
         ldr r1, r2, 0
-        and r1, r1, T_KIND_MASK
         cmp r1, T_KIND_COUNT
         brlt ui_tn_ok
         mov r1, T_ROCK
@@ -4499,6 +4496,8 @@ ui_end_draw:
         brz ui_end_unk
         cmp r0, CAUSE_CANISTER
         brz ui_end_can
+        cmp r0, CAUSE_CONDUIT
+        brz ui_end_con
         bl act_type_info
         cmp r0, 0
         brz ui_end_unk
@@ -4508,9 +4507,13 @@ ui_end_draw:
         sll r3, 8
         bl ui_put_str
         br ui_end_after_cause
+ui_end_con:
+        lea r2, ui_st_conduit
+        br ui_end_env
 ui_end_can:
-        pop r0
         lea r2, ui_se_canister
+ui_end_env:
+        pop r0
         mov r3, A_BAD>>8
         sll r3, 8
         bl ui_put_pstr
@@ -5196,12 +5199,27 @@ ui_tile_names:
         .word ui_st_stairs
         .word ui_st_rubble
         .word ui_st_bay
-ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_CANISTER
+ui_rk_names:                    ; render kinds RK_FIX_SPENT..RK_LAST
         .word ui_st_bay_spent
         .word ui_st_switch
         .word ui_st_switch_on
         .word ui_st_hatch
         .word ui_st_canister
+        .word ui_st_rock        ; 31..33 unused
+        .word ui_st_rock
+        .word ui_st_rock
+        .word ui_st_brk_a
+        .word ui_st_brk_b
+        .word ui_st_coolant
+        .word ui_st_glass
+        .word ui_st_conduit
+        .word ui_st_magnet
+        .word ui_st_grate
+        .word ui_st_strip_off
+        .word ui_st_gate_open
+        .word ui_st_breach
+        .word ui_st_rock        ; 44 unused
+        .word ui_st_gate
 
 ; Palette indices for ui_draw_ptbl ((UIA_* << 12) | cell_offset)
         .define UIA_TEXT        0
@@ -5635,6 +5653,17 @@ ui_st_switch:     .pstring "Gate switch (ready)"
 ui_st_switch_on:  .pstring "Gate switch (thrown)"
 ui_st_hatch:      .pstring "Surface hatch (sealed)"
 ui_st_canister:   .pstring "Explosive canister"
+ui_st_brk_a:      .pstring "Power breaker (Route A)"
+ui_st_brk_b:      .pstring "Power breaker (Route B)"
+ui_st_coolant:    .pstring "Coolant pool"
+ui_st_glass:      .pstring "Reinforced glass"
+ui_st_conduit:    .pstring "Live conduit"
+ui_st_magnet:     .pstring "Magnet plate"
+ui_st_grate:      .pstring "Weak grating"
+ui_st_strip_off:  .pstring "Power strip (dead)"
+ui_st_gate_open:  .pstring "Shortcut gate (open)"
+ui_st_breach:     .pstring "Breach"
+ui_st_gate:       .pstring "Shortcut gate (sealed)"
 ui_sa_run:        .pstring "Running... (any key stops)"
 ui_sa_rest:       .pstring "Resting... (any key stops)"
 ui_sa_travel:     .pstring "Traveling... (any key stops)"
