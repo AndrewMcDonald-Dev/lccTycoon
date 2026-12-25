@@ -453,7 +453,7 @@ class Room {
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
-        rivals: () => this.rivalPositions(m),
+        rivals: () => this.rivalPositions(m), pb: this.bestRun(m),
       });
       m.game.start();
     }
@@ -472,6 +472,27 @@ class Room {
     m.frames = [];
     m.shown = null;
     this.syncSpectators();
+  }
+
+  // The racer's best earlier run on this race's seed, start and rules, for its ghost and split times.
+  bestRun(m) {
+    const { seed, sprint, chassis, mods } = this.race;
+    try {
+      const e = this.replays.best({ build: this.buildId, seed, race: { startDepth: sprint, chassis, mods } }, m);
+      return e && this.replays.load(e);
+    } catch (e) { console.error(`[versus] no best run for ${m.name}: ${e.message}`); return null; }
+  }
+
+  // How far m is behind (+) or ahead (-) of its best run, in ms: the difference at the last floor both
+  // reached, growing once the best run's next floor time has passed; 'new' on a floor the best run never saw;
+  // null without a best run.
+  pbDelta(m, now = performance.now()) {
+    const g = m.game, pb = g && g.opts.pb;
+    if (!pb || !g.splits.length) return null;
+    const mine = g.splits[g.splits.length - 1], then = pb.splits.find(s => s.depth === mine.depth);
+    if (!then) return 'new';
+    const next = pb.splits.find(s => s.depth === mine.depth - 1), at = m.result ? m.result.ms : now - g.startedAt;
+    return Math.max(mine.ms - then.ms, next && mine.depth > 0 ? at - next.ms : -Infinity);
   }
 
   // Take the racer's replay now; it is saved with the others when the race ends.
@@ -866,24 +887,27 @@ class Room {
   // instead of last letters (ro1, ro2, ...), so seven rivals fit in 100 columns.
   // The head shows m's own place. The newest rival event of the last TICKER_MS ends the line
   // when it fits with every name kept to at least 4 chars (with the place-only head), else in
-  // its short form, else not at all; the head says RIVALS too only when that costs no name chars.
+  // its short form, else not at all. A racer with a best run on this course also gets its split
+  // difference after the place, under the same 4-char rule (an event goes first). The head says RIVALS too only when that costs no name chars.
   hudText(m, width = NEED_COLS, now = performance.now()) {
     const rows = this.standings();
     const me = rows.find(r => r.name === m.name);
     const rivals = rows.filter(r => r.name !== m.name);
-    if (!rivals.length) return ` ${T.hudLabel}  ${T.hudNone}`.slice(0, width);
+    const delta = this.pbDelta(m, now), pb = delta === null ? '' : `${T.hudPb(delta)}  `;
+    if (!rivals.length) return ` ${pb || `${T.hudLabel}  `}${T.hudNone}`.slice(0, width);
     const sep = ' | ';
     const tails = rivals.map(r => T.hudCell({ ...r, name: '' }));
     const longest = Math.max(...rivals.map(r => r.name.length));
     const nameW = (head, extra) => Math.floor((width - head.length - sep.length * (rivals.length - 1) - tails.reduce((n, t) => n + t.length, 0) - extra) / rivals.length);
-    const short = ` ${me ? T.hudHeadShort(me.place, rows.length) : T.hudLabel}  `;
-    const long = me ? ` ${T.hudHead(me.place, rows.length)}  ` : short;
+    const min = Math.min(4, longest);
+    const heads = me ? [T.hudHeadShort(me.place, rows.length), T.hudHead(me.place, rows.length)] : [T.hudLabel, T.hudLabel];
     const events = (this.race && this.race.events) || [];
     const ev = [...events].reverse().find(e => e.name !== m.name && now - e.at < TICKER_MS);
-    let ticker = '';
-    for (const t of ev ? [T.hudEvent(ev), T.hudEventShort(ev)] : []) {
-      if (nameW(short, t.length + 2) >= Math.min(4, longest)) { ticker = `  ${t}`; break; }
-    }
+    const tickers = ev ? [`  ${T.hudEvent(ev)}`, `  ${T.hudEventShort(ev)}`] : [];
+    // The first of these that leaves every name 4 chars: best-run time and event, event alone, time alone, neither.
+    const tries = [...(pb ? tickers.map(t => [pb, t]) : []), ...tickers.map(t => ['', t]), ...(pb ? [[pb, '']] : []), ['', '']];
+    const [best, ticker] = tries.find(([p, t]) => nameW(` ${heads[0]}  ${p}`, t.length) >= min) || ['', ''];
+    const [short, long] = heads.map(h => ` ${h}  ${best}`);
     const head = nameW(long, ticker.length) >= Math.min(nameW(short, ticker.length), longest) ? long : short;
     const w = Math.max(1, nameW(head, ticker.length));
     const labels = rivals.map(r => shorten(r.name, w));

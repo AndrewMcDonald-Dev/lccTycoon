@@ -201,6 +201,8 @@ module.exports = {
   bye: 'Thanks for racing SCRAPCORE.\r\n',
   hudLabel: 'RIVALS',
   hudNone: 'solo run -- no other racers',
+  // split time against the viewer's own best run here: ms behind (+) or ahead (-), or 'new' past its last floor
+  hudPb: d => (d === 'new' ? 'PB beaten' : `PB ${d < 0 ? '-' : '+'}${clock(Math.abs(d))}`),
   // rival line head (viewer's own place) and short-lived rival event ticker
   hudHead: (place, total) => `${placeOf(place, total)} | RIVALS`,
   hudHeadShort: (place, total) => placeOf(place, total),   // crowded line: place only

@@ -46,6 +46,7 @@ class RaceGame extends InterpreterPlus {
   //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         keys ('vi' | 'wasd' | 'numpad': the player's movement keys, default vi),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen),
+  //         pb (a saved replay of this racer's best run on this course: its path is drawn as a second kind of ghost),
   //         replay (a saved replay: its keys instead of the player's, at `speed`; see setSpeed) }
   constructor(opts) {
     super();
@@ -72,9 +73,10 @@ class RaceGame extends InterpreterPlus {
     this.livePos = null;              // { depth, route, x, y } as of this racer's last frame in play (what rivals see)
     this.ghostCopy = null;            // the last frame with ghosts stamped on (ghostBuf), or null
     this.ghostBuf = null;             // reused per racer for the stamped copy
+    this.pbStep = 0;                  // where the best run's path has got to (see pbPos)
     this.ghostFailed = false;         // a ghost error is logged once per racer, not every frame
     const d = this.opts.build.defines;
-    this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN', 'FG_GRAY']
+    this.ghostDefs = d && ['VIEW_ROW', 'VIEW_COL', 'MAP_W', 'MAP_H', 'MAP_SHIFT', 'FOV_KNOWN', 'RK_SHIFT', 'MODE_MAP', 'BAND_SLAG_MIN', 'BAND_CONDUIT_MIN', 'FG_GRAY', 'FG_MAGENTA']
       .every(k => Number.isInteger(d[k])) && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_mode', 'st_px', 'st_py', 'st_route'].every(k => this.sym[k] != null) ? d : null;
     this.keyScheme = KEY_SCHEMES[opts.keys] || null;
     this.keyModes = d && ['MODE_MAP', 'MODE_LOOK', 'MODE_CLOSE'].every(k => Number.isInteger(d[k])) && this.sym.st_mode != null
@@ -290,21 +292,32 @@ class RaceGame extends InterpreterPlus {
 
   fits(b) { return this.termRows >= b.top + b.rows && this.termCols >= b.left + b.cols; }
 
-  // Live rival ghosts: a dim '@' for each rival on this racer's depth and deck, on map play only, and only on
+  // Where this racer's best run stood at this point of the race, or null once that run was over.
+  pbPos(now = performance.now()) {
+    const pb = this.opts.pb, ms = now - this.startedAt;
+    if (!pb || !pb.track.length || ms > pb.result.ms) return null;
+    while (this.pbStep + 1 < pb.track.length && pb.track[this.pbStep + 1][1] <= ms) this.pbStep++;
+    const [, at, depth, route, x, y] = pb.track[this.pbStep];
+    return at <= ms ? { depth, route, x, y, pb: true } : null;
+  }
+
+  // Ghosts: a dim '@' for each rival (gray) and for this racer's own best run (magenta, under any rival) on
+  // this racer's depth and deck, on map play only, and only on
   // a tile this racer has seen (FOV_KNOWN) whose cell still shows the bare tile, so a ghost never
   // reveals an unexplored tile or covers the player, a robot, an item, a cursor or an overlay.
   // Returns { mem } (a copy of the block with ghosts) or null when there is nothing to draw.
   ghostFrame(addr) {
     const d = this.ghostDefs;
-    if (!d || !this.opts.rivals || this.peek('st_game_state') !== GAME.PLAY || this.peek('st_mode') !== d.MODE_MAP) return null;
+    if (!d || !(this.opts.rivals || this.opts.pb) || this.peek('st_game_state') !== GAME.PLAY || this.peek('st_mode') !== d.MODE_MAP) return null;
     const depth = this.peek('st_depth'), route = this.peek('st_route');   // each deck (st_route) at a depth is its own floor
-    const rivals = this.opts.rivals().filter(r => r.depth === depth && r.route === route && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
-    if (!rivals.length) return null;
+    const pb = this.pbPos();
+    const ghosts = [...(this.opts.rivals ? this.opts.rivals() : []), ...(pb ? [pb] : [])].filter(r => r.depth === depth && r.route === route && r.x >= 0 && r.x < d.MAP_W && r.y >= 0 && r.y < d.MAP_H);
+    if (!ghosts.length) return null;
     const mem = this.mem, b = display.readBlock(mem, addr);
     if (!this.fits(b)) return null;   // a smaller terminal clamps cells to its edge, where a ghost could cover the player
     const tbl = this.sym[depth >= d.BAND_SLAG_MIN ? 'ren_tbl_slag' : depth >= d.BAND_CONDUIT_MIN ? 'ren_tbl_conduit' : 'ren_tbl_intake'];
     let copy = null;
-    for (const r of rivals) {
+    for (const r of ghosts) {
       const row = d.VIEW_ROW + r.y, col = d.VIEW_COL + r.x;
       if (row >= b.rows || col >= b.cols) continue;
       const idx = (r.y << d.MAP_SHIFT) | r.x;
@@ -321,7 +334,7 @@ class RaceGame extends InterpreterPlus {
         if (addr + n <= mem.length) copy.set(mem.subarray(addr, addr + n));
         else for (let i = 0; i < n; i++) copy[i] = mem[(addr + i) & 0xFFFF];
       }
-      copy[at] = d.FG_GRAY | 64 | (cell & 0xF000);   // dim gray '@' on the tile's own background
+      if (copy[at] === cell) copy[at] = (r.pb ? d.FG_MAGENTA : d.FG_GRAY) | 64 | (cell & 0xF000);   // on the tile's own background
     }
     return copy ? { mem: copy } : null;
   }

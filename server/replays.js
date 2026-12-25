@@ -10,6 +10,7 @@ const { VERSION, replayProblem } = require(path.join(__dirname, '..', 'tools/lib
 const { better } = require('./store');
 
 const KEEP = 500;                     // replay files kept by default
+const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/src/defs.ap)
 const KEEP_MEMORY = 40;               // without a directory
 const NAME = /^\d{8}T\d{9}Z-\d+-[\w-]+\.json$/;   // sorts by time: 20261225T120000000Z-1-ann.json
 
@@ -70,11 +71,11 @@ class Replays {
   // The whole replay behind a list entry, or null when its file is gone or damaged.
   load(e) { return e.data || this.readFile(e.file); }
 
-  // This player's best earlier run on the same course (board order), or null. A guest's runs count
-  // only while the same connection lasts.
+  // This player's best earlier run on the same course (board order) that climbed at least one floor,
+  // or null. A guest's runs count only while the same connection lasts.
   best(where, { fp, id }) {
     const key = playerKey(fp), at = course(where);
-    const mine = this.list.filter(e => e.course === at && (key ? e.player.key === key : e.guest !== null && e.guest === id));
+    const mine = this.list.filter(e => e.course === at && e.result.best < (e.race.startDepth || FULL_DEPTH) && (key ? e.player.key === key : e.guest !== null && e.guest === id));
     return mine.sort((a, b) => better({ ...a.result }, { ...b.result }))[0] || null;
   }
 }
