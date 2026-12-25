@@ -807,7 +807,7 @@ identical. The starting loadout is always plain.
 | T | Tuned | propulsion, power, weapon | -10 TU per step / +1 regen / +1 min and max damage |
 | R | Reinforced | any | +30% max integrity, +1 cover |
 | B | Battered | any | -25% max integrity |
-| I | Insulated | weapon, armor | -1 energy per shot (min 0) / +1 damage reduction |
+| I | Insulated | weapon, armor | -1 energy per shot (min 1) / +1 damage reduction |
 | S | Stripped | propulsion | +5 evade, -25% max integrity, -1 cover (min 1) |
 | H | Hot-Wired | weapon | +2 max damage, +1 energy per shot |
 
@@ -853,7 +853,7 @@ game never writes it; 0 is the normal game.
 | Flag | Letter | Effect |
 |---|---|---|
 | `RMOD_GLASS` | G | `st_core_max` is 20 instead of 40 (healing, repair and the climb bonus stop there) |
-| `RMOD_LOOT` | L | half the floor items, rounded up; the count is halved after its draw |
+| `RMOD_LOOT` | L | half the loose floor parts, rounded up (special rooms keep theirs); the count is halved after its draw |
 | `RMOD_NORECYCLE` | N | `R` is refused at no cost |
 | `RMOD_ALARM` | A | `st_alarm_mult` is 2: every alarm gain is doubled and the panel's turns to the next wave halve |
 | `RMOD_WHEELS` | W | the propulsion slots start with Caster Wheels, whatever the chassis |

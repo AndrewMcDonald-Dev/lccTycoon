@@ -114,6 +114,32 @@ test('the voted setup reaches every racer\'s game, the race label, the history a
   } finally { room.close(); }
 });
 
+test('a player who leaves and changes the outcome restarts the countdown', () => {
+  const room = newRoom({ countdownMs: 60000 });
+  try {
+    const [a, b] = ['ann', 'bob'].map(n => room.join(conn(n)));
+    vote(room, b, '5');
+    key(room, a, '\r'); key(room, b, '\r');
+    assert.strictEqual(room.phase, 'countdown');
+    room.countdownEnds -= 5000;
+    const ends = room.countdownEnds;
+    key(room, a, 'q');
+    assert.deepStrictEqual([outcome(room), room.phase], [[0, 1], 'countdown']);
+    assert.ok(room.countdownEnds > ends, 'bob sees the new setup for a full countdown');
+  } finally { room.close(); }
+});
+
+test('race labels fit 96 columns with their titles; long ones use the panel letters', () => {
+  const long = { seed: 0xFFFF, custom: true, sprint: 5, chassis: 0, mods: 31 };
+  for (const l of [T.lastHeader(long), T.chronicleTitle(long)]) {
+    assert.ok(l.length <= 96, l);
+    assert.ok(l.endsWith('seed #FFFF, sprint from Depth 5, Standard Frame +GLNAW'), l);
+  }
+  assert.ok(T.lastHeader({ seed: 7, chassis: 1, mods: 1 }).endsWith('seed #0007, Zipper Core, glass core'));
+  assert.ok(T.setupLine({ chassis: 0, mods: 31 }).length <= 96);
+  assert.ok(T.ballotResult({ chassis: 0, mods: 31 }).length <= 96);
+});
+
 test('the profile line copes with a player who has only raced special setups', () => {
   assert.ok(!/null/.test(T.profile({ handle: 'ann', races: 1, wins: 1, bestDepth: null, fastestWinMs: null })));
 });

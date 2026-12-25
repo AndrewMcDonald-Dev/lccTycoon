@@ -542,7 +542,7 @@ prt_mi_insul:
         cmp r2, PK_WEAPON
         brnz prt_mi_iarm
         ldr r0, r4, P_W_ENERGY
-        cmp r0, 1
+        cmp r0, 2               ; never below 1 energy
         brlt prt_mi_ok
         sub r0, r0, 1
         str r0, r4, P_W_ENERGY

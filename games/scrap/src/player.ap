@@ -624,6 +624,15 @@ ply_km_mlp:
         br ply_km_mlp
 ply_km_mset:
         ldr r1, r3, 1
+        cmp r1, MODE_RECYCLE
+        brnz ply_km_mgo
+        ld r0, st_mods          ; no recycling in this race: no menu
+        and r0, r0, RMOD_NORECYCLE
+        brz ply_km_mgo
+        lea r0, ply_s_ry_off
+        bl ui_pmsg
+        br ply_k_none
+ply_km_mgo:
         str r1, r4, PLY_ST_MODE
         bl ply_floor_load       ; '0' in MODE_EQUIP / MODE_RECYCLE picks the part underfoot
         br ply_k_none

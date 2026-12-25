@@ -133,12 +133,16 @@ con_sp_put:
         ld r2, st_con_part
         bl itm_place
         cmp r0, 0
-        brn con_sp_out                  ; no free record or tile: con_update reports it lost
+        brn con_sp_none         ; no free record or tile: the contract is off
         mov r1, MOD_CONTRACT
         bl itm_set_mod
         mov r0, CON_FLOOR
         st r0, st_con_state
         bl con_add_new
+        br con_sp_out
+con_sp_none:
+        mov r0, CON_NONE
+        st r0, st_con_state
 con_sp_out:
         pop lr
         pop r3

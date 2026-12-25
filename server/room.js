@@ -105,7 +105,9 @@ class Room {
     this.stopGame(m, 'left');
     m.watch = null;
     m.specPrev.clear();
+    const before = this.outcome();
     this.members = this.members.filter(x => x !== m);
+    if (this.outcome() !== before) this.cancelCountdown();   // their votes decided the setup: maybeCountdown starts over
     try { m.conn.write('\x1b[0m\x1b[?25h\x1b[?1049l'); m.conn.close(); } catch (_) { /* gone */ }
     this.maybeEndRace();
     this.maybeCountdown();
@@ -180,8 +182,7 @@ class Room {
   // 1-4 vote for a chassis, 5-9 for a rule (the same key again takes the vote back);
   // v, Enter or Esc goes back to the lobby.
   ballotInput(m, s) {
-    const outcome = () => { const { chassis, mods } = this.setup(); return chassis << RULES | mods; };
-    const before = outcome();
+    const before = this.outcome();
     for (const ch of s) {
       const n = ch >= '1' && ch <= '9' ? ch - 1 : -1;
       if (n >= 0 && n < CHASSIS) m.vote.chassis = m.vote.chassis === n ? null : n;
@@ -189,7 +190,7 @@ class Room {
       else if (/[vV\r\n]/.test(ch)) { m.ballot = false; break; }
     }
     if (m.esc === 1) m.ballot = false;
-    if (outcome() !== before) this.modeChanged();   // a new outcome restarts a running countdown
+    if (this.outcome() !== before) this.modeChanged();   // a new outcome restarts a running countdown
     else this.requestLobbies();
   }
 
@@ -206,6 +207,9 @@ class Room {
     const mods = this.daily ? 0 : ruleVotes.reduce((bits, n, i) => (n * 2 > voters.length ? bits | 1 << i : bits), 0);
     return { chassis, mods, chassisVotes, ruleVotes, voters: voters.length };
   }
+
+  // The voted setup as one number, to see whether it changed.
+  outcome() { const { chassis, mods } = this.setup(); return chassis << RULES | mods; }
 
   // ---- lobby chat ---------------------------------------------------------------
   // Typing a line: printable ASCII is kept (control bytes and anything else are dropped),
@@ -652,6 +656,7 @@ class Room {
     if (inRace) {
       lines.push(T.liveHeader);
       for (const r of this.standings()) lines.push(`  ${r.place}. ${T.standing(r)}`);
+      if (this.race.chassis || this.race.mods) lines.push(T.setupNow(this.race));
       lines.push('');
     }
     lines.push(T.playersHeader(this.members.length));

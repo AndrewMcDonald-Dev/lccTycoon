@@ -17,13 +17,21 @@ const chassis = [
 ];
 const rules = [
   { name: 'glass core', info: 'core integrity 20 instead of 40' },
-  { name: 'half loot', info: 'half as many parts on every floor' },
+  { name: 'half loot', info: 'half the parts found outside special rooms' },
   { name: 'no recycling', info: 'carried parts cannot be recycled' },
   { name: '2x alarm', info: 'everything raises the alarm twice as fast' },
   { name: 'wheels', info: 'everyone starts on Caster Wheels' },
 ];
+// Rule letters as on the game's panel, for lines where the names do not fit.
+const RULE_LETTERS = 'GLNAW';
+const setupShort = s => `${chassis[s.chassis || 0].name}${s.mods ? ` +${[...RULE_LETTERS].filter((_, i) => s.mods >> i & 1).join('')}` : ''}`;
 const setupText = s => [chassis[s.chassis || 0].name, ...rules.filter((_, i) => s.mods >> i & 1).map(r => r.name)].join(', ');
-const raceLabel = last => `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}${last.chassis || last.mods ? `, ${setupText(last)}` : ''}`;
+const raceLabel = last => {
+  const seed = `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
+  if (!last.chassis && !last.mods) return seed;
+  const full = `${seed}, ${setupText(last)}`;
+  return full.length <= 80 ? full : `${seed}, ${setupShort(last)}`;   // the lobby shows 96 columns, titles included
+};
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
 module.exports = {
@@ -67,6 +75,7 @@ module.exports = {
   chassis,
   rules,
   setupLine: s => `Setup: ${setupText(s)}  [v] vote`,
+  setupNow: s => `  Setup: ${setupText(s)}`,   // the race in progress
   setupDaily: 'Setup: the daily race is always Standard Frame with no extra rules.',
   ballotTitle: 'RACE SETUP VOTE',
   ballotChassis: 'Chassis (most votes; a tie is Standard Frame)',

@@ -1443,6 +1443,19 @@ ui_di_sh:
         add r1, r1, 1           ; leave a gap after a 13-char name
 ui_di_stat:
         mov r0, r1
+        ldr r2, fp, -3          ; tagged: one more blank, except before a weapon's long stat
+        ldr r2, r2, S_MOD
+        cmp r2, 0
+        brz ui_di_statgo
+        ldr r1, fp, -6
+        cmp r1, MODE_RECYCLE
+        brz ui_di_gap
+        ldr r1, r4, P_KIND
+        cmp r1, PK_WEAPON
+        brz ui_di_statgo
+ui_di_gap:
+        add r0, r0, 1
+ui_di_statgo:
         ldr r1, fp, -6
         cmp r1, MODE_RECYCLE
         brz ui_di_rcy
@@ -1720,7 +1733,12 @@ ui_deq_deltas:
         mov r1, UI_EQ_DELTA
         add r0, r0, r1
         mov r1, UI_EQ_END-UI_EQ_DELTA
-        add r1, r0, r1          ; end pointer (exclusive)
+        add r1, r0, r1
+        ldr r2, r0, -1          ; a modifier tag right before the deltas: leave a blank
+        and r2, r2, 15          ; (glyph 0x20 has no low bits, letters T R B I S H and ']' do)
+        brz ui_deq_nogap
+        add r0, r0, 1
+ui_deq_nogap:
         mov r2, r4
         bl ui_eq_deltas
 ui_deq_next:
@@ -3403,7 +3421,7 @@ ui_dh_go:
         lea r2, ui_rec_buf
         bl prt_mod_info
         mov r4, r0              ; r4 = effective rec or 0
-        and r2, r1, MOD_MASK
+        cmp r1, 0
         brnz ui_dh_mod
         ldr r1, r3, I_PART
         pop r0                  ; dst_ptr
@@ -3431,6 +3449,10 @@ ui_dh_mod:                        ; modified: "<Modifier Name> <stat>", no label
         lea r2, ui_mod_tags
         and r1, r1, MOD_MASK
         add r2, r2, r1
+        cmp r1, 0
+        brnz ui_dh_tagc
+        lea r2, ui_mt_badge     ; only the contract flag: yellow
+ui_dh_tagc:
         ldr r3, r2, 0
         srl r3, 8
         sll r3, 8               ; the tag's color
