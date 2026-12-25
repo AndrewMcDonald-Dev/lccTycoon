@@ -78,6 +78,7 @@ cbt_held_mask:
         and r0, r0, r1
         pop r1
         ret
+cbt_wrec:       .zero PART_SIZE   ; modified copy of the weapon being fired / swung
 cbt_hold_bits:
         .word 1<<(SLOT_WEAP0+2)
         .word 1<<(SLOT_WEAP0+1)
@@ -315,10 +316,10 @@ cbt_pf_lp:
         cmp r0, 0
         brnz cbt_pf_next
         ldr r4, fp, -5
+        ldr r1, r4, S_MOD
         ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz cbt_pf_next
-        bl prt_info
+        lea r2, cbt_wrec        ; own buffer: a blast mid-volley reuses prt_rec's
+        bl prt_mod_info
         cmp r0, 0
         brz cbt_pf_next
         ldr r1, r0, P_KIND
@@ -433,10 +434,10 @@ cbt_pm_lp:
         cmp r0, 0
         brnz cbt_pm_next
         ldr r4, fp, -4
+        ldr r1, r4, S_MOD
         ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz cbt_pm_next
-        bl prt_info
+        lea r2, cbt_wrec        ; own buffer: a blast mid-volley reuses prt_rec's
+        bl prt_mod_info
         cmp r0, 0
         brz cbt_pm_next
         ldr r1, r0, P_KIND
@@ -587,7 +588,7 @@ cbt_rk_out:
 ; ---- shared player-hit message helpers --------------------------------------
 ; cbt_post_player_hit (r0=subj_str, r1=slot, r2=rolled, r3=snap_ptr, r4=drain)
 ; Formats & posts "<subj> hits <part|core> for <dealt>[ (<abs> absorbed[, -<drain> energy]|-<drain> energy)]." in A_BAD.
-; Locals: fp-1 subj_str, fp-2 drain, fp-3 abs, fp-4 dealt, fp-5 snapped_pid
+; dealt = st_dealt. Locals: fp-1 subj_str, fp-2 drain, fp-3 abs, fp-4 dealt
 cbt_post_player_hit:
         push r0
         push r1
@@ -597,7 +598,7 @@ cbt_post_player_hit:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 5
+        sub sp, sp, 4
 
         str r0, fp, -1          ; subj_str
         str r4, fp, -2          ; drain
@@ -607,13 +608,8 @@ cbt_post_player_hit:
         mov r0, 0
 cbt_pph_absok:
         str r0, fp, -3          ; abs
-        sub r2, r2, r0          ; dealt = rolled - abs
-        cmp r2, 0
-        brp cbt_pph_dok
-        mov r2, 0
-cbt_pph_dok:
-        ; Choose part name (and apply armor reduction to dealt) or "core"
-        cmp r1, 0
+        ld r2, st_dealt         ; after barrier and armor (prt_damage)
+        cmp r1, 0                ; part name, or "core"
         brn cbt_pph_core
         cmp r1, NUM_SLOTS
         brlt cbt_pph_part
@@ -623,29 +619,6 @@ cbt_pph_core:
 cbt_pph_part:
         add r3, r3, r1
         ldr r0, r3, 0           ; pid
-        str r0, fp, -5
-        cmp r2, 0
-        brp cbt_pph_arm
-        br cbt_pph_pname
-cbt_pph_arm:
-        bl prt_info
-        cmp r0, 0
-        brz cbt_pph_pname
-        ldr r1, r0, P_KIND
-        cmp r1, PK_UTIL
-        brne cbt_pph_pname
-        ldr r1, r0, P_U_TYPE
-        cmp r1, UT_ARMOR
-        brne cbt_pph_pname
-        ldr r1, r0, P_U_VALUE
-        sub r2, r2, r1
-        cmp r2, 1
-        brlt cbt_pph_min1
-        br cbt_pph_pname
-cbt_pph_min1:
-        mov r2, 1
-cbt_pph_pname:
-        ldr r0, fp, -5
         bl prt_name
         mov r1, r0              ; r1 = part name
 cbt_pph_post:
@@ -1544,44 +1517,30 @@ cbt_de_roll:
         add r3, r3, r0
         ldr r2, r3, 0           ; part id
         str r2, fp, -5
-        mov r0, r2
-        bl prt_info
-        cmp r0, 0
-        brz cbt_de_kill
-        ldr r3, r0, P_MAXHP
-
-        ; integrity = rng_range(min%..100)% of P_MAXHP (SALVAGE_HP_MIN if st_salvage > 0 else DROP_HP_MIN)
+        ; integrity rng_range(min%..100)% (SALVAGE_HP_MIN if st_salvage > 0 else DROP_HP_MIN)
+        mov r3, DROP_HP_MIN
         ld r0, st_salvage
         cmp r0, 0
         brp cbt_de_hp_salv
-        mov r0, DROP_HP_MIN
         br cbt_de_hp_roll
 cbt_de_hp_salv:
-        mov r0, SALVAGE_HP_MIN
+        mov r3, SALVAGE_HP_MIN
 cbt_de_hp_roll:
-        mov r1, 100
-        bl rng_range
-        mul r3, r0
-        mov r0, 50
-        add r3, r3, r0
-        mov r0, 100
-        div r3, r0
-        cmp r3, 1
-        brlt cbt_de_hp1
-        br cbt_de_hp_ok
-cbt_de_hp1:
-        mov r3, 1
-cbt_de_hp_ok:
+        mov r4, 100
         ldr r0, fp, -3          ; ex
         ldr r1, fp, -4          ; ey
-        ldr r2, fp, -5          ; part id
-        bl itm_place
+        bl itm_drop             ; r2 = part id
         cmp r0, 0
         brn cbt_de_kill
+        mov r2, r0
         lea r0, cbt_s_drops
         bl ui_pmsg_add
+        sll r2, ITEM_SHIFT
+        lea r1, st_items
+        add r1, r1, r2
+        ldr r1, r1, I_MOD
         ldr r0, fp, -5
-        bl prt_name
+        bl prt_full_name
         bl ui_msg_add
         lea r0, cbt_s_dot
         bl ui_pmsg_add

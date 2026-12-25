@@ -297,8 +297,14 @@ drv_do_vault:
         add r4, r4, r0
         ldr r2, r4, I_HP
         st r2, drv_tmp_hp
+        push r1
+        push r2
+        ldr r1, r4, I_MOD        ; max integrity includes the part's modifier
         ldr r0, r4, I_PART
-        bl prt_info
+        lea r2, drv_rec
+        bl prt_mod_info
+        pop r2
+        pop r1
         cmp r0, 0
         brz drv_bad_vloot
         ; Expected tier: 2 if depth > TIER2_DEPTH, else 3
@@ -970,8 +976,14 @@ drv_check_center_drop:
         add r4, r4, r0
         ldr r2, r4, I_HP
         st r2, drv_tmp_hp
+        push r1
+        push r2
+        ldr r1, r4, I_MOD        ; max integrity includes the part's modifier
         ldr r0, r4, I_PART
-        bl prt_info
+        lea r2, drv_rec
+        bl prt_mod_info
+        pop r2
+        pop r1
         cmp r0, 0
         brz drv_ccd_bad
         ldr r3, r0, P_MAXHP
@@ -1063,8 +1075,14 @@ drv_check_scrap_item:
         brz drv_csi_no
 
         ; Valid part and hp in SCRAP_HP_MIN..SCRAP_HP_MAX% (rounded half-up, >= 1)
+        push r1
+        push r2
+        ldr r1, r3, I_MOD        ; max integrity includes the part's modifier
         ldr r0, r3, I_PART
-        bl prt_info
+        lea r2, drv_rec
+        bl prt_mod_info
+        pop r2
+        pop r1
         cmp r0, 0
         brz drv_csi_no
         ldr r4, r0, P_MAXHP     ; maxhp
@@ -1185,6 +1203,7 @@ drv_fail_turret_w:  .word 99
 drv_fail_scrap_rub: .word 99
 drv_fail_guard:     .word 99
 drv_fail_vault_loot: .word 99
+drv_rec:         .zero PART_SIZE
 drv_fail_other_loot: .word 99
 drv_fail_scrap_loot: .word 99
 drv_fail_det:       .word 99

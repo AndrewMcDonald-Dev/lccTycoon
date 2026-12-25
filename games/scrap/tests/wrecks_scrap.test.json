@@ -53,10 +53,7 @@
           "st_stat_lost": 2,
           "st_stat_salvaged": 1,
           "st_stat_recycled": 1,
-          "st_inv": [
-            0,
-            0
-          ]
+          "st_inv": [0, 0, 0, 0]
         },
         "frames": [
           {

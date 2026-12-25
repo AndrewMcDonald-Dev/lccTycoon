@@ -1,0 +1,201 @@
+; Part modifiers: prt_mod_info arithmetic, prt_full_name, prt_mod_roll (rate, legal
+; modifiers per part kind, no RNG draw) and itm_drop's integrity scaling.
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        bl prt_init
+        ; drv_rows[i] = P_MAXHP P_COVER P_S0 P_S1 P_S3 of drv_cases[i] (part, modifier)
+        lea r3, drv_cases
+        lea r4, drv_rows
+drv_case:
+        ldr r0, r3, 0
+        cmp r0, 0
+        bre drv_names
+        ldr r1, r3, 1
+        lea r2, drv_rec
+        bl prt_mod_info
+        ldr r1, r0, P_MAXHP
+        str r1, r4, 0
+        ldr r1, r0, P_COVER
+        str r1, r4, 1
+        ldr r1, r0, P_S0
+        str r1, r4, 2
+        ldr r1, r0, P_S1
+        str r1, r4, 3
+        ldr r1, r0, P_S3
+        str r1, r4, 4
+        add r3, r3, 2
+        add r4, r4, 5
+        br drv_case
+
+drv_names:
+        ; the catalog itself is untouched, and a plain part is the catalog's own record
+        mov r0, PT_STUB_LEGS
+        mov r1, MOD_NONE
+        lea r2, drv_rec
+        bl prt_mod_info
+        mov r1, r0
+        mov r0, PT_STUB_LEGS
+        bl prt_info
+        sub r0, r0, r1
+        st r0, drv_plain_diff
+        mov r0, 99
+        mov r1, MOD_TUNED
+        lea r2, drv_rec
+        bl prt_mod_info
+        st r0, drv_bad_id
+        mov r0, PT_RIVET_GUN
+        mov r1, MOD_HOTWIRED|16         ; flag bits above MOD_MASK do not matter
+        bl prt_full_name
+        lea r1, drv_name
+        bl drv_copy
+        mov r0, PT_RIVET_GUN
+        mov r1, 16
+        bl prt_full_name
+        lea r1, drv_name2
+        bl drv_copy
+
+        ; prt_mod_roll over 1000 tiles of every part: count modifiers per part kind
+        ld r0, drv_seed
+        srand r0
+        mov r4, PT_SCRAP
+drv_roll_part:
+        ld r3, drv_k1000
+drv_roll:
+        mov r0, r4
+        mov r1, r3
+        bl prt_mod_roll
+        cmp r0, 0
+        bre drv_roll_next
+        ld r1, drv_modded
+        add r1, r1, 1
+        st r1, drv_modded
+        mov r1, r0                      ; drv_seen[kind] |= 1 << modifier
+        mov r2, 1
+drv_shift:
+        sll r2, 1
+        sub r1, r1, 1
+        brnz drv_shift
+        mov r0, r4
+        bl prt_kind
+        lea r1, drv_seen
+        add r1, r1, r0
+        ldr r0, r1, 0
+        or r0, r2
+        str r0, r1, 0
+drv_roll_next:
+        sub r3, r3, 1
+        brnz drv_roll
+        sub r4, r4, 1
+        brnz drv_roll_part
+        mov r0, 1                       ; the RNG stream did not move
+        mov r1, 200
+        bl rng_range
+        st r0, drv_after
+        ld r0, drv_seed
+        srand r0
+        mov r0, 1
+        mov r1, 200
+        bl rng_range
+        st r0, drv_fresh
+
+        ; itm_drop: integrity is a share of the modified maximum
+        bl itm_clear
+        lea r4, st_map                  ; a floor tile at every index
+        ld r3, drv_k1536
+        mov r1, T_FLOOR
+drv_map:
+        str r1, r4, 0
+        add r4, r4, 1
+        sub r3, r3, 1
+        brnz drv_map
+        mov r3, 20
+drv_drops:
+        mov r0, r3
+        mov r1, 5
+        mov r2, PT_GRIP_TREADS
+        push r3
+        mov r3, 100
+        mov r4, 100
+        bl itm_drop
+        pop r3
+        sll r0, ITEM_SHIFT
+        lea r1, st_items
+        add r4, r0, r1
+        ldr r0, r4, I_PART
+        ldr r1, r4, I_MOD
+        lea r2, drv_rec
+        bl prt_mod_info
+        ldr r0, r0, P_MAXHP
+        ldr r1, r4, I_HP
+        cmp r0, r1
+        bre drv_drop_next
+        ld r0, drv_drop_bad
+        add r0, r0, 1
+        st r0, drv_drop_bad
+drv_drop_next:
+        sub r3, r3, 1
+        brnz drv_drops
+        halt
+
+; copy string r0 -> r1
+drv_copy:
+        push r2
+drv_copy_lp:
+        ldr r2, r0, 0
+        str r2, r1, 0
+        add r0, r0, 1
+        add r1, r1, 1
+        cmp r2, 0
+        brnz drv_copy_lp
+        pop r2
+        ret
+
+drv_seed:       .word 4242
+drv_k1000:      .word 1000
+drv_k1536:      .word MAP_SIZE
+drv_cases:
+        .word PT_STUB_LEGS
+        .word MOD_TUNED
+        .word PT_STUB_LEGS
+        .word MOD_REINF
+        .word PT_STUB_LEGS
+        .word MOD_BATTERED
+        .word PT_STUB_LEGS
+        .word MOD_STRIPPED
+        .word PT_CELL_PACK
+        .word MOD_TUNED
+        .word PT_RIVET_GUN
+        .word MOD_NONE
+        .word PT_RIVET_GUN
+        .word MOD_TUNED
+        .word PT_RIVET_GUN
+        .word MOD_INSUL
+        .word PT_RIVET_GUN
+        .word MOD_HOTWIRED
+        .word PT_SCRAP_PLATE
+        .word MOD_INSUL
+        .word PT_OPTIC_MAST
+        .word MOD_BATTERED
+        .word 0
+drv_rows:       .zero 55
+drv_rec:        .zero PART_SIZE
+drv_plain_diff: .word 99
+drv_bad_id:     .word 99
+drv_name:       .zero 32
+drv_name2:      .zero 32
+drv_modded:     .word 0
+drv_seen:       .zero 5
+drv_after:      .word 0
+drv_fresh:      .word -1
+drv_drop_bad:   .word 0
+
+        .include "../../src/state.ap"
+        .include "../../src/parts.ap"
+        .include "../../src/items.ap"
+        .include "../../src/rng.ap"
+        .include "../../src/dungeon.ap"
+        .include "util.ap"

@@ -40,7 +40,7 @@ function snapshot(g) {
   // E_NEXT (word 4) is on the scheduler clock, which differs with turns played: compare it relative to st_time.
   const raw = words('st_enemies', 24 * 16);
   const enemies = raw.map((w, i) => (i % 16 === 4 && raw[i - 4] !== 0 ? (w - time) & 0xFFFF : w));
-  return { map: words('st_map', 64 * 24).join(), enemies: enemies.join(), items: words('st_items', 32 * 4).join(), slots: words('st_slots', 16).join() };
+  return { map: words('st_map', 64 * 24).join(), enemies: enemies.join(), items: words('st_items', 32 * 8).join(), slots: words('st_slots', 8 * 4).join() };
 }
 function runGame(seed) {
   const g = new RaceGame({ build: game, seed, race: true, onOutput: () => {}, onExit: () => {} });

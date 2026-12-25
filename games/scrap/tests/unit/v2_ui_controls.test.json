@@ -15,7 +15,7 @@
         ],
         "memory": {
           "st_mode": 0, "st_ply_next": 100, "st_core_hp": 30,
-          "st_inv": [26, 7, 0, 0, 0, 0, 0, 0],
+          "st_inv": [26, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
           "st_stat_salvaged": 1, "st_stat_recycled": 0, "drv_result": 0
         }
       }
@@ -40,7 +40,7 @@
         "screen": { "contains": ["Recycled Salvage Rig. Core +5."] },
         "memory": {
           "st_mode": 0, "st_ply_next": 250, "st_core_hp": 35,
-          "st_inv": [0, 0, 0, 0, 0, 0, 0, 0],
+          "st_inv": [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
           "st_stat_salvaged": 1, "st_stat_recycled": 1, "drv_result": 1
         }
       }
@@ -53,7 +53,7 @@
         "screen": { "contains": ["Core integrity is full."] },
         "memory": {
           "st_mode": 0, "st_ply_next": 100, "st_core_hp": 40,
-          "st_inv": [26, 7, 0, 0, 0, 0, 0, 0],
+          "st_inv": [26, 7, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0],
           "st_stat_salvaged": 1, "st_stat_recycled": 0, "drv_result": 0
         }
       }

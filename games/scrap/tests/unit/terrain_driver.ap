@@ -721,13 +721,13 @@ drv_set_props:
         mov r3, 0
 drv_sp_hp0:
         str r3, r2, 1
-        str r1, r2, 2
+        str r1, r2, 4
         mov r3, 20
         cmp r1, PART_NONE
         brnz drv_sp_hp1
         mov r3, 0
 drv_sp_hp1:
-        str r3, r2, 3
+        str r3, r2, 5
         bl prt_recalc
         ld r0, st_mtype
         pop lr

@@ -35,6 +35,7 @@ COMMANDS
           --size RxC          virtual terminal size (default: game.json "size" or 30x100)
           --max-steps N       whole-run instruction budget (default 100000000)
           --max-frame-steps N budget between two frame boundaries (default 2000000)
+          --poke "F:label=v,label+N=v;F2:..."  write memory words before frame F's input
           --clock N           virtual clock start in ms (affects millis-based seeds)
           --json              machine-readable result
 
@@ -163,6 +164,23 @@ function formatScreen(text, minWidth = 10) {
 
 function srcLoc(s) { return s ? `${rel(s.file)}:${s.line}  ${s.text}` : '(no source line: PC is outside assembled code/data)'; }
 
+// "12:st_energy=0,st_slots+8=4;20:st_px=3" -> { 12: { st_energy: 0, "st_slots+8": 4 }, 20: {...} }
+function parsePokes(spec) {
+  if (typeof spec !== 'string') return spec;
+  const out = {};
+  for (const part of spec.split(';').map(x => x.trim()).filter(Boolean)) {
+    const m = part.match(/^(\d+):(.+)$/);
+    if (!m) die(`--poke: expected "frame:label=value,...", got "${part}"`);
+    const cells = out[m[1]] = out[m[1]] || {};
+    for (const kv of m[2].split(',')) {
+      const c = kv.trim().match(/^([A-Za-z_][\w]*(?:\+\d+)?)=(-?(?:0x[0-9a-fA-F]+|\d+))$/);
+      if (!c) die(`--poke: expected label=value, got "${kv}"`);
+      cells[c[1]] = c[2].startsWith('-') ? -Number(c[2].slice(1)) : Number(c[2]);
+    }
+  }
+  return out;
+}
+
 function runOpts(opt, manifest) {
   const o = {};
   o.batches = parseKeys(opt.keys || '');
@@ -179,6 +197,7 @@ function runOpts(opt, manifest) {
   }
   if (opt.watch) o.watch = parseWatch(opt.watch);
   if (opt.profile) o.profile = true;
+  if (opt.poke) o.pokes = parsePokes(opt.poke);
   return o;
 }
 
@@ -350,7 +369,9 @@ function runTests(files, opt) {
       const t0 = Date.now();
       try {
         const exp = sc.expect || {};
-        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch }, manifest);
+        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch, poke: sc.poke }, manifest);
+        const memFrames = (exp.frames || []).filter(f => f.memory).map(f => f.frame);
+        if (memFrames.length) opts.memFrames = new Set(memFrames);
         if (!exp.frames || !exp.frames.length) opts.keepFrameScreens = false;
         r = runHeadless(b, opts);
       } catch (e) {
@@ -367,6 +388,8 @@ function runTests(files, opt) {
           if (!f) { fails.push(`frame ${fe.frame} was never reached (ran ${r.frames.length} frames)`); continue; }
           checkScreen(`frame ${fe.frame}`, f.text, fe.screen, fails);
           if (fe.colors) checkScreen(`frame ${fe.frame} fg colors`, f.colors, fe.colors, fails);
+          if (fe.bg) checkScreen(`frame ${fe.frame} bg colors`, f.bg, fe.bg, fails);
+          if (fe.memory) checkMemory(`frame ${fe.frame}`, b.symbols, r.savedMem.get(fe.frame), fe.memory, fails);
         }
         if (exp.colors) checkScreen('final fg colors', r.colors, exp.colors, fails);
         if (exp.bg) checkScreen('final bg colors', r.bg, exp.bg, fails);

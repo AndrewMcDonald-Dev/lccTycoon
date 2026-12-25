@@ -17,7 +17,8 @@
 ;   MODE_BRACE  1-8 brace that loadout slot ('p'), Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
 ;   MODE_HELP   '?' shows page 2 (MODE_HELP2), any other key closes
-;   MODE_HELP2  any key closes
+;   MODE_HELP2  '?' shows page 3 (MODE_HELP3), any other key closes
+;   MODE_HELP3  any key closes
 ;   MODE_QUIT   y / Y quits, any other key cancels
 ;   MODE_LOOK   vi-keys/arrows move cursor, Shift+vi moves eight tiles,
 ;               Tab or ] next robot, [ previous, f or Enter targets,
@@ -83,17 +84,20 @@
         .define PLY_ST_MOVE_COST    19
 
 ; ---- internal helpers -------------------------------------------------------
-; ply_msg_part (r0=prefix_pstr, r1=part_id) -> posts "<prefix><part_name>."
+; ply_msg_part (r0=prefix_pstr, r1=part_id, r2=modifier word) -> posts "<prefix><part name with modifier>."
 ply_msg_part:
         push r0
+        push r1
         push lr
         bl ui_pmsg
         mov r0, r1
-        bl prt_name
+        mov r1, r2
+        bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_dot
         bl ui_pmsg_add
         pop lr
+        pop r1
         pop r0
         ret
         .pool
@@ -224,6 +228,9 @@ ply_key:
         mov r1, MODE_HELP2
         cmp r3, r1
         brz ply_k_cancel
+        mov r1, MODE_HELP3
+        cmp r3, r1
+        brz ply_k_cancel
         cmp r3, MODE_LOG
         brz ply_k_cancel
         cmp r3, MODE_QUIT
@@ -296,6 +303,15 @@ ply_k_help:
         cmp r0, r1
         brnz ply_k_cancel
         mov r1, MODE_HELP2
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
+
+; ---- MODE_HELP2: '?' turns to page 3 (MODE_HELP3), any other key closes ------
+ply_k_help2:
+        mov r1, KEY_HELP
+        cmp r0, r1
+        brnz ply_k_cancel
+        mov r1, MODE_HELP3
         str r1, r4, PLY_ST_MODE
         br ply_k_none
 
@@ -1407,8 +1423,8 @@ ply_rest_done:
         lea r2, st_slots
         mov r3, NUM_SLOTS
 ply_rest_slot:
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_rest_next
         ldr r0, r0, P_MAXHP
@@ -1547,6 +1563,7 @@ ply_mv_item2:
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r1, r1, r0
+        ldr r2, r1, I_MOD
         ldr r1, r1, I_PART
         cmp r1, PART_NONE
         brz ply_mv_spend
@@ -1596,6 +1613,7 @@ ply_pickup:
         push r1
         push r2
         push r3
+        push r4
         push lr
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
@@ -1608,11 +1626,14 @@ ply_pickup:
         lea r1, st_items
         add r1, r1, r0
         ldr r0, r1, I_PART
+        ldr r4, r1, I_MOD       ; r4 = modifier word
         ldr r1, r1, I_HP
         mov r3, r0              ; r3 = part id
         bl prt_inv_add
         cmp r0, 0
         brn ply_pk_full
+        mov r1, r4
+        bl prt_inv_mod
         mov r0, r2
         bl itm_remove
         ld r0, st_stat_salvaged
@@ -1620,6 +1641,7 @@ ply_pickup:
         st r0, st_stat_salvaged
         lea r0, ply_s_picked
         mov r1, r3
+        mov r2, r4
         bl ply_msg_part
         mov r0, TIME_PICKUP
         bl ply_act
@@ -1633,6 +1655,7 @@ ply_pk_full:
         bl ply_fail_msg
 ply_pk_ret:
         pop lr
+        pop r4
         pop r3
         pop r2
         pop r1
@@ -1695,9 +1718,12 @@ ply_eq_have:
         sll r0, SLOT_SHIFT
         lea r1, st_slots
         add r1, r1, r0
+        push r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
         lea r0, ply_s_attached
         bl ply_msg_part
+        pop r2
         mov r0, TIME_SWAP
         bl ply_act
         br ply_eq_ret
@@ -1761,9 +1787,12 @@ ply_remove:
         sll r0, SLOT_SHIFT
         lea r1, st_inv
         add r1, r1, r0
+        push r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
         lea r0, ply_s_removed
         bl ply_msg_part
+        pop r2
         mov r0, TIME_SWAP
         bl ply_act
         br ply_rm_ret
@@ -1818,14 +1847,16 @@ ply_brace:
         sll r0, SLOT_SHIFT
         lea r1, st_slots
         add r1, r1, r0
-        ldr r1, r1, S_PART
-        cmp r1, PART_NONE
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
         brz ply_br_empty
         mov r0, BRACE_COST
         bl prt_spend_energy
         cmp r0, 0
         brz ply_br_noen
         st r2, st_brace_slot
+        ldr r2, r1, S_MOD
+        ldr r1, r1, S_PART
         lea r0, ply_s_braced
         bl ply_msg_part
         mov r0, TIME_BRACE
@@ -1852,6 +1883,7 @@ ply_floor_load:
         push r0
         push r1
         push r2
+        push r3
         push lr
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
@@ -1860,17 +1892,22 @@ ply_floor_load:
         st r0, ply_floor_item
         mov r1, PART_NONE
         mov r2, 0
+        mov r3, MOD_NONE
         cmp r0, 0
         brn ply_fl_set
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r2, r1, r0
         ldr r1, r2, I_PART
+        ldr r3, r2, I_MOD
         ldr r2, r2, I_HP
 ply_fl_set:
         mov r0, INV_FLOOR
         bl prt_inv_set
+        mov r1, r3
+        bl prt_inv_mod
         pop lr
+        pop r3
         pop r2
         pop r1
         pop r0
@@ -1904,13 +1941,20 @@ ply_floor_settle:
         mov r0, r2
         mov r1, r3
         bl prt_inv_add
+        lea r1, st_inv
+        ldr r1, r1, INV_FLOOR*SLOT_SIZE+S_MOD
         cmp r0, 0
-        brp ply_fs_clear
-        brz ply_fs_clear
+        brn ply_fs_place
+        bl prt_inv_mod
+        br ply_fs_clear
+ply_fs_place:
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
         ldr r1, r1, PLY_ST_PY
         bl itm_place            ; the tile was just freed
+        lea r1, st_inv
+        ldr r1, r1, INV_FLOOR*SLOT_SIZE+S_MOD
+        bl itm_set_mod
 ply_fs_clear:
         mov r0, INV_FLOOR
         bl prt_inv_clear
@@ -1951,10 +1995,18 @@ ply_dr_in:
         bl itm_place
         cmp r0, 0
         brn ply_dr_noroom
+        mov r3, r4
+        sll r3, SLOT_SHIFT
+        lea r1, st_inv
+        add r3, r3, r1
+        ldr r1, r3, S_MOD
+        bl itm_set_mod
         mov r0, r4
         bl prt_inv_clear
-        lea r0, ply_s_dropped
+        mov r0, r1
         mov r1, r2
+        mov r2, r0
+        lea r0, ply_s_dropped
         bl ply_msg_part
         mov r0, TIME_DROP
         bl ply_act
@@ -1987,16 +2039,21 @@ ply_recycle:
         sll r1, SLOT_SHIFT
         lea r2, st_inv
         add r1, r1, r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
+        push r2
         bl prt_recycle
-        cmp r0, 0
+        mov r2, r0              ; HP restored
+        pop r0                  ; modifier word
+        cmp r2, 0
         brz ply_ry_empty
         brn ply_ry_full
-        mov r2, r0              ; HP restored
+        push r0
         lea r0, ply_s_recycled
         bl ui_pmsg
         mov r0, r1
-        bl prt_name
+        pop r1
+        bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_core_gain
         bl ui_pmsg_add
@@ -2186,8 +2243,8 @@ ply_bay_start:
         lea r2, st_slots
         mov r3, NUM_SLOTS
 ply_bs_slot:
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_bs_snext
         ldr r0, r0, P_MAXHP
@@ -2271,8 +2328,8 @@ ply_bay_slot:
         lea r1, st_slots
         add r2, r2, r1
         mov r1, r0              ; slot
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_bsl_empty
         ldr r0, r0, P_MAXHP
@@ -2368,8 +2425,9 @@ ply_mode_jt:
         .word ply_k_bay_part
         .word ply_k_deck
         .word ply_k_eq_slot
-        .word ply_k_cancel      ; MODE_HELP2
+        .word ply_k_help2       ; MODE_HELP2
         .word ply_k_brace       ; MODE_BRACE
+        .word ply_k_cancel      ; MODE_HELP3
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP

@@ -139,6 +139,7 @@ cbt_hit_chance:
         mov r0, 0
         ret
 
+        .include "stubs_ui.ap"
         .include "../../src/state.ap"
         .include "../../src/ui.ap"
         .include "video.ap"

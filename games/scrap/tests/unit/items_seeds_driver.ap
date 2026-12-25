@@ -254,6 +254,10 @@ drv_part_ok:
         add r1, r1, 1
         st r1, drv_fail_tier
 drv_tier_ok:
+        ldr r1, r4, I_MOD       ; max_hp includes the part's modifier
+        ldr r0, r4, I_PART
+        lea r2, drv_rec
+        bl prt_mod_info
         ldr r1, r0, P_MAXHP     ; max_hp
         ld r2, drv_ihp          ; hp
         cmp r2, 1
@@ -336,6 +340,7 @@ drv_fail_stairs: .word 0
 drv_fail_dup:    .word 0
 drv_fail_part:   .word 0
 drv_fail_tier:   .word 0
+drv_rec:        .zero PART_SIZE
 drv_fail_hp:     .word 0
 drv_fail_regs:   .word 0
 

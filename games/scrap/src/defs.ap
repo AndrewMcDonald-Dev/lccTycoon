@@ -254,10 +254,27 @@
         .define NUM_INV         4       ; carried, unattached parts, st_inv
         .define INV_FLOOR       NUM_INV ; hidden st_inv entry after the carried ones: copy of the part underfoot,
                                         ; loaded by player when a menu opens; key '0' in MODE_EQUIP / MODE_RECYCLE
-        .define SLOT_SIZE       2       ; st_slots / st_inv record
-        .define SLOT_SHIFT      1
+        .define SLOT_SIZE       4       ; st_slots / st_inv record (word 3 spare)
+        .define SLOT_SHIFT      2
         .define S_PART          0       ; part id, PART_NONE = empty
         .define S_HP            1       ; current integrity 1..P_MAXHP
+        .define S_MOD           2       ; modifier word: MOD_* in bits 0-3 (MOD_MASK), flags above; travels with the part (I_MOD on the floor)
+; part modifiers (prt_mod_info applies them to a copy of the catalog record, so every reader
+; of max integrity, cover or stats sees the modified values; DESIGN.md "Part modifiers")
+        .define MOD_MASK        15
+        .define MOD_NONE        0
+        .define MOD_TUNED       1       ; propulsion -MOD_TUNE_TU per step, power +1 regen, weapon +1/+1 damage
+        .define MOD_REINF       2       ; +MOD_REINF_PCT% max integrity, +1 cover
+        .define MOD_BATTERED    3       ; -1/4 max integrity
+        .define MOD_INSUL       4       ; weapon -1 energy per shot, armor +1 damage reduction
+        .define MOD_STRIPPED    5       ; propulsion: -1/4 max integrity, -1 cover (min 1), +MOD_STRIP_EV evade
+        .define MOD_HOTWIRED    6       ; weapon: +2 max damage, +1 energy per shot
+        .define MOD_COUNT       7
+        .define MOD_TUNE_TU     10
+        .define MOD_REINF_PCT   30
+        .define MOD_STRIP_EV    5
+        .define MOD_PCT         40      ; chance % that a found part carries a modifier (hash of seed, depth, tile, part: no RNG draw)
+        .define MOD_SALT        8       ; salt of that hash
 ;  equip preview (prt_preview): PV_COUNT signed deltas, new minus old, in this order
         .define PV_DMG          0       ; weapon: (dmin+dmax) delta, i.e. 2x average damage
         .define PV_RNG          1       ; weapon: range
@@ -385,12 +402,13 @@
 
 ; ---- floor items: st_items pool --------------------------------------------
         .define MAX_ITEMS       32
-        .define ITEM_SIZE       4
-        .define ITEM_SHIFT      2
+        .define ITEM_SIZE       8       ; words 5-7 spare
+        .define ITEM_SHIFT      3
         .define I_PART          0       ; part id, PART_NONE = free slot
         .define I_X             1
         .define I_Y             2
         .define I_HP            3       ; integrity
+        .define I_MOD           4       ; modifier word (see S_MOD)
         .define LOOT_MIN        3       ; random parts lying on each new floor
         .define LOOT_MAX        5
 
@@ -553,9 +571,10 @@
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
         .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
-        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), any key closes
+        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), '?' → MODE_HELP3, any other key closes
         .define MODE_BRACE      17      ; 'p': pick occupied slot 1-8 to take the next post-barrier hit (st_brace_slot)
-        .define MODE_LAST       17      ; highest MODE_* (table bounds)
+        .define MODE_HELP3      18      ; help overlay page 3 (part modifiers and floor systems), any key closes
+        .define MODE_LAST       18      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0

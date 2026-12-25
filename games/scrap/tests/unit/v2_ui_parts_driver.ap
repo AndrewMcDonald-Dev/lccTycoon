@@ -133,7 +133,8 @@ drv_hit_loop:
         ld r0, st_energy
         str r0, r4, 3           ; expect 4
         lea r2, st_slots
-        add r2, r2, SLOT_UTIL0*SLOT_SIZE
+        mov r3, SLOT_UTIL0*SLOT_SIZE
+        add r2, r2, r3
         ldr r0, r2, S_HP
         str r0, r4, 4           ; expect 48
         ; Now lower Hex Armor to HP 2: partial-absorb hit destroys it

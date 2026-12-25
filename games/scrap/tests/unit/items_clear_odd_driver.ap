@@ -3,14 +3,16 @@
         .lccplus
         .start drv_main
 
-; Minimal constants required by src/items.ap, with ODD MAX_ITEMS = 5 (20 words).
+; Minimal constants required by src/items.ap, with ODD MAX_ITEMS = 5 (40 words).
         .define MAX_ITEMS       5
-        .define ITEM_SIZE       4
-        .define ITEM_SHIFT      2
+        .define ITEM_SIZE       8
+        .define ITEM_SHIFT      3
         .define I_PART          0
         .define I_X             1
         .define I_Y             2
         .define I_HP            3
+        .define I_MOD           4
+        .define PART_SIZE       16
         .define PART_NONE       0
         .define P_MAXHP         3
         .define LOOT_MIN        3
@@ -49,7 +51,7 @@
         .define SCRAP_HP_MAX    50
 
 drv_main:
-        ; Dirty all MAX_ITEMS*ITEM_SIZE (20) words of st_items
+        ; Dirty all MAX_ITEMS*ITEM_SIZE (40) words of st_items
         lea r0, st_items
         mov r1, 77
         mov r2, MAX_ITEMS*ITEM_SIZE
@@ -59,7 +61,7 @@ drv_dirty:
         sub r2, r2, 1
         brp drv_dirty
 
-        ; Call itm_clear: must zero st_items[0..19] and leave drv_canary0..3 intact
+        ; Call itm_clear: must zero st_items[0..39] and leave drv_canary0..3 intact
         bl itm_clear
 
         ; Check every word of st_items is now 0
@@ -97,7 +99,8 @@ st_route:       .word 0
 rng_range:
 prt_random_part:
 prt_random_tier:
-prt_info:
+prt_mod_info:
+prt_mod_roll:
 dun_random_floor:
         mov r0, 0
         ret

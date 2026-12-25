@@ -684,7 +684,9 @@ ren_ns_screen:
         brz ren_ns_help
         cmp r2, MODE_LOG
         brz ren_ns_log
-        add r2, r2, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r2 is free after
+        add r2, r2, -MODE_HELP2 ; past the cmp immediate range; r2 is free after
+        brz ren_ns_help
+        cmp r2, MODE_HELP3-MODE_HELP2
         brz ren_ns_help
         br ren_ns_open
 ren_ns_log:

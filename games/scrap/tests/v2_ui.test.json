@@ -12,7 +12,7 @@
         "memory": {
           "st_alarm": 100, "st_alarm_waves": 1,
           "st_stat_salvaged": 1, "st_stat_recycled": 0,
-          "st_inv": [26, 9, 0, 0, 0, 0, 0, 0]
+          "st_inv": [26, 9, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
         },
         "frames": [
           {

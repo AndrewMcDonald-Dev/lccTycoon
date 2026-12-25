@@ -104,10 +104,17 @@ Scenario file (`tests/*.test.json`; `game` defaults to the game directory above 
 ] }
 ```
 
-Per scenario: `keys frames tail clock size maxFrameSteps watch`. `expect`: `status`
+Per scenario: `keys frames tail clock size maxFrameSteps watch poke`. `expect`: `status`
 (string|list), `screen`/`colors`/`bg` {`contains notContains matches lines equals`},
-`memory` {label: n | [n..] | "string"}, `frames` [{`frame`, `screen`, `colors`}],
-`sounds`, `maxSteps`, `maxStepsPerFrame`. Memory compares as signed 16-bit.
+`memory` {label: n | [n..] | "string"}, `frames` [{`frame`, `screen`, `colors`, `bg`, `memory`}],
+`sounds`, `maxSteps`, `maxStepsPerFrame`. Memory compares as signed 16-bit; `label+N` names a
+word inside a table. `"poke": {"12": {"st_energy": 0, "st_slots+8": [9, 4]}}` writes those words
+before frame 12's input (CLI: `--poke "12:st_energy=0,st_slots+9=4"`): set up a rare situation
+instead of searching seeds for it.
+
+Whole-run replays of `games/scrap` (`tests/recorded.test.json`) are generated: after a change that
+moves the RNG stream or the balance, run `node games/scrap/tests/tools/record.js` (a bot plays
+seeds until it wins and dies as needed; `--stats 40` only prints outcomes).
 
 **Unit drivers** test one module while the rest of the game may be broken: a tiny `.ap` in
 `tests/unit/` that includes `video_defs.ap`, `src/defs.ap`, `src/state.ap`, the module

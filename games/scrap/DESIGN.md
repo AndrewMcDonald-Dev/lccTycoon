@@ -156,7 +156,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `<esc>` | any menu | cancel back to map mode |
 | `<lt>` | map | take the stairs up (on a `<` tile) |
 | `?` | map → help | help overlay page 1 (controls); `?` opens page 2, any other key closes |
-| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); any key closes (no game time passes) |
+| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); `?` opens page 3 (part modifiers and floor systems, `MODE_HELP3`), any other key closes (no game time passes) |
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
 | any key / `Q` | title | start / quit |
 | any key / `Q` | end screen | play again / quit |
@@ -182,7 +182,7 @@ the robot types are `act_types` in actors.ap.
 - **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_COUNT` = 32. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
   RM_H; `st_room_count`, `st_start_room`; `st_stairs_x/y`.
-- **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 2: S_PART (id, 0 = empty), S_HP
+- **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
   (integrity). Slots 0-1 propulsion, 2 power, 3-5 weapon, 6-7 utility. **Inventory**
   `st_inv` NUM_INV 4 × 2, same layout. Written only by parts.
 - **Part catalog** (static, parts.ap) PART_COUNT 26 × PART_SIZE 16: P_KIND, P_NAME
@@ -197,7 +197,7 @@ the robot types are `act_types` in actors.ap.
   E_Y, E_HP, E_NEXT (next-act time), E_STATE (ES_IDLE/HUNT/FLEE), E_TX, E_TY,
   E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE), 10-15 spare for actors. Written by actors. Combat writes
   E_HP and frees records through `act_kill`.
-- **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 4: I_PART (0 = free), I_X, I_Y,
+- **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 8: I_PART (0 = free), I_X, I_Y, I_MOD,
   I_HP. One item per tile. Written by items.
 - **Player** `st_px/st_py`, `st_ply_next` (TU), `st_core_hp` (0..CORE_MAX 40),
   `st_energy` (0..st_energy_max), regen/repair accumulators.
@@ -793,3 +793,29 @@ Two fixed stairs guardians (`AI_GUARDIAN`, never random spawns: `ET_DLO`/`ET_DHI
 - **Behaviour (`AI_GUARDIAN`):** never flees and never wanders (idle holds position). On its first action at `≤` half `ET_HP`, it enters phase 2 (`E_PHASE = 1`) and posts `<Name> redlines! Faster strikes!` (`A_WARN`); the Hatch Warden also spawns up to `GUARD_ADDS` = 2 hunting `EF_REINF` Flits on free neighbouring tiles (no drops, no kill credit) and posts `Hatch Warden deploys Flits!` (`A_WARN`). When hunting and seeing the player within `ET_RANGE`, it marks a 3×3 strike zone centred on the player's tile (`E_SX`/`E_SY` = player tile, `E_STRIKE = 1`, posting `<Name> locks a strike! Get off the red tiles!` in `A_WARN`) and spends `GUARD_WINDUP` = 200 TU (`GUARD_WINDUP2` = 150 TU in phase 2). On its next action the strike lands (`cbt_strike`, spending `ET_ATK_TIME`): if the player is still within Chebyshev radius `GUARD_RADIUS` = 1 of `(E_SX, E_SY)`, they take `rng_range(ET_DMIN..ET_DMAX)` through `prt_damage` (never misses; Barrier applies; core death sets `st_death_cause = E_TYPE`); otherwise it posts `<Name>'s strike slams empty floor.` (`A_DIM`). Out of range (or out of sight while hunting), the guardian chases.
 - **Sealed surface hatch and gate switches (depth 1):** `st_hatch` tracks how many gate switches remain to unseal the exit. On depth 1, `dun_generate` places `SWITCH_COUNT` = 2 `FX_SWITCH` fixtures into the existing `st_fixtures` pool (records `1..2`, rather than adding a separate state pair) at the interior top-left corner `(RM_X, RM_Y)` of the last two rooms (highest room index first) that are not the start, stairs, or service-bay room. Pressing `<` on the depth-1 stairs while `st_hatch > 0` is refused at no time cost (`Hatch sealed. Destroy Hatch Warden or throw both switches.`). Pressing `a` on an unthrown gate switch spends `TIME_WAIT` (100 TU), refreshes its tile look, and decrements `st_hatch` (`act_hatch_open(0)`); destroying the Hatch Warden sets `st_hatch` to 0 immediately (`act_hatch_open(1)`), so weaponless runs can still escape. When `st_hatch` reaches 0, `dun_set` refreshes the stairs tile from `RK_HATCH` to normal `<` and posts `Surface hatch unsealed! Climb < to escape!` (`A_GOOD`).
 - **Rendering:** visible tiles of a marked strike zone get `A_STRIKE_BG` (`BG_RED`), drawn after the player so the danger area stays visible underfoot. Three new `st_rmap` render kinds (shared across bands): `RK_SWITCH` (bright-yellow `φ`, `Gate switch (ready)`), `RK_SWITCH_ON` (bright-green `φ`, `Gate switch (thrown)`), and `RK_HATCH` (bright-red `<`, `Surface hatch (sealed)`).
+
+## Roadmap features (issue #39)
+
+### Part modifiers
+
+A found part has a `MOD_PCT` (40%) chance to carry one modifier. `prt_mod_roll` picks it from a
+hash of the run seed, depth, tile and part id, so no RNG draw is added and race floors stay
+identical. The starting loadout is always plain.
+
+| Letter | Modifier | Found on | Effect |
+|---|---|---|---|
+| T | Tuned | propulsion, power, weapon | -10 TU per step / +1 regen / +1 min and max damage |
+| R | Reinforced | any | +30% max integrity, +1 cover |
+| B | Battered | any | -25% max integrity |
+| I | Insulated | weapon, armor | -1 energy per shot (min 0) / +1 damage reduction |
+| S | Stripped | propulsion | +5 evade, -25% max integrity, -1 cover (min 1) |
+| H | Hot-Wired | weapon | +2 max damage, +1 energy per shot |
+
+- The modifier word (`S_MOD` in slots and carried parts, `I_MOD` on the floor) keeps the `MOD_*`
+  id in bits 0-3 (`MOD_MASK`); higher bits are flags. Every transfer copies the whole word:
+  spawn, drop, pickup, attach, swap, detach.
+- `prt_mod_info` returns the effective catalog record: the catalog's own for a plain part, a
+  modified copy in the caller's buffer otherwise. Maximum integrity, cover and every stat are
+  read from it, so repair, recycling, bay value, previews and bars all scale.
+- Loadout, carried and replace rows show the letter after the name; Look, Here and messages show
+  the full name (`prt_full_name`). Help page 3 lists the letters.

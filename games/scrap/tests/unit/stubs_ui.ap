@@ -1,0 +1,24 @@
+; Shared stubs for unit drivers that include src/ui.ap without src/parts.ap. The driver
+; defines prt_info and prt_name (they may clobber r1); every part here is unmodified.
+prt_rec:
+        push r1
+        push lr
+        ldr r0, r0, S_PART
+        bl prt_info
+        pop lr
+        pop r1
+        ret
+prt_mod_info:
+        push r1
+        push lr
+        bl prt_info
+        pop lr
+        pop r1
+        ret
+prt_full_name:
+        push r1
+        push lr
+        bl prt_name
+        pop lr
+        pop r1
+        ret

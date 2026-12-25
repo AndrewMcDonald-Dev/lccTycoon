@@ -739,8 +739,13 @@ ui_draw_nobanner:
         brz ui_draw_do_help
         cmp r0, MODE_LOG
         brz ui_draw_do_log
-        add r0, r0, -MODE_HELP2 ; MODE_HELP2 (16) is past the cmp immediate range; r0 is free after
+        add r0, r0, -MODE_HELP2 ; past the cmp immediate range; r0 is free after
         brz ui_draw_do_help2
+        cmp r0, MODE_HELP3-MODE_HELP2
+        brz ui_draw_do_help3
+        br ui_draw_done
+ui_draw_do_help3:
+        bl ui_draw_help3_overlay
         br ui_draw_done
 ui_draw_do_help:
         bl ui_draw_help_overlay
@@ -1045,8 +1050,8 @@ ui_dl_puttag:
         cmp r1, PART_NONE
         brz ui_dl_empty
         str r2, fp, -5          ; save hp
-        mov r0, r1
-        bl prt_info
+        ldr r0, fp, -3
+        bl prt_rec
         cmp r0, 0
         brz ui_dl_fallback
         mov r4, r0              ; r4 = catalog rec
@@ -1071,6 +1076,13 @@ ui_dl_n_sh:
         ; Bar at row_ptr + 16, or one cell farther for a 13-char name
         ldr r1, fp, -1
         add r1, r1, 15
+        push r0
+        mov r0, r1              ; modifier tag in the gap before the bar
+        ldr r1, fp, -3
+        ldr r1, r1, S_MOD
+        bl ui_mod_tag
+        mov r1, r0
+        pop r0
         add r1, r1, 1
         cmp r0, r1
         brlt ui_dl_bar
@@ -1227,8 +1239,8 @@ ui_di_sh:
         cmp r1, PART_NONE
         brz ui_di_empty
         str r2, fp, -5
-        mov r0, r1
-        bl prt_info
+        ldr r0, fp, -3
+        bl prt_rec
         cmp r0, 0
         brz ui_di_fallback
         mov r4, r0
@@ -1248,8 +1260,16 @@ ui_di_sh:
         bl ui_put_str_n
         pop r4
         ldr r1, fp, -1
-        mov r2, 18
+        mov r2, 17
         add r1, r1, r2
+        push r0
+        mov r0, r1              ; modifier tag in the gap before the stat
+        ldr r1, fp, -3
+        ldr r1, r1, S_MOD
+        bl ui_mod_tag
+        mov r1, r0
+        pop r0
+        add r1, r1, 1
         cmp r0, r1
         brlt ui_di_stat
         add r1, r1, 1           ; leave a gap after a 13-char name
@@ -1492,7 +1512,14 @@ ui_deq_sattr:
         sll r0, SLOT_SHIFT
         lea r2, st_slots
         add r0, r0, r2
-        ldr r0, r0, S_PART
+        push r1                 ; modifier tag right after the 12-char name
+        mov r2, r0
+        add r0, r1, UI_EQ_NAME+PART_NAME_MAX-1
+        add r0, r0, 1
+        ldr r1, r2, S_MOD
+        bl ui_mod_tag
+        pop r1
+        ldr r0, r2, S_PART
         cmp r0, PART_NONE
         brz ui_deq_slot_empty
         bl prt_name
@@ -2205,6 +2232,29 @@ ui_kc_unk:
         pop r1
         ret
 
+; ---- helper: ui_mod_tag (r0=cell ptr, r1=modifier word): one colored letter for the
+; modifier (T R B I S H), nothing for a plain part. All registers preserved.
+ui_mod_tag:
+        push r1
+        push r2
+        and r1, r1, MOD_MASK
+        brz ui_mt_out
+        lea r2, ui_mod_tags
+        add r2, r2, r1
+        ldr r2, r2, 0
+        str r2, r0, 0
+ui_mt_out:
+        pop r2
+        pop r1
+        ret
+ui_mod_tags:                      ; by MOD_*
+        .word 0
+        .word 'T'|A_GOOD
+        .word 'R'|A_GOOD
+        .word 'B'|A_BAD
+        .word 'I'|A_GOOD
+        .word 'S'|A_WARN
+        .word 'H'|A_WARN
 ; ---- helper: ui_put_part_stat (r0=dst_ptr, r2=rec, r3=attr) -> r0=next_ptr
 ui_put_part_stat:
         push r1
@@ -2516,10 +2566,8 @@ ui_dt_hpmax:
         add r4, r4, SLOT_WEAP0*SLOT_SIZE
         mov r3, NUM_WEAP
 ui_dt_wlp:
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz ui_dt_wnext
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz ui_dt_wnext
         ldr r1, r0, P_W_MELEE
@@ -2754,14 +2802,20 @@ ui_dt_lseen:
         brz ui_dt_ltile
         ldr r3, r1, I_HP
         str r3, fp, -5          ; item hp
-        mov r0, r2
-        bl prt_info
+        mov r3, r2              ; part id
+        ldr r1, r1, I_MOD
+        mov r0, r3
+        lea r2, ui_rec_buf
+        bl prt_mod_info
+        mov r2, r3
         mov r4, r0
         cmp r4, 0
         brz ui_dt_litem_fb
-        ; Row 19: part name
+        ; Row 19: part name with its modifier
+        mov r0, r3
+        bl prt_full_name
+        mov r2, r0
         ldr r0, fp, -1
-        ldr r2, r4, P_NAME
         mov r3, A_TEXT>>8
         sll r3, 8
         bl ui_put_str
@@ -2879,6 +2933,7 @@ ui_dt_done:
         pop r1
         pop r0
         ret
+ui_rec_buf:     .zero PART_SIZE   ; modified record of a floor item (Look, Here)
         .pool
 
 ; ---- robot inspect (fp = ui_draw_target frame: fp-1 row_ptr, fp-2 erec, fp-3 trec)
@@ -3155,12 +3210,18 @@ ui_dh_go:
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r1, r1, r0
-        ldr r1, r1, I_PART
+        mov r3, r1
+        ldr r1, r3, I_PART
         cmp r1, PART_NONE
         brz ui_dh_pop
         mov r0, r1
-        bl prt_info
-        mov r4, r0              ; r4 = catalog rec or 0
+        ldr r1, r3, I_MOD
+        lea r2, ui_rec_buf
+        bl prt_mod_info
+        mov r4, r0              ; r4 = effective rec or 0
+        and r2, r1, MOD_MASK
+        brnz ui_dh_mod
+        ldr r1, r3, I_PART
         pop r0                  ; dst_ptr
         lea r2, ui_s_here
         mov r3, A_LABEL>>8
@@ -3179,6 +3240,24 @@ ui_dh_go:
         str r1, r0, 0
         add r0, r0, 1
         bl ui_put_bracket_stat
+        br ui_dh_done
+ui_dh_mod:                        ; modified: "<Modifier Name> <stat>", no label (it would not fit)
+        ldr r0, r3, I_PART
+        bl prt_full_name
+        lea r2, ui_mod_tags
+        and r1, r1, MOD_MASK
+        add r2, r2, r1
+        ldr r3, r2, 0
+        srl r3, 8
+        sll r3, 8               ; the tag's color
+        mov r2, r0
+        pop r0
+        bl ui_put_str
+        add r0, r0, 1
+        mov r2, r4
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_part_stat
         br ui_dh_done
 ui_dh_fallback:
         push r0
@@ -3541,6 +3620,44 @@ ui_dh2_done:
         ret
         .pool
 
+; ---- help overlay page 3 (MODE_HELP3): part modifiers and floor systems ----
+; Same box as page 1. The modifier letters come from ui_mod_tag, so page and panel agree.
+ui_draw_help3_overlay:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, OVL_HELP_ROW
+        mov r1, OVL_HELP_COL
+        mov r2, OVL_HELP_ROWS
+        mov r3, OVL_HELP_COLS
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        mov r4, A_LABEL>>8
+        sll r4, 8
+        bl ui_dbox
+        lea r4, ui_help3_lines
+        bl ui_draw_ptbl
+        mov r2, 1               ; modifier 1..MOD_COUNT-1 on row 1+modifier
+ui_dh3_mod:
+        add r0, r2, 1
+        mov r1, 7
+        bl ui_cell_addr
+        mov r1, r2
+        bl ui_mod_tag
+        add r2, r2, 1
+        cmp r2, MOD_COUNT
+        brlt ui_dh3_mod
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
 ; ---- depth banner (map row 0) while st_banner > 0 --------------------
 ; A BANNER_W-wide strip of '═' (A_LABEL) at BANNER_COL, a blank cell at each
 ; end, and " DEPTH n · <band name> " (A_TITLE) roughly centered. Preserves all registers.
@@ -4661,6 +4778,7 @@ ui_help_tbl:
         .word ui_s_help_eq_slot
         .word ui_s_help_help2
         .word ui_s_help_brace
+        .word ui_s_help_help3
 
 ui_auto_strs:
         .word ui_sa_run
@@ -4814,6 +4932,27 @@ ui_help2_lines:
         .word ui_sh2_close
         .word -1
 
+; Help page 3 text table, same layout
+ui_help3_lines:
+        .word (UIA_TITLE<<12)|(0*SCR_COLS+22)
+        .word ui_sh3_title
+        .word (UIA_LABEL<<12)|(1*SCR_COLS+5)
+        .word ui_sh3_mods
+        .word (UIA_TEXT<<12)|(2*SCR_COLS+9)
+        .word ui_sh3_m1
+        .word (UIA_TEXT<<12)|(3*SCR_COLS+9)
+        .word ui_sh3_m2
+        .word (UIA_TEXT<<12)|(4*SCR_COLS+9)
+        .word ui_sh3_m3
+        .word (UIA_TEXT<<12)|(5*SCR_COLS+9)
+        .word ui_sh3_m4
+        .word (UIA_TEXT<<12)|(6*SCR_COLS+9)
+        .word ui_sh3_m5
+        .word (UIA_TEXT<<12)|(7*SCR_COLS+9)
+        .word ui_sh3_m6
+        .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
+        .word ui_sh3_close
+        .word -1
 ; Help page 2 part glyphs: (row*SCR_COLS + col, cell) pairs, ended by -1
 ui_help2_cells:
         .word 15*SCR_COLS+7
@@ -5020,8 +5159,9 @@ ui_s_help_eq_slot: .pstring "EQUIP: numbered slot to replace   d=dmg r=range e=e
 ui_s_help_remove: .pstring "REMOVE: 1-8 detach loadout slot   Esc cancel"
 ui_s_help_brace:  .pstring "BRACE: 1-8 slot takes the next hit after the barrier (4 energy)   Esc cancel"
 ui_s_help_drop:   .pstring "DROP: 1-4 drop carried part on floor   Esc cancel"
-ui_s_help_help:   .pstring "HELP (1/2): ? robots & parts   any other key closes"
-ui_s_help_help2:  .pstring "HELP (2/2): press any key to close"
+ui_s_help_help:   .pstring "HELP (1/3): ? robots & parts   any other key closes"
+ui_s_help_help2:  .pstring "HELP (2/3): ? modifiers & systems    any other key closes"
+ui_s_help_help3:  .pstring "HELP (3/3): press any key to close"
 ui_s_help_quit:   .pstring "Quit? y = yes, any other key = no"
 ui_s_help_look:   .pstring "LOOK: move cursor  Shift+dir jump  Tab/]/[ robots  f/Enter target  t travel  Esc/; exit"
 ui_s_help_log:    .pstring "LOG: press any key to close"
@@ -5158,7 +5298,16 @@ ui_sh2_p4:        .pstring "U  utility: armor, shields, sensors, repair"
 ui_sh2_p5:        .pstring "scrap: broken; recycle (R) or use at a bay"
 ui_sh2_p6:        .pstring "wreck: where a robot was destroyed"
 ui_sh2_p7:        .pstring "tiers 1-3:     (white, cyan, magenta)"
-ui_sh2_close:     .pstring "             Press any key to close help"
+ui_sh2_close:     .pstring "  ? for modifiers & systems  |  Any other key closes"
+ui_sh3_title:     .pstring " SCRAPCORE - SYSTEMS "
+ui_sh3_mods:      .pstring "PART MODIFIERS (letter after a part's name)"
+ui_sh3_m1:        .pstring "Tuned       faster, more regen or +1 damage"
+ui_sh3_m2:        .pstring "Reinforced  +30% integrity, draws more hits"
+ui_sh3_m3:        .pstring "Battered    -25% integrity"
+ui_sh3_m4:        .pstring "Insulated   -1 energy per shot, or +1 armor"
+ui_sh3_m5:        .pstring "Stripped    +5 evade, less integrity and cover"
+ui_sh3_m6:        .pstring "Hot-Wired   +2 max damage, +1 energy per shot"
+ui_sh3_close:     .pstring "             Press any key to close help"
 ui_st_frame_hdr:  .pstring " [ SUB-COMPLEX DEPTH 10 ] "
 ui_st_sub:        .pstring "---  SCRAPCORE  *  SALVAGE  *  REBUILD  *  ASCEND  ---"
 ui_st_pitch1:     .pstring "Awaken as a salvaged robot core at Depth 10 of a buried machine complex."

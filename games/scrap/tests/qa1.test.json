@@ -37,51 +37,6 @@
       }
     },
     {
-      "name": "scripted run (clock 12): climbs 10 -> 6 salvaging parts, stands in the Kiln Warden's strike zones and is destroyed by it; death screen shows cause and score",
-      "clock": 12,
-      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 t b t j F j F*5 t j t b t b t b t j t n t n t n t j t b t h t h t h t h t h t h F y F*3 t o _3 F*13 k y u y*3 g e1 4 t o _22 F*5 t u t u t y t y t k t k t k t y F y F*7 g F e1 F R2 F y F*3 t h t h t h t b t b t b t b F j F j F*3 b*3 g R1 t _4 <lt> 1 o _18 F*7 b g e1 1 j g e2 l g e3 5 o _25 F*7 h F h F h F h F*3 h b*2 g e4 2 o _12 F*3 R1 F e3 F j F j F j F j F l F l F l F l F l F n F g e1 o _8 F*5 y F y F*11 g F e1 7 u l n g e3 4 o _8 F h F*3 o _4 o _2 F*2 t _5 <lt> 2 t u t u t l t l t u t o _18 F*4 t o _9 F*2 t o t o F*2 t u F*5 t l F t o _ F*2 t j t j t n t u t _3 F t _4 <lt> 2 t u t y t k t k t k t y t h t h t h t h t h t h t h t h F*10 z _9 t y t y t h t b t b t h t h t h t h t h t h t h t h t h t h t h t h F h F*16 t y t y t y t h t b t b t b t b t b t h t h t h t _2 F*14 h F h F h F h F h F h F h F h F h F e1 F g F R1 F g F R1 F e2 F e3 F g F R1 F g F R1 F e4 F l F g F R1 F l F g F R1 F h F h F h F g F R1 F g F R1 F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h",
-      "expect": {
-        "status": "frames-complete",
-        "maxStepsPerFrame": 500000,
-        "memory": {
-          "st_game_state": 2,
-          "st_core_hp": 0,
-          "st_depth": 6,
-          "st_depth_best": 6,
-          "st_kills": 31,
-          "st_death_cause": 10,
-          "st_turn": 586,
-          "st_quiet_floors": 4,
-          "st_stat_salvaged": 20
-        },
-        "screen": {
-          "contains": [
-            "CORE DESTROYED",
-            "Destroyed by: Kiln Warden at Depth 6",
-            "FINAL SCORE:            910"
-          ]
-        },
-        "frames": [
-          {
-            "frame": 653,
-            "screen": {
-              "contains": [
-                "Kiln Warden locks a strike! Get off the red tiles!"
-              ]
-            }
-          },
-          {
-            "frame": 656,
-            "screen": {
-              "contains": [
-                "Kiln Warden hits"
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
       "name": "play again after death (clock 1000): typed-ahead key is ignored, then end screen -> title -> clean new game",
       "clock": 1000,
       "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _ a _2",
@@ -106,14 +61,30 @@
           "st_slots": [
             1,
             20,
+            0,
+            0,
             1,
             20,
+            0,
+            0,
             9,
             15,
+            0,
+            0,
             13,
             12,
+            0,
+            0,
             12,
             15,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -122,6 +93,14 @@
             0
           ],
           "st_inv": [
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
             0,
             0,
             0,
@@ -141,24 +120,6 @@
           "notContains": [
             "Flit",
             "destroyed"
-          ]
-        }
-      }
-    },
-    {
-      "name": "scripted run (clock 4): a Watcher kill drops an Aim Gyro on the floor",
-      "clock": 4,
-      "keys": "<enter> b*2 h*6 b j*9 F*3 b*3 g e1 b y*2 b h y k*9 F*2 y F*3 y h*11 b y b*2 F*2 j F*3 b*2 <lt> 2 t u t u t k t k t k t k t k t k t k t k t k t k t k t k t u t u t u t n t n t n t l F*23 u*2 k g e1 F n F*7 j g R1 t u t u t l t n t n t n t l t l t l t u t n t n t n t n t n t j t j t j t n t l t n F*6 b h g e1 t l t u t n t l t l t l t l t l t l t l t l t l t l t u t _3 t _4 <lt> 2 b y b y b y*3 h g e2 t u t n t n t n t n t n t j t j t j t j F j g e2 7 t n t l t n t n F l F*9",
-      "tail": 0,
-      "expect": {
-        "status": "frames-complete",
-        "memory": {
-          "st_depth": 8,
-          "st_kills": 11
-        },
-        "screen": {
-          "contains": [
-            "Watcher destroyed. Drops Aim Gyro."
           ]
         }
       }

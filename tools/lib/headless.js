@@ -107,6 +107,9 @@ class Session {
     this.build = build;
     this.vt = new VTerm(opts.rows || 30, opts.cols || 100);
     this.batches = opts.batches || [];
+    this.pokes = opts.pokes || null;          // { frame: { "label" | "label+N": word | [words] } }
+    this.policy = opts.policy || null;        // (session) => keys for this frame, instead of batches
+    this.memFrames = opts.memFrames || null;  // Set of frames whose memory the snapshot keeps
     this.tail = opts.tail === undefined ? 1 : opts.tail;
     this.lastScriptFrame = this.batches.length - 1;
     this.stopAfterFrame = opts.frames !== undefined ? opts.frames - 1 : Math.max(0, this.batches.length - 1 + this.tail);
@@ -126,6 +129,7 @@ class Session {
     this.keyQueue = [];
     this.frames = [];
     this.events = [];
+    this.savedMem = new Map();
     this.lastText = null;
     this.lastColors = null;
     this.lastBg = null;
@@ -137,12 +141,22 @@ class Session {
   event(type, detail) { this.events.push({ frame: this.frame, step: this.interp.instructionsExecuted, type, detail }); }
 
   deliver(k) {
-    const keys = this.batches[k];
+    if (this.pokes && this.pokes[k]) this.poke(this.pokes[k]);
+    const keys = this.policy ? this.policy(this) : this.batches[k];
     if (keys) for (const ch of keys) this.keyQueue.push(ch);
+  }
+
+  poke(cells) {
+    for (const [name, value] of Object.entries(cells)) {
+      const addr = resolveAddress(this.build.symbols, name);
+      if (addr === null) throw new Error(`poke: no label ${name}`);
+      [].concat(value).forEach((v, i) => { this.interp.mem[(addr + i) & 0xFFFF] = v & 0xFFFF; });
+    }
   }
 
   snapshot(reason) {
     if (!this.keepFrames) return;
+    if (this.memFrames && this.memFrames.has(this.frame)) this.savedMem.set(this.frame, this.interp.mem.slice());
     if (!this.keepFrameScreens) {
       this.frames.push({
         frame: this.frame,
@@ -276,6 +290,7 @@ class Session {
       bells: this.vt.bells,
       frames: this.frames,
       events: this.events,
+      savedMem: this.savedMem,
       watch: this.readWatch(),
       unconsumedKeys: (this.keyQueue.join('') + (it.inputBuffer || '')).replace(/^\n$/, ''),
       stderr: errLines,
@@ -324,8 +339,10 @@ function parseWatch(spec) {
 
 function resolveAddress(symbols, name) {
   if (/^(0x[0-9a-f]+|\d+)$/i.test(name)) return parseInt(name, name.toLowerCase().startsWith('0x') ? 16 : 10);
-  if (!Object.prototype.hasOwnProperty.call(symbols, name)) return null;
-  return symbols[name];
+  if (Object.prototype.hasOwnProperty.call(symbols, name)) return symbols[name];
+  const m = name.match(/^(.+)\+(\d+)$/);      // label+offset
+  if (m && Object.prototype.hasOwnProperty.call(symbols, m[1])) return symbols[m[1]] + parseInt(m[2], 10);
+  return null;
 }
 
 function toSigned(v) { return v & 0x8000 ? v - 0x10000 : v; }
