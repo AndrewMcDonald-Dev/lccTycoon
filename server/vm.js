@@ -379,8 +379,8 @@ class RaceGame extends InterpreterPlus {
 
   // ---- traps: nothing may touch the server's own terminal or process ---------
   executeTRAP() {
+    if (far.isInserted(this.trapvec)) { far.execInserted(this); return; }
     switch (this.trapvec) {
-      case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT: {
         if (this.draining) return;
         this.lastBlockAddr = this.r[this.sr];

@@ -70,8 +70,8 @@ class Player extends InterpreterPlus {
   step() { return fastStep.call(this); }
 
   executeTRAP() {
+    if (far.isInserted(this.trapvec)) { far.execInserted(this); return; }
     switch (this.trapvec) {
-      case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT:
         try {
           this.lastBlockAddr = this.r[this.sr];

@@ -43,7 +43,7 @@ class HeadlessInterpreter extends InterpreterPlus {
 
   executeTRAP() {
     if (this.trapvec === TRAP_HALT) { this.running = false; return; }
-    if (this.trapvec === far.TRAP_FARCALL || this.trapvec === far.TRAP_FARJUMP) { far.execFarTrap(this); return; }
+    if (far.isInserted(this.trapvec)) { far.execInserted(this); return; }
     if (this.trapvec === display.TRAP_PRESENT) {
       try { display.presentToVTerm(this.session.vt, this.mem, this.r[this.sr]); } catch (e) { this.raiseRuntimeError(e); }
       this.session.presents++;
@@ -317,7 +317,7 @@ class Session {
         clone.seed = it.seed;
         clone.running = true;
         clone.executeTRAP = () => {
-          if (clone.trapvec === far.TRAP_FARCALL || clone.trapvec === far.TRAP_FARJUMP) { far.execFarTrap(clone); return; }
+          if (far.isInserted(clone.trapvec)) { far.execInserted(clone); return; }
           clone.running = false;
         };
         try { fastRun(clone, Math.min(2000, this.maxSteps), diagHot); } catch (_) { /* stop sampling on trap/error */ }

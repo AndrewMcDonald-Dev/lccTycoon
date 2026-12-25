@@ -1,5 +1,7 @@
 'use strict';
-// Far references. LCC's PC-relative forms reach only ±256 words (br*, ld, st,
+// Instructions the build inserts; nobody writes them by hand. Both kinds are traps.
+//
+// 1. Far references. LCC's PC-relative forms reach only ±256 words (br*, ld, st,
 // lea) or ±1024 (bl). When the build reports such a reference out of range, the
 // line is rewritten into an equivalent far form (registers and flags preserved):
 //
@@ -10,28 +12,61 @@
 //   brCC X        ->  brCC t / br s / t: farjump / .word X / s:
 //   lea rD, X     ->  ld rD, pool                       (shared literal pool, 0 extra code words)
 //                     or fallback: ld rD, p / br s / p: .word X / s:
-//   ld rD, X      ->  ld rD, pool / ldr rD, rD, 0       (shared literal pool, +1 code word)
-//                     or fallback: ld rD, p / br s / p: .word X / s: ldr rD, rD, 0
-//   st rS, X      ->  push rT / ld rT, pool / str rS, rT, 0 / pop rT
-//                     or fallback: push rT / ld rT, p / br s / p: .word X / s: str rS, rT, 0 / pop rT
+//   ld rD, X      ->  farld rD / .word X                (trap 0xF3: rD = mem[X])
+//   st rS, X      ->  farst rS / .word X                (trap 0xF4: mem[X] = rS)
 //
-// farcall/farjump read the word after the trap as an absolute address.
+// These traps read the word after them as an absolute address.
+//
+// 2. Register lists. A run of pushes in the order r0 r1 r2 r3 r4 lr fp (any of them), or of pops in the
+// opposite order, becomes one word (packStack):
+//
+//   push ... push  ->  pushm M                          (traps 0xC0-0xCF)
+//   pop ... pop    ->  popm M                           (traps 0xD0-0xDF)
+//   pop ... ret    ->  retm M                           (traps 0xE0-0xEF)
+//
+// M has bit i set for LIST[i]: bits 0-3 are the low bits of the trap vector, bits 4-6 its register field.
 
 const TRAP_FARCALL = 0x00F1;
 const TRAP_FARJUMP = 0x00F2;
+const TRAP_FARLD = 0x00F3;
+const TRAP_FARST = 0x00F4;
+const PUSHM = 0xC0, POPM = 0xD0, RETM = 0xE0;
+const LIST = [0, 1, 2, 3, 4, 7, 5];   // the registers of a list, in push order
+const isStack = vec => vec >= PUSHM && vec < RETM + 16;
+const isInserted = vec => (vec >= TRAP_FARCALL && vec <= TRAP_FARST) || isStack(vec);
+const listOf = ir => LIST.filter((_, i) => ((ir & 0xF) | ((ir >>> 5) & 0x70)) >> i & 1);
 
 const assemblerExtension = {
   mnemonics: {
     farcall: { trapVec: TRAP_FARCALL, operandShape: '(none)' },
     farjump: { trapVec: TRAP_FARJUMP, operandShape: '(none)' },
+    farld: { trapVec: TRAP_FARLD, operandShape: '[dr]' },
+    farst: { trapVec: TRAP_FARST, operandShape: '[sr]' },
   },
 };
+const list = vec => asm => ({ encoder: ([m]) => asm.assembleTrap([`r${m >> 4}`], vec | (m & 0xF)), operandShape: 'list' });
+const stackExtension = { getMnemonics: asm => ({ pushm: list(PUSHM)(asm), popm: list(POPM)(asm), retm: list(RETM)(asm) }) };
 
 // Runtime: call with the interpreter as `this` from executeTRAP.
-function execFarTrap(it) {
+function execInserted(it) {
+  if (isStack(it.trapvec)) { if (stackOp(it.mem, it.r, it.ir)) it.pc = it.r[7]; return; }
   const target = it.mem[it.pc & 0xFFFF];
+  if (it.trapvec === TRAP_FARLD || it.trapvec === TRAP_FARST) {
+    if (it.trapvec === TRAP_FARLD) it.r[it.dr] = it.mem[target];
+    else { it.mem[target] = it.r[it.sr]; if (target > it.memMax) it.memMax = target; }
+    it.pc = (it.pc + 1) & 0xFFFF;
+    return;
+  }
   if (it.trapvec === TRAP_FARCALL) it.r[7] = (it.pc + 1) & 0xFFFF;
   it.pc = target & 0xFFFF;
+}
+
+// Run a pushm / popm / retm word on memory and registers. True for retm: the caller jumps to lr.
+function stackOp(mem, r, ir) {
+  const regs = listOf(ir), vec = ir & 0xF0;
+  if (vec === PUSHM) for (const x of regs) { r[6] = (r[6] - 1) & 0xFFFF; mem[r[6]] = r[x]; }
+  else for (let i = regs.length - 1; i >= 0; i--) { r[regs[i]] = mem[r[6]]; r[6] = (r[6] + 1) & 0xFFFF; }
+  return vec === RETM;
 }
 
 const REG = { r0: 'r0', r1: 'r1', r2: 'r2', r3: 'r3', r4: 'r4', r5: 'r5', r6: 'r6', r7: 'r7', fp: 'r5', sp: 'r6', lr: 'r7' };
@@ -50,9 +85,9 @@ function parseFarLine(line) {
   return { label: label || '', mn, ops };
 }
 
-// Rewrite a far line. If `poolLabel` is provided (for ld/lea/st), emits the
-// compact pooled form without an inline branch-over-.word; if `poolIsAddr` is
-// true (re-relaxing a previously pooled `ld rD, __farlp_*`), omits the extra ldr.
+// Rewrite a far line. If `poolLabel` is provided (for lea), emits the compact
+// pooled form without an inline branch-over-.word; `poolIsAddr` is true when
+// re-relaxing a previously pooled `ld rD, __farlp_*` (still an address, not a load).
 // Returns { lines, extraWords } or null if the line has no far form.
 function relaxLine(line, id, poolLabel = null, poolIsAddr = false) {
   const parsed = parseFarLine(line);
@@ -75,34 +110,40 @@ function relaxLine(line, id, poolLabel = null, poolIsAddr = false) {
     }
     return { lines: [`${L}${ind}${mn} ${t}`, `${ind}br ${s}`, `${t}:${ind}farjump`, `${ind}.word ${ops[0]}`, `${s}:`], extraWords: 3 };
   }
-  if ((mn === 'ld' || mn === 'lea') && ops.length === 2 && REG[ops[0].toLowerCase()]) {
-    const rd = ops[0];
-    const target = ops[1];
-    const needDeref = mn === 'ld' && !poolIsAddr;
-    if (poolLabel) {
-      if (needDeref) {
-        return { lines: [`${L}${ind}ld ${rd}, ${poolLabel}`, `${ind}ldr ${rd}, ${rd}, 0`], extraWords: 1 };
-      }
-      return { lines: [`${L}${ind}ld ${rd}, ${poolLabel}`], extraWords: 0 };
-    }
-    const tail = needDeref ? [`${s}:${ind}ldr ${rd}, ${rd}, 0`] : [`${s}:`];
-    return { lines: [`${L}${ind}ld ${rd}, ${p}`, `${ind}br ${s}`, `${p}:${ind}.word ${target}`, ...tail], extraWords: needDeref ? 3 : 2 };
-  }
-  if (mn === 'st' && ops.length === 2 && REG[ops[0].toLowerCase()]) {
-    const rs = ops[0];
-    const tmp = REG[rs.toLowerCase()] === 'r0' ? 'r1' : 'r0';
-    if (poolLabel) {
-      return {
-        lines: [`${L}${ind}push ${tmp}`, `${ind}ld ${tmp}, ${poolLabel}`, `${ind}str ${rs}, ${tmp}, 0`, `${ind}pop ${tmp}`],
-        extraWords: 3,
-      };
-    }
-    return {
-      lines: [`${L}${ind}push ${tmp}`, `${ind}ld ${tmp}, ${p}`, `${ind}br ${s}`, `${p}:${ind}.word ${ops[1]}`, `${s}:${ind}str ${rs}, ${tmp}, 0`, `${ind}pop ${tmp}`],
-      extraWords: 5,
-    };
+  if ((mn === 'ld' || mn === 'st' || mn === 'lea') && ops.length === 2 && REG[ops[0].toLowerCase()]) {
+    const [reg, target] = ops;
+    if (mn === 'st' || (mn === 'ld' && !poolIsAddr)) return { lines: [`${L}${ind}far${mn} ${reg}`, `${ind}.word ${target}`], extraWords: 1 };
+    if (poolLabel) return { lines: [`${L}${ind}ld ${reg}, ${poolLabel}`], extraWords: 0 };
+    return { lines: [`${L}${ind}ld ${reg}, ${p}`, `${ind}br ${s}`, `${p}:${ind}.word ${target}`, `${s}:`], extraWords: 2 };
   }
   return null;
 }
 
-module.exports = { TRAP_FARCALL, TRAP_FARJUMP, assemblerExtension, execFarTrap, parseFarLine, relaxLine };
+// Replace runs of push / pop lines (see the top) in place: the first line of a run becomes the list, the others
+// comments. A label or anything but a comment ends a run, so jumps into the middle still work.
+function packStack(lines, isBarrier) {
+  const NAME = { 5: 'fp', 7: 'lr' };
+  let run = null;                     // { mn, at, label, bits, last, rest: [line index] }
+  const flush = ret => {
+    if (run && run.rest.length + (ret === undefined ? 0 : 1) > 0) {
+      const mn = ret === undefined ? `${run.mn}m` : 'retm', regs = LIST.filter((_, i) => run.bits >> i & 1).map(r => NAME[r] || `r${r}`);
+      lines[run.at] = `${run.label}        ${mn} ${run.bits} ; ${regs.join(' ')}`;
+      for (const i of ret === undefined ? run.rest : [...run.rest, ret]) lines[i] = `;${lines[i]}`;
+    }
+    run = null;
+  };
+  for (let i = 0; i < lines.length; i++) {
+    if (isBarrier(i)) { flush(); continue; }
+    const m = lines[i].match(/^\s*(?:([A-Za-z_$@][\w$@]*:))?\s*(?:([A-Za-z.]\S*)\s*([^;]*?))?\s*(?:;.*)?$/);
+    if (m && !m[1] && !m[2]) continue;   // blank or comment
+    const mn = m && m[2] ? m[2].toLowerCase() : '', arg = m && m[3] ? m[3] : '';
+    if (mn === 'ret' && !arg && !m[1] && run && run.mn === 'pop') { flush(i); continue; }
+    const at = mn === 'push' || mn === 'pop' ? LIST.findIndex(r => `r${r}` === REG[arg.toLowerCase()]) : -1;
+    if (run && (m[1] || at < 0 || mn !== run.mn || (mn === 'push' ? at <= run.last : at >= run.last))) flush();
+    if (at < 0) continue;
+    if (run) { run.bits |= 1 << at; run.last = at; run.rest.push(i); } else run = { mn, at: i, label: m[1] || '', bits: 1 << at, last: at, rest: [] };
+  }
+  flush();
+}
+
+module.exports = { TRAP_FARCALL, TRAP_FARJUMP, TRAP_FARLD, TRAP_FARST, PUSHM, RETM, isStack, isInserted, listOf, stackOp, assemblerExtension, stackExtension, execInserted, parseFarLine, relaxLine, packStack };
