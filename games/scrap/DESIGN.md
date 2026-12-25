@@ -416,11 +416,11 @@ the field valid so the next rebuild clears it in full instead of using the visit
 - **Robots:** have plain hp. At 0: "<Name> destroyed.", st_kills++, ET_DROP_PCT chance
   to drop one random part from ET_DROP at 50–100% integrity on its tile (or nearby),
   record freed.
-- **Score** = (10 − shallowest depth reached) × 100 + min(kills, 2876) × 10 + 50 × quiet
+- **Score** (plus the salvage contract's bonus, see "Salvage contract") = (10 − shallowest depth reached) × 100 + min(kills, 2806) × 10 + 50 × quiet
   floors, plus 1000 for reaching the surface and a fast-win bonus of max(0, 1500 − st_turn)
   on a win (winning sets `st_depth_best = 0`, so all 10 depths count; a quiet floor is any
   floor left via the stairs before a reinforcement wave arrives, `st_alarm_waves == 0`,
-  including climbing out of depth 1). Capping kills at `SCORE_KILL_CAP` = 2876 keeps the
+  including climbing out of depth 1). Capping kills at `SCORE_KILL_CAP` = 2806 keeps the
   worst-case total at 32,760 within signed 16-bit range.
 
 ## Memory budget (words)
@@ -819,3 +819,19 @@ identical. The starting loadout is always plain.
   read from it, so repair, recycling, bay value, previews and bars all scale.
 - Loadout, carried and replace rows show the letter after the name; Look, Here and messages show
   the full name (`prt_full_name`). Help page 3 lists the letters.
+
+### Salvage contract
+
+Each run offers one optional contract: a tagged part lies on a target depth (7 to 4), and
+surfacing with it attached or carried pays 100 score per target depth (+400 to +700).
+
+- `contract.ap` (`con_roll`) picks part, depth and bonus from a hash of `st_seed`, so racers with
+  the same seed share the contract and the RNG stream does not move. The target is always above
+  the start depth; a sprint that starts on depth 1 has no contract.
+- The part carries `MOD_CONTRACT` (bit 4) in its modifier word. `con_update` runs after every
+  player action and looks for the tag in the loadout, the carried parts and on the floor. That
+  gives the state (`CON_FLOOR`, `CON_HELD`, `CON_LOST`) without tracking an index through pickup,
+  swap, detach, drop, bay, recycling, climbing or destruction.
+- The part may be attached and used; losing it in combat fails the contract.
+- Shown as a yellow `[C]` on panel rows and in the part's full name, in yellow on the map, as a
+  line on help page 3 and on the end screen (delivered or not delivered).

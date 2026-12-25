@@ -48,12 +48,12 @@ drv_names:
         bl prt_mod_info
         st r0, drv_bad_id
         mov r0, PT_RIVET_GUN
-        mov r1, MOD_HOTWIRED|16         ; flag bits above MOD_MASK do not matter
+        mov r1, MOD_HOTWIRED|32         ; flag bits above MOD_MASK do not matter
         bl prt_full_name
         lea r1, drv_name
         bl drv_copy
         mov r0, PT_RIVET_GUN
-        mov r1, 16
+        mov r1, 32
         bl prt_full_name
         lea r1, drv_name2
         bl drv_copy

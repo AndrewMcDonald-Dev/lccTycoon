@@ -44,7 +44,7 @@
 ;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < CORE_MAX*3, the [LOW] threshold)
 ;;                   it blinks A_TEXT / FG_BWHITE on BG_RED, switching every 8 frames (st_frame bit 3); otherwise A_TEXT
 ;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + min(st_kills, SCORE_KILL_CAP)×SCORE_KILL + st_quiet_floors×SCORE_QUIET
-;;                                                 (+ SCORE_WIN + max(0, SCORE_FAST - st_turn) if GAME_WON); worst case 32760, never wraps
+;;                                                 (+ SCORE_WIN + max(0, SCORE_FAST - st_turn) + st_con_bonus with the contract part held, if GAME_WON); worst case 32760, never wraps
 ; ---------------------------------------------------------------------
 
 ; Offsets from st_game_state (see src/state.ap)
@@ -333,6 +333,11 @@ ui_sc_dpos:
         bl ui_score_fast
         mov r1, r0
         pop r0
+        add r0, r0, r1
+        ld r1, st_con_state     ; surfaced with the contract part
+        cmp r1, CON_HELD
+        brnz ui_sc_done
+        ld r1, st_con_bonus
         add r0, r0, r1
 ui_sc_done:
         pop lr
@@ -2237,6 +2242,18 @@ ui_kc_unk:
 ui_mod_tag:
         push r1
         push r2
+        mov r2, MOD_CONTRACT
+        and r2, r2, r1
+        brz ui_mt_mod
+        lea r1, ui_mt_badge            ; "[C]" ends on the tag cell (contract names leave room)
+        ldr r2, r1, 0
+        str r2, r0, -2
+        ldr r2, r1, 1
+        str r2, r0, -1
+        ldr r2, r1, 2
+        str r2, r0, 0
+        br ui_mt_out
+ui_mt_mod:
         and r1, r1, MOD_MASK
         brz ui_mt_out
         lea r2, ui_mod_tags
@@ -2247,6 +2264,10 @@ ui_mt_out:
         pop r2
         pop r1
         ret
+ui_mt_badge:
+        .word '['|A_CONTRACT
+        .word 'C'|A_CONTRACT
+        .word ']'|A_CONTRACT
 ui_mod_tags:                      ; by MOD_*
         .word 0
         .word 'T'|A_GOOD
@@ -3650,6 +3671,10 @@ ui_dh3_mod:
         add r2, r2, 1
         cmp r2, MOD_COUNT
         brlt ui_dh3_mod
+        mov r0, 9
+        mov r1, 5
+        bl ui_cell_addr
+        bl ui_con_line
         pop lr
         pop r4
         pop r3
@@ -4246,11 +4271,11 @@ ui_end_won:
         lea r4, ui_end_won_tbl
         bl ui_draw_ptbl
 
-        ; ---- Shared box: run summary or final loadout (rows 10-21) ----
+        ; ---- Shared box: run summary or final loadout (rows 10-23) ----
 ui_end_summary:
         mov r0, 10
         mov r1, 16
-        mov r2, 12
+        mov r2, 14
         mov r3, 68
         mov r4, A_DIM>>8
         sll r4, 8
@@ -4335,8 +4360,13 @@ ui_end_kills:
         ld r2, st_soaked
         bl ui_put_num
 
+        mov r0, 21
+        mov r1, 20
+        bl ui_cell_addr
+        bl ui_con_line
+
 ui_end_drawn:
-        mov r0, 22
+        mov r0, 24
         mov r1, 45
         bl ui_cell_addr
         mov r3, A_DIM>>8
@@ -4359,6 +4389,90 @@ ui_end_drawn:
         ret
         .pool
 
+; ui_con_line (r0=cell ptr) -> -  "Contract: [C] <part>, depth <n>, +<bonus>: <state>" (nothing with
+; CON_NONE). In play the state is where the part is; on the end screen, delivered or not.
+ui_con_line:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ld r4, st_con_state
+        cmp r4, CON_NONE
+        brz ui_cn_ret
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        lea r2, ui_s_con
+        bl ui_put_pstr
+        push r0
+        ld r0, st_con_part
+        mov r1, MOD_CONTRACT
+        bl prt_full_name
+        mov r2, r0
+        pop r0
+        mov r3, A_CONTRACT>>8
+        sll r3, 8
+        bl ui_put_str
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        lea r2, ui_s_con_depth
+        bl ui_put_pstr
+        ld r2, st_con_depth
+        bl ui_put_num
+        lea r2, ui_s_con_plus
+        bl ui_put_pstr
+        ld r2, st_con_bonus
+        bl ui_put_num
+        lea r2, ui_s_con_sep
+        bl ui_put_pstr
+        ld r1, st_game_state
+        cmp r1, GAME_PLAY
+        brz ui_cn_play
+        cmp r1, GAME_WON
+        brnz ui_cn_fail
+        cmp r4, CON_HELD
+        brnz ui_cn_fail
+        mov r3, A_GOOD>>8
+        sll r3, 8
+        lea r2, ui_s_con_done
+        br ui_cn_put
+ui_cn_fail:
+        mov r3, A_BAD>>8
+        sll r3, 8
+        lea r2, ui_s_con_not
+        br ui_cn_put
+ui_cn_play:
+        lea r2, ui_con_states
+        add r2, r2, r4
+        ldr r2, r2, 0
+ui_cn_put:
+        bl ui_put_pstr
+ui_cn_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+ui_con_states:                    ; by CON_*
+        .word 0
+        .word ui_s_con_open
+        .word ui_s_con_floor
+        .word ui_s_con_held
+        .word ui_s_con_lost
+ui_s_con:         .pstring "Contract: "
+ui_s_con_depth:   .pstring ", depth "
+ui_s_con_plus:    .pstring ", +"
+ui_s_con_sep:     .pstring ": "
+ui_s_con_done:    .pstring "delivered"
+ui_s_con_not:     .pstring "not delivered"
+ui_s_con_open:    .pstring "ahead"
+ui_s_con_floor:   .pstring "on this floor"
+ui_s_con_held:    .pstring "in hand"
+ui_s_con_lost:    .pstring "lost"
+        .pool
 ; ui_end_kill_types () -> -  row 13 from col 32: "<robot glyph><kills>" for each EN_* type with st_kill_types > 0, "none" if no kills
 ui_end_kill_types:
         push r0
@@ -5089,14 +5203,14 @@ ui_end_sum_tbl:
         .word ui_se_score
         .word (UIA_DIM<<12)|(19*SCR_COLS+22)
         .word ui_se_bd_hdr
-        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
+        .word (UIA_PROMPT<<12)|(25*SCR_COLS+20)
         .word ui_se_prompt
         .word -1
 
 ui_end_load_tbl:
         .word (UIA_LABEL<<12)|(10*SCR_COLS+42)
         .word ui_se_load_hdr
-        .word (UIA_PROMPT<<12)|(23*SCR_COLS+20)
+        .word (UIA_PROMPT<<12)|(25*SCR_COLS+20)
         .word ui_se_prompt
         .word -1
 

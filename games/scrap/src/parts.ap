@@ -669,8 +669,16 @@ prt_full_name:
         push r3
         push r4
         push lr
-        and r1, r1, MOD_MASK
-        brnz prt_fn_mod
+        and r2, r1, MOD_MASK
+        brnz prt_fn_pick
+        mov r2, MOD_CONTRACT
+        and r2, r2, r1
+        brz prt_fn_plain
+        mov r2, MOD_COUNT       ; the contract tag reads like a modifier name
+prt_fn_pick:
+        mov r1, r2
+        br prt_fn_mod
+prt_fn_plain:
         bl prt_name
         br prt_fn_out
 prt_fn_mod:
@@ -715,12 +723,14 @@ prt_mod_names:
         .word prt_m_4
         .word prt_m_5
         .word prt_m_6
+        .word prt_m_con
 prt_m_1: .string "Tuned "
 prt_m_2: .string "Reinforced "
 prt_m_3: .string "Battered "
 prt_m_4: .string "Insulated "
 prt_m_5: .string "Stripped "
 prt_m_6: .string "Hot-Wired "
+prt_m_con: .string "[C] "
         .pool
 
 prt_name:

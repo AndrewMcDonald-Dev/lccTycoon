@@ -69,7 +69,8 @@ function scenario(name, run, { more = '', memory = [], screen = {}, frames = [],
 function score(r, won) {
   const depths = 10 - cell(r, 'st_depth_best');
   const kills = cell(r, 'st_kills'), quiet = cell(r, 'st_quiet_floors'), turn = cell(r, 'st_turn');
-  const total = depths * 100 + kills * 10 + quiet * 50 + (won ? 1000 + Math.max(0, 1500 - turn) : 0);
+  const delivered = won && cell(r, 'st_con_state') === D.CON_HELD;
+  const total = depths * 100 + kills * 10 + quiet * 50 + (won ? 1000 + Math.max(0, 1500 - turn) : 0) + (delivered ? cell(r, 'st_con_bonus') : 0);
   const byType = cells(r, 'st_kill_types', D.KILL_TYPES), byDepth = cells(r, 'st_depth_turns', 11);
   const sum = a => a.reduce((x, y) => x + y, 0);
   if (sum(byType) !== kills || sum(byDepth) !== turn) throw new Error(`counters disagree: ${byType} / ${kills}, ${byDepth} / ${turn}`);
@@ -81,6 +82,7 @@ function score(r, won) {
     `Parts: picked up ${cell(r, 'st_stat_salvaged')}, lost ${cell(r, 'st_stat_lost')}, recycled ${cell(r, 'st_stat_recycled')}, absorbed ${cell(r, 'st_soaked')}`,
     `${depths} depths x 100 + ${kills} kills x 10`,
   ];
+  lines.push(`+${cell(r, 'st_con_bonus')}: ${delivered ? 'delivered' : 'not delivered'}`);
   if (quiet) lines.push(`+ ${quiet} quiet floors x 50`);
   return lines.filter(Boolean);
 }
@@ -90,7 +92,7 @@ function record() {
   const seedText = run => `Seed ${run.clock.toString(16).toUpperCase().padStart(4, '0')}`;
   const switches = r => [0, 1, 2, 3].map(i => cells(r, 'st_fixtures', 16).slice(i * 4, i * 4 + 4)).filter(f => f[2] === D.FX_SWITCH).map(f => f[3]);
   const out = [];
-  const byGate = search('win through the gate switches', { goal: 'switches' }, r => won(r) && switches(r).every(c => c === 0));
+  const byGate = search('win through the gate switches', { goal: 'switches' }, r => won(r) && switches(r).every(c => c === 0) && cell(r, 'st_con_state') === D.CON_HELD);
   out.push(scenario('recorded win through the gate switches: climbs 10 -> surface, throws both depth-1 switches and leaves', byGate, {
     more: '_3',
     memory: [['st_game_state', 1, 3], ['st_depth_best', 1, 0], ['st_hatch', 1, 0], ['st_kills', 1], ['st_turn', 1], ['st_core_hp', 1], ['st_fixtures', 16]],

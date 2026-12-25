@@ -650,7 +650,7 @@
       }
     },
     {
-      "name": "score bonuses worst case: 32767 kills (capped at SCORE_KILL_CAP 2876), 10 quiet floors, win in 0 turns -> 32760, no 16-bit wrap; terms sum to it",
+      "name": "score bonuses worst case: 32767 kills (capped at SCORE_KILL_CAP 2806), 10 quiet floors, a delivered +700 contract, win in 0 turns -> 32760, no 16-bit wrap; terms sum to it",
       "keys": "x _10 Q",
       "expect": {
         "status": "halted",
@@ -658,8 +658,9 @@
         "screen": {
           "contains": [
             "FINAL SCORE:            32760",
-            "scoring:  10 depths x 100 + 2876 kills x 10 + win 1000",
-            "+ 10 quiet floors x 50 + fast win 1500"
+            "scoring:  10 depths x 100 + 2806 kills x 10 + win 1000",
+            "+ 10 quiet floors x 50 + fast win 1500",
+            "Hex Armor, depth 7, +700: delivered"
           ]
         }
       }

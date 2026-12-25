@@ -240,11 +240,9 @@ ren_itm_lp:
         ldr r2, r2, 0           ; FOV_* bits of the item's tile
         and r0, r2, FOV_VISIBLE
         brz ren_itm_mem
-        ldr r0, r4, I_PART
-        bl prt_info
-        cmp r0, 0
+        bl ren_item_cell
+        mov r2, r0
         brz ren_itm_next
-        ldr r2, r0, P_CELL
         br ren_itm_put
 ren_itm_mem:
         and r2, r2, FOV_KNOWN
@@ -254,11 +252,9 @@ ren_itm_mem:
         ldr r2, r2, 0
         cmp r2, 0
         brz ren_itm_next        ; never seen (e.g. dropped out of sight)
-        ldr r0, r4, I_PART
-        bl prt_info
-        cmp r0, 0
+        bl ren_item_cell
+        mov r2, r0
         brz ren_itm_next
-        ldr r2, r0, P_CELL
         ld r0, ren_m_glyph
         and r2, r2, r0
         ld r0, ren_a_memory
@@ -721,11 +717,9 @@ ren_ns_open:
         cmp r0, 0
         brz ren_ns_next
         ldr r1, r0, 0           ; r1 = cell as drawn
-        ldr r0, r4, I_PART
-        bl prt_info
-        cmp r0, 0
+        bl ren_item_cell
+        mov r2, r0
         brz ren_ns_next
-        ldr r2, r0, P_CELL
         ld r0, ren_m_nobg
         and r1, r1, r0
         and r2, r2, r0
@@ -1390,4 +1384,31 @@ ren_line_buf:   .zero MAP_W         ; fov_line points, player -> target
 ren_m_glyph:    .word 0x00FF
 ren_a_memory:   .word A_MEMORY
 ren_c_wreck:    .word GL_WRECK|A_WRECK
+; ren_item_cell (r4=st_items record) -> r0 = its map cell (P_CELL; the contract part's glyph in
+; A_CONTRACT), 0 for an invalid part id; flags reflect r0
+ren_item_cell:
+        push r1
+        push lr
+        ldr r0, r4, I_PART
+        bl prt_info
+        cmp r0, 0
+        brz ren_ic_ret
+        ldr r0, r0, P_CELL
+        push r2
+        ldr r1, r4, I_MOD
+        mov r2, MOD_CONTRACT
+        and r1, r1, r2
+        brz ren_ic_plain
+        ld r1, ren_m_glyph
+        and r0, r0, r1
+        ld r1, ren_a_contract
+        or r0, r1
+ren_ic_plain:
+        pop r2
+ren_ic_ret:
+        pop lr
+        pop r1
+        cmp r0, 0
+        ret
+ren_a_contract: .word A_CONTRACT
 ren_p_map:      .word st_map

@@ -74,6 +74,9 @@ main_ng_depth:
         bl prt_init
         bl act_init
         bl ply_init
+        mov r0, 0
+        st r0, st_con_found
+        bl con_roll
         bl main_new_floor
         mov r0, GAME_PLAY
         str r0, r2, 0           ; st_game_state
@@ -102,6 +105,7 @@ main_new_floor:
         bl act_spawn_floor
         ld r0, st_depth
         bl itm_spawn_floor
+        bl con_spawn
         ld r0, st_time          ; player acts first on a new floor
         st r0, st_ply_next
         mov r0, -1
@@ -290,6 +294,7 @@ main_turn_tclr:
         mov r0, -1
         st r0, st_target
 main_turn_ret:
+        bl con_update           ; where is the contract part now?
         pop lr
         pop r2
         pop r1
@@ -396,6 +401,7 @@ main_s_oc_off:  .pstring "Overclock off: energy too low."
         .include "src/items.ap"
         .include "src/parts.ap"
         .include "src/combat.ap"
+        .include "src/contract.ap"
         .include "src/player.ap"
         .include "src/ui.ap"
         .include "video.ap"

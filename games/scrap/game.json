@@ -16,6 +16,7 @@
     "src/items.ap":    { "prefix": "itm_",  "owner": "WP6", "description": "floor item pool: place, find at, remove, per-floor loot", "skills": ["lcc-simulation"] },
     "src/actors.ap":   { "prefix": "act_",  "owner": "WP7", "description": "enemy types, enemy pool, spawning per depth, action-time scheduler, AI (distance field), target cycling", "skills": ["lcc-simulation"] },
     "src/combat.ap":   { "prefix": "cbt_",  "owner": "WP8", "description": "hit chance, player fire/melee, enemy attacks, robot destruction and drops", "skills": ["lcc-simulation"] },
+    "src/contract.ap": { "prefix": "con_",  "owner": "WP8", "description": "one optional salvage contract per run: roll, spawn of the tagged part, state by where its tag is", "skills": ["lcc-simulation"] },
     "src/player.ap":   { "prefix": "ply_",  "owner": "WP9", "description": "input modes and player actions: move/bump, wait, pickup, equip/remove/drop menus, targeting + fire, stairs, help, quit prompt", "skills": ["lcc-game-dev"] }
   }
 }

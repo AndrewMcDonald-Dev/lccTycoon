@@ -37,7 +37,7 @@ class View {
     const d = this.d, out = [];
     for (let i = 0; i < d.MAX_ITEMS; i++) {
       const r = this.rec('st_items', i, d.ITEM_SIZE);
-      if (r[0]) out.push({ i, id: r[d.I_PART], x: r[d.I_X], y: r[d.I_Y], hp: r[d.I_HP] });
+      if (r[0]) out.push({ i, id: r[d.I_PART], x: r[d.I_X], y: r[d.I_Y], hp: r[d.I_HP], mod: r[d.I_MOD] });
     }
     return out;
   }
@@ -215,7 +215,7 @@ class Bot {
     }
     const missing = d.CORE_MAX - v.get('st_core_hp');
     for (const c of inv) {
-      if (!c.id) continue;
+      if (!c.id || (c.mod & d.MOD_CONTRACT)) continue;
       const tier = c.id > d.PART_COUNT ? 0 : v.part(c.id)[d.P_TIER];
       const max = c.id > d.PART_COUNT ? 1 : v.part(c.id)[d.P_MAXHP];
       const heal = 1 + Math.floor((2 + 4 * tier) * c.hp / max);

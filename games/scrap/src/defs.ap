@@ -273,6 +273,7 @@
         .define MOD_TUNE_TU     10
         .define MOD_REINF_PCT   30
         .define MOD_STRIP_EV    5
+        .define MOD_CONTRACT    16      ; flag: this is the run's contract part ([C] in the panel); its modifier is MOD_NONE
         .define MOD_PCT         40      ; chance % that a found part carries a modifier (hash of seed, depth, tile, part: no RNG draw)
         .define MOD_SALT        8       ; salt of that hash
 ;  equip preview (prt_preview): PV_COUNT signed deltas, new minus old, in this order
@@ -462,6 +463,7 @@
         .define W_X             0
         .define W_Y             1
         .define GL_WRECK        '%'     ; drawn on visible T_FLOOR tiles under items/robots
+        .define A_CONTRACT      FG_BYELLOW ; the salvage contract's part on the floor and its [C] badge
         .define A_WRECK         FG_RED
         .define E_TYPE          0       ; EN_* (EN_NONE = free slot)
         .define E_X             1
@@ -525,13 +527,24 @@
         .define REINF_ALERT     60      ; E_ALERT of a wave robot (long enough to cross the floor)
         .define REST_WAVE_TURNS 10      ; 'z' rest stops (or will not start) once st_alarm >= ALARM_MAX - this
 
+; ---- salvage contract (contract.ap; DESIGN.md "Salvage contract") ------------------
+        .define CON_NONE        0       ; st_con_state: no contract this run (sprint that starts too shallow)
+        .define CON_OPEN        1       ; target depth not reached yet
+        .define CON_FLOOR       2       ; the tagged part lies on this floor
+        .define CON_HELD        3       ; attached or carried
+        .define CON_LOST        4       ; destroyed, recycled, fed to a bay or left behind
+        .define CON_DEPTH_HI    7       ; target depth range
+        .define CON_DEPTH_LO    4
+        .define CON_BONUS       100     ; score per target depth: +400..700
+        .define CON_SALT        9029    ; salt of the contract hash
+
 ; ---- score -----------------------------------------------------------------------
         .define SCORE_DEPTH     100     ; per depth climbed above 10
         .define SCORE_KILL      10      ; per robot destroyed
         .define SCORE_WIN       1000    ; reaching the surface
         .define SCORE_QUIET     50      ; per floor left by the stairs before any reinforcement wave (st_quiet_floors)
         .define SCORE_FAST      1500    ; fast-win bonus on a win: max(0, SCORE_FAST - st_turn)
-        .define SCORE_KILL_CAP  2876    ; kills counted in the score: (32767 - 1000 - 1000 - 10*SCORE_QUIET - SCORE_FAST)/SCORE_KILL keeps it 16-bit
+        .define SCORE_KILL_CAP  2806    ; kills counted in the score: (32767 - 1000 - 1000 - 10*SCORE_QUIET - SCORE_FAST - CON_DEPTH_HI*CON_BONUS)/SCORE_KILL keeps it 16-bit
         .define START_DEPTH     10
         .define KILL_TYPES      12      ; st_kill_types entries: EN_NONE..EN_HATCH
         .define RUN_STATS_SIZE  25      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked) + 1 (st_quiet_floors): words main_new_game zeroes

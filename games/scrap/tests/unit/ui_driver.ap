@@ -797,6 +797,15 @@ drv_case_max:
         st r0, st_quiet_floors
         mov r0, 0
         st r0, st_turn
+        mov r0, CON_HELD                ; a delivered depth-7 contract
+        st r0, st_con_state
+        mov r0, PT_HEX_ARMOR
+        st r0, st_con_part
+        mov r0, CON_DEPTH_HI
+        st r0, st_con_depth
+        mov r1, CON_BONUS
+        mul r0, r1
+        st r0, st_con_bonus
         bl ui_score
         st r0, drv_score
         bl ui_end_screen
