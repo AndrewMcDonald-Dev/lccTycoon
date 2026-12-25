@@ -487,7 +487,7 @@ class Room {
   // reached, growing once the best run's next floor time has passed; 'new' on a floor the best run never saw;
   // null without a best run.
   pbDelta(m, now = performance.now()) {
-    const g = m.game, pb = g && g.opts.pb;
+    const g = m.game, pb = g && g.opts && g.opts.pb;
     if (!pb || !g.splits.length) return null;
     const mine = g.splits[g.splits.length - 1], then = pb.splits.find(s => s.depth === mine.depth);
     if (!then) return 'new';

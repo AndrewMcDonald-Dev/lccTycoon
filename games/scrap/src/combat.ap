@@ -2039,10 +2039,11 @@ cbt_de_kill:
 
 cbt_de_survive:
         str r2, r3, E_HP
-        ld r0, cbt_blast_depth
-        cmp r0, 0
-        brnz cbt_de_alive
         ldr r0, fp, -1
+        bl act_unspoof          ; any damage ends a spoof; a blast or a conduit does not alert the robot
+        ld r1, cbt_blast_depth
+        cmp r1, 0
+        brnz cbt_de_alive
         bl act_alert
 cbt_de_alive:
         mov r0, 0

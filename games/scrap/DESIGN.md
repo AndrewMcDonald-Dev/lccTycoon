@@ -131,7 +131,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `g` | map | pick up the part on your tile into the inventory |
 | `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
 | `O` | map | toggle overclock (`st_overclock`, no time). On costs OC_ON_COST 4 energy (refused below it, `Not enough energy.`); off is free. While on: every player weapon hit deals +OC_DMG_BONUS 2, each turn costs upkeep, part wear and alarm (see `prt_tick`), `@` turns bright yellow (`A_PLAYER_OC`) and the status line shows `[OVERCLOCK]`. `z` refuses to rest while on. A new floor switches it off |
-| `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker) and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
+| `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker), spoofed Watchers and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
 | `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
 | `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
@@ -291,7 +291,7 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 32 | Arc Disrupt | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
 | 33 | Signal Tap | utility hack | 1 | 10 | 1 | +25% terminal hack odds |
 
-Catalog id 33 (`PT_SCRAP`, `PART_ID_MAX` = 33) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (32), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
+Catalog id 34 (`PT_SCRAP`, `PART_ID_MAX` = 34) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (33), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
 
 See "v2 features" below for stun, barrier absorption, and salvage drop rules. Starting
 loadout: 2× Stub Legs, Cell Pack, Rivet Gun, Spark Prod. That gives move 100,
@@ -952,7 +952,7 @@ Signal Tap adds 25). Each terminal gives one try and costs `TIME_WAIT`.
 | 4 Spoof Watcher | the nearest Watcher goes blind for `SPOOF_ACTIONS` 20 of its actions (`EF_SPOOF`, `E_SPOOF`) |
 
 A failed hack locks the terminal and adds `HACK_ALARM` 40 (x `st_alarm_mult`) to the alarm. An option with nothing
-to act on (silent alarm, no vault, no Watcher) is refused for free. Damage ends a spoof early: a spoofed
+to act on (whole floor mapped, silent alarm, no vault or one already open, no Watcher) is refused for free. Damage ends a spoof early: a spoofed
 Watcher is a way past, not a free kill. After a map scan `o` finds nothing left to explore; `;` then `t` travels.
 
 ### Heat

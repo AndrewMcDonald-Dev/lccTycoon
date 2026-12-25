@@ -199,6 +199,13 @@ ply_handle_stop:
         br ply_handle_none
 ply_handle_arrow:
         nbain r1
+        mov r2, 0x20            ; parameter bytes: read on to the final byte
+        cmp r1, r2
+        brlt ply_handle_none
+        mov r2, 0x3F
+        cmp r1, r2
+        brgt ply_handle_none
+        br ply_handle_arrow
 ply_handle_none:
         mov r0, PR_NONE
 ply_handle_out:
@@ -227,6 +234,21 @@ ply_key:
         brnz ply_k_esc
         ; Arrow sequence: ESC '[' <code>
         nbain r2
+        mov r1, 0x3F            ; a longer sequence (Shift+Up = ESC [ 1 ; 2 A, F12 = ESC [ 2 4 ~) is read to its
+        cmp r2, r1              ; end and is no arrow, so none of its bytes is ever taken for a key
+        brgt ply_k_csi_end
+ply_k_csi_lp:
+        mov r1, 0x20
+        cmp r2, r1
+        brlt ply_k_csi_none
+        nbain r2
+        mov r1, 0x3F
+        cmp r2, r1
+        brgt ply_k_csi_none
+        br ply_k_csi_lp
+ply_k_csi_none:
+        mov r2, 0
+ply_k_csi_end:
         ldr r3, r4, PLY_ST_MODE
         cmp r3, MODE_HELP
         brz ply_k_cancel
@@ -240,20 +262,6 @@ ply_key:
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
-        cmp r3, MODE_EQUIP_SLOT
-        brz ply_k_deck_csi
-        cmp r3, MODE_DECK
-        brnz ply_k_arr_code
-ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the
-        mov r1, 0x20            ; final byte) so a digit inside it (Shift+Up = ESC [ 1 ; 2 A) never picks a deck
-        cmp r2, r1
-        brlt ply_k_none
-        mov r1, 0x3F
-        cmp r2, r1
-        brgt ply_k_none
-        nbain r2
-        br ply_k_deck_csi
-ply_k_arr_code:
         ; KEY_ARR_UP..LEFT are contiguous 65..68
         mov r1, KEY_ARR_UP
         sub r2, r2, r1
@@ -1882,12 +1890,19 @@ ply_hack:
         mov r4, r0              ; option
         mov r3, -1              ; its target: vault room or Watcher index
         cmp r4, 1
-        brlt ply_hk_roll
+        brlt ply_hk_chk1
         brgt ply_hk_chk34
         ld r0, st_alarm
         cmp r0, 0
         brp ply_hk_roll
         lea r0, ply_s_hk_quiet
+        br ply_hk_fail
+ply_hk_chk1:
+        mov r0, 0
+        bl fov_reveal           ; anything left to learn?
+        cmp r0, 0
+        brnz ply_hk_roll
+        lea r0, ply_s_hk_known
         br ply_hk_fail
 ply_hk_chk34:
         cmp r4, 2
@@ -1895,9 +1910,20 @@ ply_hk_chk34:
         lea r1, st_specials
         ldr r0, r1, SP_KIND
         ldr r3, r1, SP_ROOM
+        lea r2, ply_s_hk_novault
         cmp r0, SK_VAULT        ; only record 0 is ever a vault
-        bre ply_hk_roll
-        lea r0, ply_s_hk_novault
+        brne ply_hk_novault
+        push r3
+        push r4
+        mov r0, 0
+        bl ply_hk_open          ; a dry run: is its door still shut?
+        pop r4
+        pop r3
+        cmp r0, 0
+        brnz ply_hk_roll
+        lea r2, ply_s_hk_vopen
+ply_hk_novault:
+        mov r0, r2
         br ply_hk_fail
 ply_hk_chk4:
         bl act_near_watcher
@@ -1934,6 +1960,7 @@ ply_hk_roll:
         lea r0, ply_s_hk_spoof
         br ply_hk_won
 ply_hk_scan:
+        mov r0, 1
         bl fov_reveal
         lea r0, ply_s_hk_scan
         br ply_hk_won
@@ -1948,6 +1975,7 @@ ply_hk_pset:
         lea r0, ply_s_hk_purge
         br ply_hk_won
 ply_hk_vault:
+        mov r0, 1
         bl ply_hk_open
         lea r0, ply_s_hk_vault
 ply_hk_won:
@@ -1977,13 +2005,16 @@ ply_hk_ret:
         pop r1
         ret
 
-; internal: (r3 = vault room index): open its door, map the room and its walls, spoof the Watchers inside.
-; Clobbers r0-r4.
+; internal: (r3 = vault room index, r0 = 1) open its door, map the room and its walls, spoof the Watchers inside;
+; r0 = 0: change nothing. -> r0 = 1 if a door of the room was shut. Clobbers r1-r4.
 ply_hk_open:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 4
+        sub sp, sp, 5
+        str r0, fp, -4          ; do it?
+        mov r0, 0
+        str r0, fp, -5          ; a door was shut
         lea r4, st_rooms
         sll r3, ROOM_SHIFT
         add r4, r4, r3
@@ -2002,15 +2033,23 @@ ply_ho_row:
         ldr r4, fp, -1
 ply_ho_col:
         mov r0, r4
-        bl fov_mark_known
-        mov r0, r4
         bl dun_get
+        ldr r2, fp, -4
         cmp r0, T_DOOR
-        brnz ply_ho_bot
+        brnz ply_ho_known
+        mov r0, 1
+        str r0, fp, -5
+        cmp r2, 0
+        brz ply_ho_next
         mov r0, r4
         mov r2, T_DOOR_OPEN
         bl dun_set
-ply_ho_bot:
+        mov r2, 1
+ply_ho_known:
+        cmp r2, 0
+        brz ply_ho_next
+        mov r0, r4
+        bl fov_mark_known
         mov r0, r4
         bl act_at
         cmp r0, 0
@@ -2036,6 +2075,7 @@ ply_ho_eol:
         brgt ply_ho_out
         br ply_ho_row
 ply_ho_out:
+        ldr r0, fp, -5
         mov sp, fp
         pop fp
         pop lr
@@ -3036,6 +3076,8 @@ ply_s_term_off:     .pstring "This terminal is locked."
 ply_s_hk_quiet:     .pstring "The alarm is already silent."
 ply_s_hk_novault:   .pstring "No vault on this floor."
 ply_s_hk_nowatch:   .pstring "No Watcher left to spoof."
+ply_s_hk_vopen:     .pstring "The vault is already open."
+ply_s_hk_known:     .pstring "The whole floor is already mapped."
 ply_s_hk_scan:      .pstring "Hacked: floor plan downloaded."
 ply_s_hk_purge:     .pstring "Hacked: alarm purged."
 ply_s_hk_vault:     .pstring "Hacked: vault unlocked, its Watcher spoofed."

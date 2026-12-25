@@ -50,7 +50,7 @@
 ;; act_kill         r0=index            -> -        free the record (combat calls it after drops) and, if it held a robot, record a wreck at its (E_X, E_Y) in the st_wrecks ring (oldest overwritten)
 ;; act_alert        r0=index            -> -        alert a living enemy to (st_px,st_py): E_TX=st_px, E_TY=st_py, E_ALERT=ALERT_TURNS; if ES_IDLE switch to ES_HUNT (AI_WORKER → ES_FLEE)
 ;; act_spoof        r0=index            -> -        Watcher: EF_SPOOF for SPOOF_ACTIONS of its actions (blind, no attack, ES_IDLE)
-;; act_unspoof      r0=index            -> -        end a spoof early (act_alert does: a hit wakes it), message if visible
+;; act_unspoof      r0=index            -> -        end a spoof early (act_alert does, and any damage in combat.ap), message if visible
 ;; act_near_watcher ()                  -> r0=index of the Watcher nearest to the player that is not spoofed, -1 none
 ;; act_next_visible r0=from r1=dir      -> r0=index of the next enemy (any type) on a fov_visible tile after index `from` in pool order (r1 = +1 / -1, wrapping); from = -1 →
 ;;                   the nearest visible enemy (preferring hostile over AI_WORKER); -1 if none visible
