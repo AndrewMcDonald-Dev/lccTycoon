@@ -1977,8 +1977,7 @@ prt_hc_over:
         st r0, st_vent
         lea r0, prt_s_overheat
         bl ui_msg
-        mov r0, A_BAD>>8
-        sll r0, 8
+        lea r0, A_BAD
         bl ui_msg_attr
 prt_hc_ret:
         pop lr

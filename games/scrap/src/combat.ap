@@ -129,8 +129,7 @@ cbt_msg_miss_obj:
         bl ui_msg_add
         lea r0, cbt_s_dot
         bl ui_msg_add
-        mov r0, A_DIM>>8
-        sll r0, 8
+        lea r0, A_DIM
         bl ui_msg_attr
         pop lr
         pop r0
@@ -810,8 +809,7 @@ cbt_pm_ram_miss:
         bl ui_msg_add
         lea r0, cbt_s_dot
         bl ui_msg_add
-        mov r0, A_DIM>>8
-        sll r0, 8
+        lea r0, A_DIM
         bl ui_msg_attr
 
 cbt_pm_out:
@@ -1054,8 +1052,7 @@ cbt_pph_only_drn:
         lea r0, cbt_s_energy_end
         bl ui_msg_add
 cbt_pph_attr:
-        mov r0, A_BAD>>8
-        sll r0, 8
+        lea r0, A_BAD
         bl ui_msg_attr
 
         mov sp, fp
@@ -1089,8 +1086,7 @@ cbt_ppm_go:
         bl ui_msg
         lea r0, cbt_s_part_dest
         bl ui_msg_add
-        mov r0, A_BAD>>8
-        sll r0, 8
+        lea r0, A_BAD
         bl ui_msg_attr
 cbt_ppm_done:
         pop lr
@@ -1347,8 +1343,7 @@ cbt_ea_miss:
         bl ui_msg
         lea r0, cbt_s_misses
         bl ui_msg_add
-        mov r0, A_DIM>>8
-        sll r0, 8
+        lea r0, A_DIM
         bl ui_msg_attr
 
 cbt_ea_out:
@@ -1406,8 +1401,7 @@ cbt_bl_msg_gen:
         lea r0, cbt_s_expl
 cbt_bl_msg_do:
         bl ui_msg
-        mov r0, A_BAD>>8
-        sll r0, 8
+        lea r0, A_BAD
         bl ui_msg_attr
 
         ldr r1, fp, -2
@@ -1689,8 +1683,7 @@ cbt_sk_miss:
         bl ui_msg
         lea r0, cbt_s_strike_miss
         bl ui_msg_add
-        mov r0, A_DIM>>8
-        sll r0, 8
+        lea r0, A_DIM
         bl ui_msg_attr
 cbt_sk_out:
         mov sp, fp
@@ -1882,8 +1875,7 @@ cbt_de_novfx:
         bl ui_msg
         lea r0, cbt_s_destroyed
         bl ui_msg_add
-        mov r0, A_GOOD>>8
-        sll r0, 8
+        lea r0, A_GOOD
         bl ui_msg_attr
 
         ; Increment st_kills (saturating, skipped for EF_REINF) and clear st_target if matching
