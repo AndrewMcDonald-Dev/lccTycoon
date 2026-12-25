@@ -65,14 +65,14 @@
         "status": "halted",
         "screen": {
           "contains": [
-            "1 W Jolt Caster  1-3 r5 e3 S 10/14", "2 U Barrier Grid abs 3       11/12",
+            "1 W Jolt Caster  1-3 r5 e3S  10/14", "2 U Barrier Grid abs 3       11/12",
             "3 U Salvage Rig  drop +25%   7/10"
           ]
         },
         "frames": [
           {
             "frame": 0,
-            "screen": { "contains": ["Here: Jolt Caster [W 1-3 r5 e3 S]", "[W 1-3 r5 e3 S]  7/14", "-- Loadout -- Alarm 125 ██░░░ 125t"] },
+            "screen": { "contains": ["Here: Jolt Caster [W 1-3 r5 e3S]", "[W 1-3 r5 e3S]  7/14", "-- Loadout -- Alarm 125 ██░░░ 125t"] },
             "colors": { "lines": { "4": "                                                                KCCCCCCCCCCCCC GGGGGGGGG GGKKK GGGG" } }
           },
           {

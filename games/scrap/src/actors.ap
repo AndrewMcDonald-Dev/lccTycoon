@@ -3764,33 +3764,38 @@ act_drop_flit:
         .word PT_RIVET_GUN
         .word PT_OPTIC_MAST
 act_drop_scuttler:
-        .word 4
+        .word 5
+        .word PT_SHOCK_BATON
         .word PT_STUB_LEGS
         .word PT_SPARK_PROD
         .word PT_SCRAP_PLATE
         .word PT_CELL_PACK
 act_drop_rifler:
-        .word 5
+        .word 6
+        .word PT_THUMP_GUN
         .word PT_RIVET_GUN
         .word PT_SCATTER
         .word PT_PULSE_RIFLE
         .word PT_CELL_PACK
         .word PT_STRUT_LEGS
 act_drop_watcher:
-        .word 4
+        .word 5
+        .word PT_ARC_DISRUPT
         .word PT_PULSE_RIFLE
         .word PT_AIM_GYRO
         .word PT_ARC_BATTERY
         .word PT_OPTIC_MAST
 act_drop_bulwark:
-        .word 5
+        .word 6
+        .word PT_PISTON_RAM
         .word PT_GRIP_TREADS
         .word PT_SIEGE_TREADS
         .word PT_HEX_ARMOR
         .word PT_RAM_HAMMER
         .word PT_CUTTER_ARM
 act_drop_stalker:
-        .word 5
+        .word 6
+        .word PT_RAIL_BEAM
         .word PT_SKIMMER
         .word PT_COIL_LANCE
         .word PT_FUSION_KNOT
@@ -3811,7 +3816,8 @@ act_drop_leech:
 act_drop_sapper:
         .word 0
 act_drop_kiln:                  ; tier 3 only: the guaranteed reward for beating it
-        .word 5
+        .word 6
+        .word PT_LANCE_ARRAY
         .word PT_SIEGE_TREADS
         .word PT_SKIMMER
         .word PT_FUSION_KNOT

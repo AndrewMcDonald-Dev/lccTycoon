@@ -112,6 +112,7 @@
     {
       "name": "run takes one step per frame and stops after stepping onto an item",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> J _5",
       "expect": {
         "memory": { "st_px": 14, "st_py": 22, "st_auto": 0, "st_auto_steps": 2, "st_turn": 2 },

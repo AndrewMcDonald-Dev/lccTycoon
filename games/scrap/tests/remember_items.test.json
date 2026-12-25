@@ -54,7 +54,8 @@
     {
       "name": "a part shown beside the help box (map column 61) is marked seen while help is open",
       "clock": 41,
-      "keys": "<space>? _",
+      "poke": { "2": { "st_items": [26,61,6,9,0,0,0,0,14,19,5,7,0,0,0,0,1,39,19,15,0,0,0,0] } },
+      "keys": "<space> _ ? _",
       "expect": {
         "status": "frames-complete",
         "memory": { "st_item_seen": [1, 0, 0, 0] },

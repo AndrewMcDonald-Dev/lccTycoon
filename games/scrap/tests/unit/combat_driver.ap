@@ -745,7 +745,7 @@ drv_killp_done:
         ldr r3, r1, I_HP        ; hp
         st r2, drv_drop_part
         st r3, drv_drop_hp
-        ; Check part id in {PT_STUB_LEGS(1), PT_SPARK_PROD(12), PT_SCRAP_PLATE(19), PT_CELL_PACK(9)}
+        ; Check part id in {PT_STUB_LEGS(1), PT_SPARK_PROD(12), PT_SCRAP_PLATE(19), PT_CELL_PACK(9), PT_SHOCK_BATON(31)}
         cmp r2, PT_STUB_LEGS
         bre drv_drop_pid_ok
         cmp r2, PT_SPARK_PROD
@@ -753,6 +753,9 @@ drv_killp_done:
         cmp r2, PT_CELL_PACK
         bre drv_drop_pid_ok
         mov r0, PT_SCRAP_PLATE
+        cmp r2, r0
+        bre drv_drop_pid_ok
+        mov r0, PT_SHOCK_BATON
         cmp r2, r0
         bre drv_drop_pid_ok
         br drv_drop_chk_done

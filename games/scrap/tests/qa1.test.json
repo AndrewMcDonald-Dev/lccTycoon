@@ -127,6 +127,7 @@
     {
       "name": "scripted run (clock 5): after losing both legs, attaching salvaged Grip Treads restores propulsion",
       "clock": 5,
+      "poke": { "2": { "st_items": [5,41,15,40,0,0,0,0,1,39,3,19,0,0,0,0,21,21,16,8,2,0,0,0,19,40,6,19,4,0,0,0,9,11,18,13,0,0,0,0] } },
       "keys": "<enter> k u k*5 u*3 k u l*3 u l*3 n l*12 n l*3 n*3 j*5 n*2 g .*41 e1 h m",
       "tail": 0,
       "expect": {

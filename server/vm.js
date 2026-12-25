@@ -16,7 +16,7 @@ const BATCH = 20000;
 const RECORD = 16;                    // PART_SIZE and ETYPE_SIZE words (games/scrap/src/defs.ap)
 const P_NAME = 1, ET_NAME = 0;
 const NUM_SLOTS = 8, SLOT_SIZE = 4;
-const PART_COUNT = 26, ETYPE_COUNT = 11;
+const ETYPE_COUNT = 11;
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 // Movement key schemes a player picks in the lobby. The game only knows vi-keys, so a
@@ -110,7 +110,7 @@ class RaceGame extends InterpreterPlus {
     }
     return s;
   }
-  partName(id) { return id >= 1 && id <= PART_COUNT ? this.str(this.mem[this.sym.prt_catalog + (id - 1) * RECORD + P_NAME]) : null; }
+  partName(id) { return id >= 1 && id <= this.opts.build.defines.PART_COUNT ? this.str(this.mem[this.sym.prt_catalog + (id - 1) * RECORD + P_NAME]) : null; }
   robotName(type) { return type >= 1 && type <= ETYPE_COUNT ? this.str(this.mem[this.sym.act_types + (type - 1) * RECORD + ET_NAME]) : null; }
 
   // What the post-race chronicle shows for this run, read from game memory.

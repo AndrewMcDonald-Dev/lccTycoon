@@ -3,6 +3,7 @@
     {
       "name": "equip preview offers the part underfoot as row 0 on the Here row",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> j*2 e",
       "expect": {
         "status": "frames-complete",
@@ -16,6 +17,7 @@
     {
       "name": "e 0 attaches the part underfoot without picking it up (TIME_SWAP, salvaged, item gone)",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> j*2 e 0",
       "expect": {
         "status": "frames-complete",
@@ -32,6 +34,7 @@
     {
       "name": "recycle menu lists the part underfoot as row 0; a full core refuses it and leaves it on the floor",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> j*2 R _ 0",
       "expect": {
         "status": "frames-complete",

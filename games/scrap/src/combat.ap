@@ -10,8 +10,9 @@
 ;; cbt_player_fire   r0=enemy index             -> r0=number of weapons fired (>0), -1 if unheld in-range ranged weapon(s) lacked energy, 0 otherwise (target not visible, no usable ranged
 ;;                   or out of range; caller spends no time). Checks fov_visible(E_X, E_Y), then fires every unheld ranged weapon slot (P_W_MELEE 0) in slot order: spend P_W_ENERGY,
 ;;                   roll hit (P_W_ACC + st_acc_bonus), damage rng_range(DMIN..DMAX) via cbt_damage_enemy; P_W_FX == WFX_STUN on a surviving robot without EF_STUNNED sets EF_STUNNED
-;;                   and adds STUN_TU to E_NEXT (act_think clears EF_STUNNED); message per shot; stops once the target is destroyed.
-;; cbt_player_melee  r0=enemy index             -> -        bump attack with every unheld melee weapon slot (each spends P_W_ENERGY if it can, else is skipped; WFX_STUN applies on hit);
+;;                   and adds STUN_TU to E_NEXT (act_think clears EF_STUNNED); WFX_KNOCK pushes a survivor one tile or slams it (SLAM_DMG); WFX_EMP disarms a Sapper, mutes a Watcher,
+;;                   delays EMP_TU; WFX_PIERCE rolls every robot on the line out to P_W_RANGE (cbt_pierce); message per shot; aims again per weapon, stops once the target is destroyed.
+;; cbt_player_melee  r0=enemy index             -> -        bump attack with every unheld melee weapon slot (each spends P_W_ENERGY if it can, else is skipped; on-hit effects as in cbt_player_fire);
 ;;                   with none usable, a core ram RAM_DMIN..RAM_DMAX at RAM_ACC; a surviving rammed robot (not AI_TURRET/AI_GUARDIAN) is pushed one tile
 ;;                   straight away from the player if that tile is dun_walkable, not T_DOOR and free of robots. Messages.
 ;; cbt_enemy_attack  r0=enemy index             -> -        that enemy attacks the player. AI_SAPPER: if not EF_BLOWN, sets EF_BLOWN, clears st_target if matching, act_kill (no kill/drop),
@@ -168,6 +169,12 @@ cbt_roll_weapon:
         brz cbt_rw_dmg
         add r1, r1, OC_DMG_BONUS
 cbt_rw_dmg:
+        ldr r0, r4, P_W_FX
+        cmp r0, WFX_EMP
+        brne cbt_rw_msg
+        mov r0, r2
+        bl cbt_emp              ; before the damage: a disrupted Sapper dies without a blast
+cbt_rw_msg:
         push r2                 ; save enemy_idx
         ldr r0, r4, P_NAME
         mov r2, r1              ; r2 = dmg
@@ -179,16 +186,29 @@ cbt_rw_dmg:
         bl cbt_damage_enemy     ; r0 = 1 destroyed, 0 alive
         cmp r0, 0
         brnz cbt_rw_ret
-        ; Surviving hit: WFX_STUN delays E_NEXT by STUN_TU, once per robot action
-        ; (EF_STUNNED, cleared by act_think) so repeated shots can't stun-lock
+        ; Surviving hit: WFX_STUN delays E_NEXT by STUN_TU (WFX_EMP: EMP_TU), once per robot
+        ; action (EF_STUNNED, cleared by act_think) so repeated shots can't stun-lock
         ldr r1, r4, P_W_FX
+        cmp r1, WFX_KNOCK
+        brz cbt_rw_knock
+        cmp r1, WFX_EMP
+        brz cbt_rw_stun
         cmp r1, WFX_STUN
         brne cbt_rw_ret0
+cbt_rw_stun:
         mov r0, r2
         bl cbt_enemy_ptr
         cmp r0, 0
         brz cbt_rw_ret0
+        ldr r4, r4, P_W_FX
         ldr r1, r0, E_FLAGS
+        cmp r4, WFX_EMP
+        brnz cbt_rw_unsafe
+        mov r2, EF_BLOWN        ; it lived: cbt_emp's no-blast mark goes away again
+        or r1, r2
+        xor r1, r2
+        str r1, r0, E_FLAGS
+cbt_rw_unsafe:
         mov r2, EF_STUNNED
         and r3, r1, r2
         brnz cbt_rw_ret0
@@ -196,10 +216,22 @@ cbt_rw_dmg:
         str r1, r0, E_FLAGS
         ldr r1, r0, E_NEXT
         mov r2, STUN_TU
+        lea r3, cbt_s_stunned
+        cmp r4, WFX_EMP
+        brnz cbt_rw_delay
+        mov r2, EMP_TU
+        lea r3, cbt_s_emp
+cbt_rw_delay:
         add r1, r1, r2
         str r1, r0, E_NEXT
-        lea r0, cbt_s_stunned
+        mov r0, r3
         bl ui_pmsg_add
+        br cbt_rw_ret0
+cbt_rw_knock:
+        mov r0, r2
+        mov r1, SLAM_DMG
+        bl cbt_knock
+        br cbt_rw_ret           ; r0=1 when the slam destroyed it
 cbt_rw_ret0:
         mov r0, 0
         br cbt_rw_ret
@@ -216,6 +248,39 @@ cbt_rw_ret:
         pop r1
         ret
         .pool
+
+; cbt_emp (r0=enemy idx) -> -  a Sapper loses its charge (EF_ARMED off; EF_BLOWN on for the hit, so
+; destroying it sets off no blast) and a Watcher that has not raised the alarm never will.
+cbt_emp:
+        push r0
+        push r1
+        push r2
+        push lr
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_emp_out
+        ldr r2, r0, E_TYPE
+        ldr r1, r0, E_FLAGS
+        cmp r2, EN_SAPPER
+        brz cbt_emp_sap
+        cmp r2, EN_WATCHER
+        brnz cbt_emp_out
+        mov r2, EF_ALARMED
+        or r1, r2
+        br cbt_emp_put
+cbt_emp_sap:
+        mov r2, EF_ARMED|EF_BLOWN
+        or r1, r2
+        mov r2, EF_ARMED
+        xor r1, r2
+cbt_emp_put:
+        str r1, r0, E_FLAGS
+cbt_emp_out:
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
 
 ; ---- hit chance -------------------------------------------------------------
 ; r0 = accuracy%, r1 = distance -> r0 = clamped HIT_MIN..HIT_MAX
@@ -276,33 +341,7 @@ cbt_player_fire:
         bl cbt_enemy_ptr
         cmp r0, 0
         brz cbt_pf_ret0
-        mov r3, r0              ; r3 = eptr
 
-        ; Cache enemy name before any shots
-        ldr r0, fp, -1
-        bl act_name
-        str r0, fp, -3          ; ename
-
-        ; Require target to be visible in player FOV
-        ldr r0, r3, E_X
-        ldr r1, r3, E_Y
-        bl fov_visible
-        cmp r0, 0
-        brz cbt_pf_ret0
-
-        ; Compute Chebyshev distance
-        lea r4, st_game_state
-        ldr r0, r4, CBT_ST_PX
-        ldr r1, r4, CBT_ST_PY
-        ldr r2, r3, E_X
-        ldr r3, r3, E_Y
-        bl dun_dist
-        str r0, fp, -2          ; dist
-        lea r4, st_game_state   ; a canister on the line of fire takes the first shot
-        ldr r0, r4, CBT_ST_PX
-        ldr r1, r4, CBT_ST_PY
-        bl fov_canister         ; r2, r3 = target (x, y)
-        str r0, fp, -8
 
         ; Fire every ranged weapon in slot order (SLOT_WEAP0..SLOT_WEAP0+NUM_WEAP-1)
         lea r4, st_slots
@@ -315,6 +354,30 @@ cbt_pf_lp:
         bl cbt_held_mask
         cmp r0, 0
         brnz cbt_pf_next
+        ; Aim anew for every weapon: the last shot may have destroyed or pushed the target
+        ldr r0, fp, -1
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_pf_done
+        mov r3, r0              ; r3 = eptr
+        ldr r0, fp, -1          ; its name (act_name's buffer is shared: a beam names others)
+        bl act_name
+        str r0, fp, -3
+        ldr r0, r3, E_X         ; it must be visible in the player's FOV
+        ldr r1, r3, E_Y
+        bl fov_visible
+        cmp r0, 0
+        brz cbt_pf_done
+        lea r4, st_game_state   ; Chebyshev distance
+        ldr r0, r4, CBT_ST_PX
+        ldr r1, r4, CBT_ST_PY
+        ldr r2, r3, E_X
+        ldr r3, r3, E_Y
+        bl dun_dist
+        str r0, fp, -2          ; dist
+        ldr r0, r4, CBT_ST_PX   ; a canister on the line of fire takes the shot
+        bl fov_canister         ; r2, r3 = target (x, y)
+        str r0, fp, -8
         ldr r4, fp, -5
         ldr r1, r4, S_MOD
         ldr r0, r4, S_PART
@@ -354,6 +417,14 @@ cbt_pf_fire:
         bl cbt_canister
         br cbt_pf_done
 cbt_pf_roll:
+        ldr r0, r4, P_W_FX
+        cmp r0, WFX_PIERCE
+        brnz cbt_pf_single
+        mov r0, r4
+        ldr r1, fp, -1
+        bl cbt_pierce
+        br cbt_pf_next
+cbt_pf_single:
         mov r0, r4              ; pinfo
         ldr r1, fp, -2          ; dist
         ldr r2, fp, -1          ; enemy_idx
@@ -391,6 +462,157 @@ cbt_pf_out:
         pop r2
         pop r1
         ret
+        .pool
+
+; ---- line-pierce beam -------------------------------------------------------
+; cbt_pierce r0=pinfo r1=enemy index (the target, in range) -> -
+; The beam runs along the line of fire to the target and on in the same direction out to
+; P_W_RANGE tiles, stopping before the first opaque tile. Every robot on it is rolled
+; near to far with its own distance; a canister past the target detonates and ends the beam.
+; Locals: fp-1 pinfo, fp-2 tiles, fp-3 i / target dx, fp-4 target dy, fp-5 distance
+cbt_pierce:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 5
+        str r0, fp, -1
+        mov r0, r1
+        bl cbt_enemy_ptr
+        cmp r0, 0
+        brz cbt_pc_out
+        ldr r2, r0, E_X
+        ldr r3, r0, E_Y
+        ld r0, st_px
+        ld r1, st_py
+        sub r4, r2, r0
+        str r4, fp, -3
+        sub r4, r3, r1
+        str r4, fp, -4
+        lea r4, cbt_beam        ; the tiles before the target, as fov_los walked them
+        bl fov_line
+        lea r4, cbt_beam
+        add r4, r4, r0
+        sll r3, MAP_SHIFT
+        or r3, r2
+        str r3, r4, 0
+        add r0, r0, 1           ; n between + the target = its distance
+        str r0, fp, -2
+        str r0, fp, -5
+cbt_pc_ext:                       ; past the target
+        ldr r2, fp, -2
+        ldr r1, fp, -1
+        ldr r1, r1, P_W_RANGE
+        cmp r2, r1
+        brlt cbt_pc_step
+        br cbt_pc_go
+cbt_pc_step:
+        add r1, r2, 1           ; r1 = distance of the next tile
+        ldr r2, fp, -5
+        ldr r0, fp, -4
+        bl cbt_beam_off
+        ld r3, st_py
+        add r3, r3, r0          ; r3 = y
+        ldr r0, fp, -3
+        bl cbt_beam_off
+        ld r2, st_px
+        add r2, r2, r0          ; r2 = x
+        mov r0, r2
+        mov r1, r3
+        bl dun_opaque
+        cmp r0, 0
+        brnz cbt_pc_go
+        sll r3, MAP_SHIFT
+        or r3, r2
+        ldr r0, fp, -2
+        lea r4, cbt_beam
+        add r4, r4, r0
+        str r3, r4, 0
+        add r0, r0, 1
+        str r0, fp, -2
+        br cbt_pc_ext
+cbt_pc_go:
+        mov r0, 0
+        str r0, fp, -3
+cbt_pc_lp:
+        ldr r0, fp, -3
+        ldr r1, fp, -2
+        cmp r0, r1
+        bre cbt_pc_out
+        lea r4, cbt_beam
+        add r4, r4, r0
+        add r0, r0, 1
+        str r0, fp, -3
+        ldr r3, r4, 0           ; r3 = packed tile
+        lea r4, st_map
+        add r4, r4, r3
+        ldr r0, r4, 0
+        cmp r0, T_CANISTER
+        brz cbt_pc_can
+        mov r0, MAP_XMASK
+        and r0, r0, r3
+        mov r1, r3
+        srl r1, MAP_SHIFT
+        bl act_at
+        cmp r0, 0
+        brn cbt_pc_lp
+        mov r2, r0              ; r2 = robot index
+        bl act_name
+        mov r3, r0
+        ldr r0, fp, -1
+        ldr r1, fp, -3          ; its distance
+        bl cbt_roll_weapon
+        ld r0, st_game_state    ; a Sapper on the line can take the player with it
+        cmp r0, GAME_PLAY
+        brz cbt_pc_lp
+        br cbt_pc_out
+cbt_pc_can:
+        lea r0, cbt_s_can_hit
+        bl ui_pmsg
+        mov r0, r3
+        bl cbt_canister
+cbt_pc_out:
+        mov sp, fp
+        pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+; cbt_beam_off r0=target offset on one axis r1=i r2=target distance -> r0=round(r0*i/r2)
+cbt_beam_off:
+        push r1
+        push r2
+        push r3
+        mov r3, r0              ; sign
+        cmp r0, 0
+        brgt cbt_bo_abs
+        brz cbt_bo_abs
+        not r0, r0
+        add r0, r0, 1
+cbt_bo_abs:
+        mul r0, r1
+        add r0, r0, r0
+        add r0, r0, r2
+        add r2, r2, r2
+        div r0, r2
+        cmp r3, 0
+        brgt cbt_bo_out
+        brz cbt_bo_out
+        not r0, r0
+        add r0, r0, 1
+cbt_bo_out:
+        pop r3
+        pop r2
+        pop r1
+        ret
+cbt_beam:       .zero 16          ; packed tiles of the beam, near to far (ranges are below 16)
         .pool
 
 ; ---- player melee / core ram ------------------------------------------------
@@ -498,7 +720,8 @@ cbt_pm_next:
         cmp r0, 0
         brnz cbt_pm_out         ; destroyed: nothing to knock back
         ldr r0, fp, -1
-        bl cbt_ram_knock
+        mov r1, 0
+        bl cbt_knock
         br cbt_pm_out
 
 cbt_pm_ram_miss:
@@ -525,16 +748,18 @@ cbt_pm_out:
         .pool
 
 ; ---- core ram knockback ----------------------------------------------------
-; r0 = enemy index -> -. Pushes a surviving robot one tile straight away from the
-; player when that tile is walkable, not a closed door and holds no robot.
-; Turrets and guardians are anchored and never move.
-cbt_ram_knock:
-        push r0
+; cbt_knock r0=enemy index r1=slam damage (0: none) -> r0=1 if the slam destroyed it, else 0.
+; Pushes a surviving robot one tile along the attack (the line from the player, rounded to
+; one of 8 directions) when that tile is walkable, not a closed door and holds no robot;
+; otherwise it slams for r1 damage. Turrets and guardians are anchored and take neither.
+cbt_knock:
         push r1
         push r2
         push r3
         push r4
         push lr
+        push r0                 ; sp+1 = enemy index, sp+0 = slam damage
+        push r1
         bl cbt_enemy_ptr
         cmp r0, 0
         brz cbt_rk_out
@@ -548,40 +773,112 @@ cbt_ram_knock:
         brz cbt_rk_out
         cmp r0, AI_GUARDIAN
         brz cbt_rk_out
-        ld r0, st_px
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        bl cbt_away             ; r0, r1 = one step away from the player
         ldr r2, r4, E_X
-        sub r0, r2, r0          ; dx = ex - px
         add r2, r2, r0          ; r2 = nx
-        ld r0, st_py
         ldr r3, r4, E_Y
-        sub r0, r3, r0          ; dy = ey - py
-        add r3, r3, r0          ; r3 = ny
+        add r3, r3, r1          ; r3 = ny
         mov r0, r2
         mov r1, r3
         bl dun_walkable
         cmp r0, 0
-        brz cbt_rk_out
+        brz cbt_rk_slam
         mov r0, r2
         mov r1, r3
         bl dun_get
         cmp r0, T_DOOR
-        brz cbt_rk_out          ; closed doors stop the push
+        brz cbt_rk_slam         ; closed doors stop the push
         mov r0, r2
         mov r1, r3
         bl act_at
         cmp r0, 0
         brn cbt_rk_free
-        br cbt_rk_out           ; another robot is in the way
+cbt_rk_slam:                      ; a tile or another robot is in the way
+        ldr r1, sp, 0
+        cmp r1, 0
+        brz cbt_rk_out
+        lea r0, cbt_s_slam
+        bl ui_pmsg_add
+        mov r0, r1
+        bl ui_msg_addn
+        lea r0, cbt_s_dot
+        bl ui_pmsg_add
+        ldr r0, sp, 1
+        bl cbt_damage_enemy
+        br cbt_rk_ret
 cbt_rk_free:
         str r2, r4, E_X
         str r3, r4, E_Y
 cbt_rk_out:
+        mov r0, 0
+cbt_rk_ret:
+        add sp, sp, 2
         pop lr
         pop r4
         pop r3
         pop r2
         pop r1
-        pop r0
+        ret
+
+; cbt_away r0=x r1=y -> r0=dx r1=dy  the direction from the player to (x, y), rounded to one of 8
+; (an axis shorter than half of the other one counts as 0)
+cbt_away:
+        push r2
+        push r3
+        push r4
+        ld r2, st_px
+        sub r0, r0, r2
+        ld r3, st_py
+        sub r1, r1, r3
+        mov r2, r0              ; r2 = |dx|
+        cmp r2, 0
+        brgt cbt_aw_absy
+        brz cbt_aw_absy
+        not r2, r2
+        add r2, r2, 1
+cbt_aw_absy:
+        mov r3, r1              ; r3 = |dy|
+        cmp r3, 0
+        brgt cbt_aw_abs
+        brz cbt_aw_abs
+        not r3, r3
+        add r3, r3, 1
+cbt_aw_abs:
+        add r4, r2, r2
+        cmp r4, r3
+        brlt cbt_aw_x0
+        br cbt_aw_xs
+cbt_aw_x0:
+        mov r0, 0
+cbt_aw_xs:
+        add r4, r3, r3
+        cmp r4, r2
+        brlt cbt_aw_y0
+        br cbt_aw_ys
+cbt_aw_y0:
+        mov r1, 0
+cbt_aw_ys:
+        cmp r0, 0               ; signs
+        brz cbt_aw_sy
+        brgt cbt_aw_xp
+        mov r0, -1
+        br cbt_aw_sy
+cbt_aw_xp:
+        mov r0, 1
+cbt_aw_sy:
+        cmp r1, 0
+        brz cbt_aw_out
+        brgt cbt_aw_yp
+        mov r1, -1
+        br cbt_aw_out
+cbt_aw_yp:
+        mov r1, 1
+cbt_aw_out:
+        pop r4
+        pop r3
+        pop r2
         ret
         .pool
 
@@ -1586,6 +1883,8 @@ cbt_s_destroyed:  .pstring " destroyed."
 cbt_s_part_dest:  .pstring " destroyed!"
 cbt_s_drops:      .pstring " Drops "
 cbt_s_stunned:    .pstring " Stunned!"
+cbt_s_emp:        .pstring " Disrupted!"
+cbt_s_slam:       .pstring " Slam "
 cbt_s_lparen:     .pstring " ("
 cbt_s_absorbed:   .pstring " absorbed"
 cbt_s_rparen:     .pstring ")."

@@ -17,7 +17,7 @@ from any existing game.
 | No file I/O | No save games (permadeath fits the genre anyway) |
 | Single assembly unit | Modules via `.include`, per-module label prefixes, far references handled by the build |
 
-Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 26 parts and
+Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 32 parts and
 9 robot types fit well inside the budget. Out of reach for v1: heat, hacking, factions,
 allies, saving. Estimate 5–8K lines of assembly, 11 work packages + QA, 5 waves.
 
@@ -86,7 +86,7 @@ power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (wi
 number at col 25. Weapons whose `st_wpn_off` bit is set are dimmed (`A_DIM`) and tagged
 `[HOLD]` (`A_WARN`) at col 28 in every mode; the braced slot (`st_brace_slot`) shows `[BRACE]` (`A_LABEL`) there instead, ahead of `[LOW]`/`[HOLD]`. Carried rows show digit `1`-`4`, kind letter,
 name, compact key stat (weapon damage/range/energy per shot, e.g. `4-7 r8 e4`, `2-5 mel e0`,
-or `1-3 r5 e3 S` for stun; propulsion move cost; power regen; utility effect incl. `abs N`
+or `1-3 r5 e3S` for stun; propulsion move cost; power regen; utility effect incl. `abs N`
 and `drop +N%`), and `hp/max` at panel
 col 30; `Here:` shows the floor part name with `[<kind> <stat>]`. In MODE_EQUIP/DROP/RECYCLE the
 inventory rows show their digit highlighted `A_SELECT`; in MODE_REMOVE the loadout rows
@@ -185,7 +185,7 @@ the robot types are `act_types` in actors.ap.
 - **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
   (integrity). Slots 0-1 propulsion, 2 power, 3-5 weapon, 6-7 utility. **Inventory**
   `st_inv` NUM_INV 4 × 2, same layout. Written only by parts.
-- **Part catalog** (static, parts.ap) PART_COUNT 26 × PART_SIZE 16: P_KIND, P_NAME
+- **Part catalog** (static, parts.ap) PART_COUNT 32 × PART_SIZE 16: P_KIND, P_NAME
   (string address), P_CELL (glyph|fg), P_MAXHP, P_TIER, P_COVER, then kind stats in
   P_S0..P_S5 plus P_W_FX. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
   P_W_MELEE, P_W_FX (`WFX_*`). Propulsion: P_M_COST, P_M_EVADE, P_M_TYPE. Power:
@@ -283,8 +283,14 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 24 | Jolt Caster | weapon | 2 | 14 | 3 | 1-3, range 5, energy 3, acc 75, stun (`WFX_STUN`, once per action) |
 | 25 | Barrier Grid | utility shield | 2 | 12 | 1 | absorbs up to 3/hit (`SHIELD_COST` 2 energy/pt) |
 | 26 | Salvage Rig | utility salvage | 1 | 10 | 1 | +25% drop chance; drops at 75-100% integrity |
+| 27 | Thump Gun | weapon | 1 | 14 | 3 | 1-4, range 5, energy 3, acc 75, knockback |
+| 28 | Piston Ram | weapon melee | 2 | 26 | 4 | 4-7, energy 1, acc 80, knockback |
+| 29 | Rail Beam | weapon | 2 | 16 | 3 | 3-6, range 8, energy 5, acc 75, pierce |
+| 30 | Lance Array | weapon | 3 | 24 | 3 | 5-10, range 9, energy 8, acc 70, pierce |
+| 31 | Shock Baton | weapon melee | 1 | 16 | 3 | 1-4, energy 1, acc 80, EMP |
+| 32 | Arc Disrupt | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
 
-Catalog id 27 (`PT_SCRAP`, `PART_ID_MAX` = 27) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (26), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
+Catalog id 33 (`PT_SCRAP`, `PART_ID_MAX` = 33) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (32), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
 
 See "v2 features" below for stun, barrier absorption, and salvage drop rules. Starting
 loadout: 2× Stub Legs, Cell Pack, Rivet Gun, Spark Prod. That gives move 100,
@@ -559,7 +565,7 @@ All three names fit `PART_NAME_MAX` (12 chars).
   dropped part rolls `rng_range(SALVAGE_HP_MIN..100)%` integrity instead of
   `DROP_HP_MIN..100`.
 - **Panel / Here / Look stat text:** Jolt Caster appends `S` to its weapon stats
-  (`1-3 r5 e3 S`), Barrier Grid shows `abs 3`, and Salvage Rig shows `drop +25%`.
+  (`1-3 r5 e3S`), Barrier Grid shows `abs 3`, and Salvage Rig shows `drop +25%`.
 
 ### Recycling (`R`, `MODE_RECYCLE`)
 
@@ -786,7 +792,7 @@ Pressing `<` on the stairs at depths 10..2 opens a deck prompt before ascending;
 
 Two fixed stairs guardians (`AI_GUARDIAN`, never random spawns: `ET_DLO`/`ET_DHI` 0, `ET_WEIGHT` 0) anchor the climb:
 
-- **Kiln Warden (`EN_KILN`, id 10, `K` bright red, depth 6 / `GUARD_DEPTH`):** 60 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 5, sight 8. Always drops one of the five tier-3 parts (`6, 8, 11, 17, 18`) at 100%. Depth-6 stairs stay unlocked: players and racers can slip past the Kiln Warden at the cost of its guaranteed tier-3 drop.
+- **Kiln Warden (`EN_KILN`, id 10, `K` bright red, depth 6 / `GUARD_DEPTH`):** 60 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 5, sight 8. Always drops one of the six tier-3 parts (`6, 8, 11, 17, 18, 30`) at 100%. Depth-6 stairs stay unlocked: players and racers can slip past the Kiln Warden at the cost of its guaranteed tier-3 drop.
 - **Hatch Warden (`EN_HATCH`, id 11, `H` bright cyan, depth 1):** 80 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 6, sight 9, no drop (the run ends upstairs).
 
 - **Spawning (`act_spawn_guardian`):** runs in `act_spawn_floor` after special-room guards and before normal floor spawns, placing the guardian on the first unoccupied `T_FLOOR` or `T_RUBBLE` neighbour of the stairs in fixed direction order (`N, NE, E, SE, S, SW, W, NW`) with no extra RNG beyond `act_spawn`'s `E_NEXT` roll.
@@ -860,3 +866,23 @@ game never writes it; 0 is the normal game.
 
 Maps and robots do not change with the flags. The active letters show after the Target header;
 the names show in a message at the start and on the end screen.
+
+### Weapon effects
+
+Six weapons (ids 27-32) use three new `P_W_FX` codes. The stat line shows one letter after the
+energy cost: `S` stun, `K` knockback, `P` pierce, `E` EMP.
+
+- **Knockback (`WFX_KNOCK`):** a hit pushes a surviving robot one tile along the attack, rounded to
+  one of 8 directions (`cbt_away`). A solid tile, a closed door or another robot stops it, and it
+  slams for `SLAM_DMG` (3) instead of moving. Turrets and guardians are anchored: no push, no slam.
+  The core ram uses the same push without slam damage.
+- **Pierce (`WFX_PIERCE`):** `cbt_pierce` walks the line of fire to the target and on in the same
+  direction to the weapon's range, up to the first opaque tile. Each robot on it is rolled near to
+  far with its own distance penalty. A canister past the target detonates and ends the beam.
+- **EMP (`WFX_EMP`):** a hit disarms a Sapper, and a Sapper destroyed by that hit does not explode.
+  A Watcher that has not raised the alarm yet never will. A survivor also acts `EMP_TU` (50) later,
+  sharing the once-per-action limit with stun (`EF_STUNNED`).
+- `cbt_player_fire` aims again for every weapon in the volley, because the last shot may have
+  pushed the target out of range, out of sight or behind a canister.
+- Drops: Scuttler (Shock Baton), Rifler (Thump Gun), Watcher (Arc Disrupt), Bulwark (Piston Ram),
+  Stalker (Rail Beam), Kiln Warden (Lance Array).

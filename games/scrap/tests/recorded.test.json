@@ -3,8 +3,8 @@
   "scenarios": [
     {
       "name": "recorded win through the gate switches: climbs 10 -> surface, throws both depth-1 switches and leaves",
-      "clock": 337,
-      "keys": "_ <enter> o _35 F*4 k*6 g e1 l*3 g b*3 F*3 j g e2 j*3 n*3 g e2 h b*4 g e2 7 o _27 F*10 e1 1 u l u g o _30 F*5 k F k*4 u*2 g e4 8 R1 j*4 b*2 j*9 n*2 <lt> 2 o _3 F*9 o _ F*15 e2 g b*2 F*2 g h y e0 6 b e0 2 o _2 F*4 z F z _3 j*4 e0 1 h e0 7 j e0 o*2 _4 k*2 o _6 F*2 o _19 F*5 o _23 F*4 o _15 h*3 F*4 o _3 o _2 e0 7 o _2 l*6 u l*7 F*2 u y e0 4 o _10 o _2 o _14 F*4 o _ o*2 h b <lt> 2 o _ F*7 o _17 F*5 h y h*2 y*3 e0 8 o _5 o _2 o _7 F*2 o _20 F*3 o*2 _2 F*4 z _3 o F*6 o _65 F*5 z _3 n l*2 n*2 j*2 n l*4 n l*4 u k*4 u l*14 u*3 k*2 o _6 F o _10 F o _5 F*4 z _3 o _20 F o _ o*2 b j*3 n l*2 n*2 j*2 n l*4 n l*4 u k*4 u l*14 u*3 k*2 u l*10 u l*8 <lt> 2 o _8 F*4 R1 k*6 g o*2 _11 F o _11 F*3 z _3 o _45 F*5 R1 j*2 b h*7 y*3 k*12 y h*2 y h*5 b j*3 F n*2 g o _43 F*8 z _7 o _4 F*3 o _ F*3 o _4 F*3 o _3 F u*2 <lt> 2 o _5 F*4 e2 5 o _9 F o _22 F*2 z _4 u k u e0 h*6 b j b h b j*12 e0 2 o _23 F*2 o _4 e0 7 o _7 F*7 z _7 o _3 F o _8 F*5 o _15 F k*2 o*2 k*2 o _ F k*2 o*2 F k*2 o _ k*2 o F*3 k*2 F k*2 F*3 j*5 e0 o _3 F*4 o _10 F*2 o _28 F*4 k*11 u l*7 u l*3 n j*8 n*5 j*2 <lt> 2 l*5 n*3 e0 2 o _4 F*9 e1 e3 6 g k*2 e0 4 h*2 y e0 7 o _15 F*3 o _13 o _20 F*5 o _7 F*3 o _8 F*2 o _13 F*2 o F o _14 o _4 o _5 F*4 k*6 y*2 e0 8 o*2 j*5 n*2 j*5 <lt> 2 o _5 F o _3 F*4 z _5 j F b F*8 e0 6 o _15 o*13 . o*13 . o*13 . o*13 . z*2 o*11 . z*2 o*11 . z*2 o*11 . F*3 z _19 o _4 F*4 z _4 o F*2 o _4 F o _23 F*3 k y*2 <lt> 2 o _3 F*2 o _4 F*2 o _22 F*3 z _3 o _6 F*6 z _5 o F*2 o _23 k*3 u*2 l*4 u e0 5 o _11 F*2 o _5 o*2 u F*3 z k*2 F k*6 u*4 l*5 n j*4 <lt> 2 o _11 F*3 z _3 o _54 F o F*10 z _10 o _ o _8 F*3 z _5 o _35 F*2 o _16 F o _11 F*5 z _7 o _13 F o _ o*2 k b u b u b u b u k j b h*2 b h*5 b j*2 b h b*2 h b h y k*9 y*3 k y F*3 z _3 h*8 b*2 j b h b*3 h*13 y k*3 u l u <lt> 2 o _10 F*2 z _4 o F*2 z _3 o _42 F*4 z _6 o F*4 z _7 o F*3 R1 o _4 F*2 l u a o _4 F*9 z _10 k F*3 z _4 k*4 u a l*6 g o _4 F o _3 k*2 F k*2 F*2 j*2 F k*2 F*6 z _10 l n*2 <lt> _2 _3",
+      "clock": 155,
+      "keys": "_ <enter> n g e1 o _17 F k*7 g o _21 o _22 F*3 g e2 5 j*2 b g h*2 b g o _10 F*2 o _ F y e0 1 h*4 e0 o _3 o _48 o*2 y k*9 y h*7 b*2 j*10 b h*5 y*3 k*12 <lt> 2 k y*2 e0 o _12 h*3 F*6 o _32 k*4 F*3 o _6 j F*9 j*2 F*2 R1 j F*3 z _4 j n*2 g e1 h b e0 8 o _17 F k*5 F*3 k F*4 k*2 <lt> 2 o _5 F*2 h b e0 7 o _16 o _14 F o _7 F h*2 o _ F o _3 o _7 F o _11 F*6 o _8 F j*3 e0 2 o _7 F*3 o F*3 h*5 <lt> 2 l*6 u e0 2 o _9 F o _9 F*2 o _32 F*3 h F o _5 F*2 o _2 o _6 F*7 e2 5 j*4 e0 5 h*2 e0 4 o _11 F*3 z _3 o _12 F*3 o _4 F o _9 F o _3 F o _6 h*4 b*3 <lt> 2 o _10 F*2 z _3 l*3 u e0 o _6 F*3 z _5 o _14 F*2 b h e0 6 o _56 o _10 F*2 z _3 o _2 F*3 z _5 h*3 b*2 F e0 6 o _22 k*2 F j*2 k*2 j k j*2 k*2 j*2 F k*2 j*2 F k*2 j F*2 k*2 z F z _6 j*7 b*2 <lt> 2 u*3 e0 1 o _10 F*3 z _6 o _3 F j*8 e0 8 o _19 F*3 z _6 o F*2 z _3 o F*2 o _3 F*2 z _4 o _16 F*3 z _7 o _ o e0 7 o _7 F*2 R1 z _4 F o _14 h*2 b*2 <lt> 2 h y*3 g o _8 F*3 z _6 o F*3 z _7 o _20 F*3 z _4 l*2 F*2 l*4 u*2 e0 8 o _2 F*4 z _29 F*4 z _21 o _13 F*2 l z _8 F*3 z _4 o _ o _4 F*2 z _3 o _12 o _28 F l*7 F l*16 n j*3 n*4 l*8 u l*4 u l*4 <lt> 2 o _33 F*2 z _4 o _5 o F o F*4 z _8 o _17 F*5 z _12 o _2 F*4 z _8 l*4 u <lt> 2 o _4 o _13 F*3 z _6 o _4 F*4 z _9 o _3 o _13 F*2 z _3 j*4 e0 o _37 o _18 F*2 o _ F*4 z _6 h*6 e0 4 k*2 y*2 e0 7 o _ F*3 o _2 o*2 h*3 F*4 h b*2 e0 6 u <lt> 2 o _7 F*3 z _3 o _23 F l*3 n j*2 a j*11 b h*4 a o _14 o F R1 k*6 F*5 o _7 l*2 n*2 g o _5 F o _7 F*5 z _ z _ o*13 . o*13 . o*13 . o _ F*2 z _3 o _2 F*2 o _2 F*2 o F*3 z _4 o*2 _12 F*14 z F z _24 o F*2 o _19 o _20 n h*2 F*4 k*2 z n F*2 k*2 F*3 h F z _9 n*3 l <lt> _2 _3",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -13,19 +13,19 @@
           "st_game_state": 3,
           "st_depth_best": 0,
           "st_hatch": 0,
-          "st_kills": 98,
-          "st_turn": 2257,
+          "st_kills": 92,
+          "st_turn": 1908,
           "st_core_hp": 40,
           "st_fixtures": [
-            3,
-            12,
+            7,
+            21,
             1,
             1,
-            47,
-            9,
+            43,
+            6,
             2,
             0,
-            43,
+            38,
             18,
             2,
             0,
@@ -39,14 +39,14 @@
           "contains": [
             "SURFACE REACHED!",
             "Shallowest Depth:       Surface",
-            "Seed 0151",
-            "FINAL SCORE:            3580",
-            "by depth: 10:184 9:224 8:343 7:236 6:303",
-            "5:184 4:133 3:149 2:304 1:197",
-            "Parts: picked up 31, lost 2, recycled 4, absorbed 207",
-            "10 depths x 100 + 98 kills x 10",
-            "+500: delivered",
-            "+ 2 quiet floors x 50"
+            "Seed 009B",
+            "FINAL SCORE:            3970",
+            "by depth: 10:215 9:139 8:124 7:174 6:221",
+            "5:158 4:280 3:121 2:182 1:294",
+            "Parts: picked up 28, lost 0, recycled 3, absorbed 114",
+            "10 depths x 100 + 92 kills x 10",
+            "+700: delivered",
+            "+ 7 quiet floors x 50"
           ],
           "notContains": [
             "Depth 0"
@@ -62,7 +62,7 @@
             }
           },
           {
-            "frame": 213,
+            "frame": 305,
             "screen": {
               "contains": [
                 "Watcher destroyed. Drops "
@@ -70,7 +70,7 @@
             }
           },
           {
-            "frame": 2301,
+            "frame": 1697,
             "screen": {
               "contains": [
                 "Gate switch thrown. 1 more to unseal hatch."
@@ -78,7 +78,7 @@
             }
           },
           {
-            "frame": 2341,
+            "frame": 1714,
             "screen": {
               "contains": [
                 "Surface hatch unsealed! Climb < to escape!"
@@ -90,8 +90,8 @@
     },
     {
       "name": "recorded win through the Hatch Warden: destroying it unseals the hatch with both switches untouched",
-      "clock": 42,
-      "keys": "_ <enter> k*5 y g o _11 l F*6 l*2 n g k*4 g e3 o _6 F*5 o _15 F*4 e2 2 l g e3 u k g e3 o _ o F*3 l u g e3 2 o _30 g o _57 F*2 h*2 o _10 F*2 y k u l*7 u*3 l*4 n*4 j n l*11 n*3 j n l*3 n l*13 u k*7 y <lt> 2 o _4 F*13 e2 2 e3 1 R1 h*3 F*3 l*4 n g e1 7 u e0 k u*2 e0 8 o _36 F*2 o _50 F*5 z _4 j*3 b h*2 b <lt> 2 o _21 F*9 e4 6 z _7 h b*2 e0 4 o _9 F*13 z _3 o _12 F*2 h*2 o _6 F o _2 F*5 o*2 _18 F j*5 F b h*3 b*2 <lt> 2 o _8 F*2 j F j F*6 R1 z _4 j*3 g j*2 b e0 2 o F*3 o F*8 z _3 o _22 F*5 l*5 u <lt> 2 o _8 F*8 z _4 b F*2 h b*4 e0 5 o _10 F*5 e3 1 z _6 k*5 F k*2 F*3 z _3 k F*4 z _4 o _9 F*3 z _4 o _21 h*2 y k*2 y h*7 F h*6 e0 1 o _4 F*2 o _33 F*2 h*2 F*5 k*2 z*2 _3 F j*2 F l F z _3 l e0 l*5 n <lt> 2 o _2 F*4 o _ F*3 o _ F o _12 F*3 u*2 e0 6 o _8 F o _18 F o _34 F*2 o _2 F*7 z _4 o _7 F j F*4 z _2 j*4 b*2 <lt> 2 o _ F*3 o _ F*4 z _4 o _3 o _23 F*4 z _3 o _14 F*10 z _6 o _38 F*3 k F*2 z F*3 z _3 j*10 n l*3 u*3 k u l*2 u*3 l*5 n j*6 b <lt> 2 o _5 F h*4 b e0 8 o*2 _ F*10 z _9 k*2 F*4 z _ F z _2 k F*5 e0 5 k*3 F*3 k*3 e0 6 o _5 o _ o _25 F*4 o _10 F*5 z _4 b F*4 k y e0 8 o _ o _11 R1 k y h*8 y k g o _ o*2 b*2 <lt> 2 h b e0 4 o _9 F o _2 F o _17 F*3 o _7 F*6 o _5 F*3 o _12 F*3 o _5 o _6 F*6 o _48 F*7 o _7 F*3 o _4 o _ F*25 k*2 y h y*2 h*8 l*5 F l*4 n*3 j*4 n e0 5 o*2 k*2 y k*2 y h*2 y*2 h*7 b j*7 b F h b*3 h b h*22 y <lt> 2 o _24 F*16 o F o _9 F*4 j*2 F*2 k*2 F*2 j*2 F*2 k*2 F*2 j*2 F j*2 F*10 z _7 y h*2 y*4 <lt> _2 _3",
+      "clock": 24,
+      "keys": "_ <enter> h*2 g e1 o _24 F j F*3 l*2 n*2 g h b*4 g o _18 h*2 F*3 h*7 g e3 k*3 g e3 z _33 o _6 F*5 R1 o _9 F*3 o F h*2 b*2 g o*2 k u*3 <lt> 2 o _13 F*23 z _58 k u g e3 7 y*5 g e4 o _43 o _4 F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*4 h F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*4 h F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*45 h F .*2 F .*2 F .*2 F .*2 F .*2 F .*2 F e1 e2 5 e3 e4 R2 g R1 z _4 F*2 b g R1 h g k u*2 g R2 l n l F*3 l*6 n*4 u k*6 u l u*3 F*2 l F*4 o _24 g o g o _4 F*7 R1 o _3 g o _ g e4 o _16 h*2 k g l*6 F*5 l*8 n j*2 F*3 j F j b h b e0 6 l*3 n*3 l*14 n*4 u k*6 u l u*3 l*2 h*3 b*4 j*6 b y*4 h*14 y k*2 y*2 k*4 y h*15 y <lt> 2 o _4 F*21 e4 5 o _13 F*6 o _7 .*84 l F*7 .*117 l F*6 .*119 h F*2 .*17 h F*2 .*128 F*3 h*2 F*10 e4 g o _5 e0 4 o _ o _16 F*10 h*2 F h*4 e0 l*5 F*2 l n j*5 F j n*4 l*2 F*3 n e0 4 o _7 F*3 e1 8 j*6 b h y*4 k*6 y h*7 <lt> 2 o _7 F*3 z _3 k*2 u e0 8 o _19 F*5 R1 R2 h*2 y*3 g e1 5 o _10 F*3 z _4 y k*4 F k y g h*2 e0 7 o _ F*3 z _15 F*2 b F*5 z _8 F*3 z _110 h*2 <lt> 2 o _7 F o F*2 z _4 o _5 F*2 o _ F*3 z _3 l*3 F*9 z _12 l*5 e0 l*2 e0 8 o _16 F*2 o _29 h*2 F h*2 F*4 h*2 F*3 h*2 F z _3 l*7 e0 2 o _ o _4 F*2 o F*4 z _2 F o _3 o _7 l*3 n <lt> 2 o _10 F*2 z _21 y e0 1 o _12 F*5 z _4 o _4 F j*3 e0 6 o _8 F*2 z _4 o F*2 o _2 F o _3 o F*2 o F*2 z _4 o _10 F o F*2 o F*3 z _9 o _13 F*3 z _3 o _35 F*3 z _4 l*9 n l*4 u*6 k*7 y <lt> 2 o _32 o _2 F*4 z _6 o _8 F*3 z _4 o*2 _ F*2 o _4 o _5 F o _2 F*2 z _3 o*2 _4 F o _4 F o _2 o _52 F*6 z _7 h*3 y*3 h*5 o _12 F*4 z _5 F z _4 h*6 y*2 h*6 y*4 F*2 k*6 y h*3 y h*12 y*2 h*6 b j n*5 <lt> 2 o _4 F*9 z _12 o _4 F*2 o _16 F*4 R1 z _6 o _23 F*2 z _3 o _ F*2 z _ o _3 F*3 o _3 y h g o _10 F*2 z _6 F o _ o _8 F o _ o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . F z*2 o*11 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . F*2 z F*11 R1 F z _74 o _9 k g h*6 y*2 <lt> 2 o*13 . F*3 z _61 o _18 F*5 R1 z _7 h*6 y g o _8 F*14 z _11 y h y*2 <lt> 2 o _5 F*6 z _11 o _11 F*3 z _4 o _7 o _5 F o _15 F*2 z F*2 z _4 o _16 F*5 z _10 o _5 F*5 z _8 o _8 F*2 o _3 F o _ o _8 h*2 F*2 k*2 F j*2 F k*2 F h*2 F j b F k j k*2 F h*2 F j F j*2 F j F j*2 F*16 e1 1 z _11 u*6 <lt> _2 _3",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -100,35 +100,41 @@
           "st_game_state": 3,
           "st_depth_best": 0,
           "st_hatch": 0,
-          "st_kills": 90,
-          "st_turn": 1717,
+          "st_kills": 95,
+          "st_turn": 3027,
           "st_core_hp": 40,
-          "st_quiet_floors": 6
+          "st_quiet_floors": 2,
+          "st_kill_types": [
+            0,
+            8,
+            7,
+            17,
+            28,
+            3,
+            2,
+            11,
+            11,
+            6,
+            1,
+            1
+          ]
         },
         "screen": {
           "contains": [
             "SURFACE REACHED!",
-            "Seed 002A",
-            "FINAL SCORE:            3200",
-            "by depth: 10:258 9:148 8:138 7:86 6:217",
-            "5:140 4:175 3:165 2:286 1:104",
-            "Parts: picked up 24, lost 0, recycled 3, absorbed 239",
-            "10 depths x 100 + 90 kills x 10",
-            "+400: not delivered",
-            "+ 6 quiet floors x 50"
+            "Seed 0018",
+            "FINAL SCORE:            3050",
+            "by depth: 10:155 9:575 8:668 7:239 6:181",
+            "5:231 4:272 3:322 2:147 1:237",
+            "Parts: picked up 34, lost 7, recycled 11, absorbed 663",
+            "10 depths x 100 + 95 kills x 10",
+            "+700: not delivered",
+            "+ 2 quiet floors x 50"
           ]
         },
         "frames": [
           {
-            "frame": 1731,
-            "screen": {
-              "contains": [
-                "Hatch Warden destroyed"
-              ]
-            }
-          },
-          {
-            "frame": 1731,
+            "frame": 4209,
             "screen": {
               "contains": [
                 "Surface hatch unsealed! Climb < to escape!"
@@ -140,8 +146,8 @@
     },
     {
       "name": "after a win, play again starts a clean game at depth 10",
-      "clock": 42,
-      "keys": "_ <enter> k*5 y g o _11 l F*6 l*2 n g k*4 g e3 o _6 F*5 o _15 F*4 e2 2 l g e3 u k g e3 o _ o F*3 l u g e3 2 o _30 g o _57 F*2 h*2 o _10 F*2 y k u l*7 u*3 l*4 n*4 j n l*11 n*3 j n l*3 n l*13 u k*7 y <lt> 2 o _4 F*13 e2 2 e3 1 R1 h*3 F*3 l*4 n g e1 7 u e0 k u*2 e0 8 o _36 F*2 o _50 F*5 z _4 j*3 b h*2 b <lt> 2 o _21 F*9 e4 6 z _7 h b*2 e0 4 o _9 F*13 z _3 o _12 F*2 h*2 o _6 F o _2 F*5 o*2 _18 F j*5 F b h*3 b*2 <lt> 2 o _8 F*2 j F j F*6 R1 z _4 j*3 g j*2 b e0 2 o F*3 o F*8 z _3 o _22 F*5 l*5 u <lt> 2 o _8 F*8 z _4 b F*2 h b*4 e0 5 o _10 F*5 e3 1 z _6 k*5 F k*2 F*3 z _3 k F*4 z _4 o _9 F*3 z _4 o _21 h*2 y k*2 y h*7 F h*6 e0 1 o _4 F*2 o _33 F*2 h*2 F*5 k*2 z*2 _3 F j*2 F l F z _3 l e0 l*5 n <lt> 2 o _2 F*4 o _ F*3 o _ F o _12 F*3 u*2 e0 6 o _8 F o _18 F o _34 F*2 o _2 F*7 z _4 o _7 F j F*4 z _2 j*4 b*2 <lt> 2 o _ F*3 o _ F*4 z _4 o _3 o _23 F*4 z _3 o _14 F*10 z _6 o _38 F*3 k F*2 z F*3 z _3 j*10 n l*3 u*3 k u l*2 u*3 l*5 n j*6 b <lt> 2 o _5 F h*4 b e0 8 o*2 _ F*10 z _9 k*2 F*4 z _ F z _2 k F*5 e0 5 k*3 F*3 k*3 e0 6 o _5 o _ o _25 F*4 o _10 F*5 z _4 b F*4 k y e0 8 o _ o _11 R1 k y h*8 y k g o _ o*2 b*2 <lt> 2 h b e0 4 o _9 F o _2 F o _17 F*3 o _7 F*6 o _5 F*3 o _12 F*3 o _5 o _6 F*6 o _48 F*7 o _7 F*3 o _4 o _ F*25 k*2 y h y*2 h*8 l*5 F l*4 n*3 j*4 n e0 5 o*2 k*2 y k*2 y h*2 y*2 h*7 b j*7 b F h b*3 h b h*22 y <lt> 2 o _24 F*16 o F o _9 F*4 j*2 F*2 k*2 F*2 j*2 F*2 k*2 F*2 j*2 F j*2 F*10 z _7 y h*2 y*4 <lt> _2 _12 a _ a _2",
+      "clock": 24,
+      "keys": "_ <enter> h*2 g e1 o _24 F j F*3 l*2 n*2 g h b*4 g o _18 h*2 F*3 h*7 g e3 k*3 g e3 z _33 o _6 F*5 R1 o _9 F*3 o F h*2 b*2 g o*2 k u*3 <lt> 2 o _13 F*23 z _58 k u g e3 7 y*5 g e4 o _43 o _4 F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*4 h F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*4 h F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 . F*4 h F*45 h F .*2 F .*2 F .*2 F .*2 F .*2 F .*2 F e1 e2 5 e3 e4 R2 g R1 z _4 F*2 b g R1 h g k u*2 g R2 l n l F*3 l*6 n*4 u k*6 u l u*3 F*2 l F*4 o _24 g o g o _4 F*7 R1 o _3 g o _ g e4 o _16 h*2 k g l*6 F*5 l*8 n j*2 F*3 j F j b h b e0 6 l*3 n*3 l*14 n*4 u k*6 u l u*3 l*2 h*3 b*4 j*6 b y*4 h*14 y k*2 y*2 k*4 y h*15 y <lt> 2 o _4 F*21 e4 5 o _13 F*6 o _7 .*84 l F*7 .*117 l F*6 .*119 h F*2 .*17 h F*2 .*128 F*3 h*2 F*10 e4 g o _5 e0 4 o _ o _16 F*10 h*2 F h*4 e0 l*5 F*2 l n j*5 F j n*4 l*2 F*3 n e0 4 o _7 F*3 e1 8 j*6 b h y*4 k*6 y h*7 <lt> 2 o _7 F*3 z _3 k*2 u e0 8 o _19 F*5 R1 R2 h*2 y*3 g e1 5 o _10 F*3 z _4 y k*4 F k y g h*2 e0 7 o _ F*3 z _15 F*2 b F*5 z _8 F*3 z _110 h*2 <lt> 2 o _7 F o F*2 z _4 o _5 F*2 o _ F*3 z _3 l*3 F*9 z _12 l*5 e0 l*2 e0 8 o _16 F*2 o _29 h*2 F h*2 F*4 h*2 F*3 h*2 F z _3 l*7 e0 2 o _ o _4 F*2 o F*4 z _2 F o _3 o _7 l*3 n <lt> 2 o _10 F*2 z _21 y e0 1 o _12 F*5 z _4 o _4 F j*3 e0 6 o _8 F*2 z _4 o F*2 o _2 F o _3 o F*2 o F*2 z _4 o _10 F o F*2 o F*3 z _9 o _13 F*3 z _3 o _35 F*3 z _4 l*9 n l*4 u*6 k*7 y <lt> 2 o _32 o _2 F*4 z _6 o _8 F*3 z _4 o*2 _ F*2 o _4 o _5 F o _2 F*2 z _3 o*2 _4 F o _4 F o _2 o _52 F*6 z _7 h*3 y*3 h*5 o _12 F*4 z _5 F z _4 h*6 y*2 h*6 y*4 F*2 k*6 y h*3 y h*12 y*2 h*6 b j n*5 <lt> 2 o _4 F*9 z _12 o _4 F*2 o _16 F*4 R1 z _6 o _23 F*2 z _3 o _ F*2 z _ o _3 F*3 o _3 y h g o _10 F*2 z _6 F o _ o _8 F o _ o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . F z*2 o*11 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . o*13 . F*2 z F*11 R1 F z _74 o _9 k g h*6 y*2 <lt> 2 o*13 . F*3 z _61 o _18 F*5 R1 z _7 h*6 y g o _8 F*14 z _11 y h y*2 <lt> 2 o _5 F*6 z _11 o _11 F*3 z _4 o _7 o _5 F o _15 F*2 z F*2 z _4 o _16 F*5 z _10 o _5 F*5 z _8 o _8 F*2 o _3 F o _ o _8 h*2 F*2 k*2 F j*2 F k*2 F h*2 F j b F k j k*2 F h*2 F j F j*2 F j F j*2 F*16 e1 1 z _11 u*6 <lt> _2 _12 a _ a _2",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -218,8 +224,8 @@
     },
     {
       "name": "recorded death in the Kiln Warden's strike zones on depth 6: cause, counters and score terms",
-      "clock": 2,
-      "keys": "_ <enter> o _58 j F*9 j*4 g j n*2 g k*4 y*2 k*6 y h*4 y*2 g h b*2 g R1 o _31 F*6 o _12 F*8 k g e1 o _10 F*8 h*5 <lt> 2 o _27 F*12 y h*2 y*5 e3 1 R2 R3 g e1 2 l*2 u g e2 j*2 g R1 j*4 b h*2 y*2 g e1 j*10 n g e1 o _32 F*15 o _3 j F*4 j g e1 l*4 g R1 F*4 h F h y*3 k*12 g o _17 F*14 o F*4 o _9 F*6 R1 o _ F*4 l F*4 l*6 u <lt> 2 h*3 g e1 7 o _8 F*3 o _2 o F k*4 F*4 k u e0 8 o _13 F*3 j b F*4 b*4 e0 1 l*5 n*2 e0 8 o _21 F*2 l*9 n*2 e0 5 o _12 F o _17 F o _6 F*5 j*7 e0 4 o*2 k F k u <lt> 2 h e0 7 z _72 o _2 F*7 z _11 o _3 F*4 z _4 o _13 F*11 z _9 F*3 z _21 j*3 e0 o _12 o _5 F o _ o F*2 o _8 o _5 F*2 o F*4 o _2 F*2 o _8 F o _7 F*2 h*2 F*3 h*5 b <lt> 2 o _13 F*2 o _3 F*4 o _4 F o _16 o _12 F*2 o _7 F*3 o _13 F*7 o _6 o _5 F o _ F*3 o _ F*3 o _2 k .*7 F . F .*2 F . F .*142 _2 _3",
+      "clock": 0,
+      "keys": "_ <enter> j*2 g e1 o _13 o _38 F*5 l*2 u*2 g l*3 n*2 g e2 h*22 b g o _29 F*2 o _6 F y h y g e3 1 l n*2 j*5 n l*2 g e4 o _56 F*3 o _ l*5 u <lt> 2 l*2 u g o _12 F*4 o _4 F*22 R1 u l g h b j F*6 e1 5 j n*2 e0 o _30 F l*2 o _25 F*4 o _ o _5 F l*3 u <lt> 2 o _25 F*4 e3 2 o _4 F*5 o _ o _10 F*20 e3 1 u l u e0 1 k*3 e0 7 o _47 F*5 R1 F*4 u F*5 k u g R1 h*4 b g l*3 n j F*6 o _10 l F*9 l*6 n e0 8 h*5 F y F h*6 F*4 h b j*3 b e0 8 o*2 k*3 u*2 l*9 u*3 <lt> 2 o _11 F*24 e2 1 R1 j*2 F*11 R2 o _12 F*2 o _7 F*13 e3 1 h*2 b <lt> 2 l g h y g e2 5 o _3 F*4 z _5 h F*5 e3 1 e0 F l*2 u l*3 e0 6 o _10 F*7 z _4 h*3 b*2 e0 8 o _ o _4 F o _11 F*7 z _4 o _ F o _2 F*2 o _3 F*2 b h e0 4 F*2 o _2 F*3 u*3 e0 1 o _28 F*2 o _10 F*2 o _18 h*4 .*100 _2 _3",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -230,21 +236,21 @@
           "st_depth": 6,
           "st_depth_best": 6,
           "st_death_cause": 10,
-          "st_kills": 42,
-          "st_turn": 1138,
-          "st_quiet_floors": 1,
-          "st_soaked": 475,
+          "st_kills": 34,
+          "st_turn": 994,
+          "st_quiet_floors": 3,
+          "st_soaked": 275,
           "st_kill_types": [
             0,
-            6,
-            7,
-            6,
-            14,
-            1,
-            0,
             4,
-            1,
+            5,
             3,
+            13,
+            2,
+            0,
+            2,
+            3,
+            2,
             0,
             0
           ],
@@ -255,11 +261,11 @@
             0,
             0,
             0,
-            279,
-            258,
-            163,
-            248,
-            190
+            293,
+            93,
+            240,
+            144,
+            224
           ]
         },
         "screen": {
@@ -267,12 +273,12 @@
             "CORE DESTROYED",
             "Destroyed by: Kiln Warden at Depth 6",
             "RUN SUMMARY",
-            "FINAL SCORE:            870",
-            "by depth: 10:190 9:248 8:163 7:258 6:279",
-            "Parts: picked up 21, lost 9, recycled 6, absorbed 475",
-            "4 depths x 100 + 42 kills x 10",
-            "+400: not delivered",
-            "+ 1 quiet floors x 50",
+            "FINAL SCORE:            890",
+            "by depth: 10:224 9:144 8:240 7:93 6:293",
+            "Parts: picked up 22, lost 7, recycled 5, absorbed 275",
+            "4 depths x 100 + 34 kills x 10",
+            "+700: not delivered",
+            "+ 3 quiet floors x 50",
             "Press any key to play again  |  L loadout  |  Q to quit"
           ],
           "notContains": [
@@ -281,7 +287,7 @@
         },
         "frames": [
           {
-            "frame": 996,
+            "frame": 917,
             "screen": {
               "contains": [
                 "Kiln Warden locks a strike! Get off the red tiles!"
@@ -289,7 +295,7 @@
             }
           },
           {
-            "frame": 998,
+            "frame": 919,
             "screen": {
               "contains": [
                 "Kiln Warden hits"
@@ -301,8 +307,8 @@
     },
     {
       "name": "end screen: l shows the final loadout",
-      "clock": 2,
-      "keys": "_ <enter> o _58 j F*9 j*4 g j n*2 g k*4 y*2 k*6 y h*4 y*2 g h b*2 g R1 o _31 F*6 o _12 F*8 k g e1 o _10 F*8 h*5 <lt> 2 o _27 F*12 y h*2 y*5 e3 1 R2 R3 g e1 2 l*2 u g e2 j*2 g R1 j*4 b h*2 y*2 g e1 j*10 n g e1 o _32 F*15 o _3 j F*4 j g e1 l*4 g R1 F*4 h F h y*3 k*12 g o _17 F*14 o F*4 o _9 F*6 R1 o _ F*4 l F*4 l*6 u <lt> 2 h*3 g e1 7 o _8 F*3 o _2 o F k*4 F*4 k u e0 8 o _13 F*3 j b F*4 b*4 e0 1 l*5 n*2 e0 8 o _21 F*2 l*9 n*2 e0 5 o _12 F o _17 F o _6 F*5 j*7 e0 4 o*2 k F k u <lt> 2 h e0 7 z _72 o _2 F*7 z _11 o _3 F*4 z _4 o _13 F*11 z _9 F*3 z _21 j*3 e0 o _12 o _5 F o _ o F*2 o _8 o _5 F*2 o F*4 o _2 F*2 o _8 F o _7 F*2 h*2 F*3 h*5 b <lt> 2 o _13 F*2 o _3 F*4 o _4 F o _16 o _12 F*2 o _7 F*3 o _13 F*7 o _6 o _5 F o _ F*3 o _ F*3 o _2 k .*7 F . F .*2 F . F .*142 _2 _12 l _2",
+      "clock": 0,
+      "keys": "_ <enter> j*2 g e1 o _13 o _38 F*5 l*2 u*2 g l*3 n*2 g e2 h*22 b g o _29 F*2 o _6 F y h y g e3 1 l n*2 j*5 n l*2 g e4 o _56 F*3 o _ l*5 u <lt> 2 l*2 u g o _12 F*4 o _4 F*22 R1 u l g h b j F*6 e1 5 j n*2 e0 o _30 F l*2 o _25 F*4 o _ o _5 F l*3 u <lt> 2 o _25 F*4 e3 2 o _4 F*5 o _ o _10 F*20 e3 1 u l u e0 1 k*3 e0 7 o _47 F*5 R1 F*4 u F*5 k u g R1 h*4 b g l*3 n j F*6 o _10 l F*9 l*6 n e0 8 h*5 F y F h*6 F*4 h b j*3 b e0 8 o*2 k*3 u*2 l*9 u*3 <lt> 2 o _11 F*24 e2 1 R1 j*2 F*11 R2 o _12 F*2 o _7 F*13 e3 1 h*2 b <lt> 2 l g h y g e2 5 o _3 F*4 z _5 h F*5 e3 1 e0 F l*2 u l*3 e0 6 o _10 F*7 z _4 h*3 b*2 e0 8 o _ o _4 F o _11 F*7 z _4 o _ F o _2 F*2 o _3 F*2 b h e0 4 F*2 o _2 F*3 u*3 e0 1 o _28 F*2 o _10 F*2 o _18 h*4 .*100 _2 _12 l _2",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -325,8 +331,8 @@
     },
     {
       "name": "end screen: l again returns to the summary",
-      "clock": 2,
-      "keys": "_ <enter> o _58 j F*9 j*4 g j n*2 g k*4 y*2 k*6 y h*4 y*2 g h b*2 g R1 o _31 F*6 o _12 F*8 k g e1 o _10 F*8 h*5 <lt> 2 o _27 F*12 y h*2 y*5 e3 1 R2 R3 g e1 2 l*2 u g e2 j*2 g R1 j*4 b h*2 y*2 g e1 j*10 n g e1 o _32 F*15 o _3 j F*4 j g e1 l*4 g R1 F*4 h F h y*3 k*12 g o _17 F*14 o F*4 o _9 F*6 R1 o _ F*4 l F*4 l*6 u <lt> 2 h*3 g e1 7 o _8 F*3 o _2 o F k*4 F*4 k u e0 8 o _13 F*3 j b F*4 b*4 e0 1 l*5 n*2 e0 8 o _21 F*2 l*9 n*2 e0 5 o _12 F o _17 F o _6 F*5 j*7 e0 4 o*2 k F k u <lt> 2 h e0 7 z _72 o _2 F*7 z _11 o _3 F*4 z _4 o _13 F*11 z _9 F*3 z _21 j*3 e0 o _12 o _5 F o _ o F*2 o _8 o _5 F*2 o F*4 o _2 F*2 o _8 F o _7 F*2 h*2 F*3 h*5 b <lt> 2 o _13 F*2 o _3 F*4 o _4 F o _16 o _12 F*2 o _7 F*3 o _13 F*7 o _6 o _5 F o _ F*3 o _ F*3 o _2 k .*7 F . F .*2 F . F .*142 _2 _12 l _2 l _2",
+      "clock": 0,
+      "keys": "_ <enter> j*2 g e1 o _13 o _38 F*5 l*2 u*2 g l*3 n*2 g e2 h*22 b g o _29 F*2 o _6 F y h y g e3 1 l n*2 j*5 n l*2 g e4 o _56 F*3 o _ l*5 u <lt> 2 l*2 u g o _12 F*4 o _4 F*22 R1 u l g h b j F*6 e1 5 j n*2 e0 o _30 F l*2 o _25 F*4 o _ o _5 F l*3 u <lt> 2 o _25 F*4 e3 2 o _4 F*5 o _ o _10 F*20 e3 1 u l u e0 1 k*3 e0 7 o _47 F*5 R1 F*4 u F*5 k u g R1 h*4 b g l*3 n j F*6 o _10 l F*9 l*6 n e0 8 h*5 F y F h*6 F*4 h b j*3 b e0 8 o*2 k*3 u*2 l*9 u*3 <lt> 2 o _11 F*24 e2 1 R1 j*2 F*11 R2 o _12 F*2 o _7 F*13 e3 1 h*2 b <lt> 2 l g h y g e2 5 o _3 F*4 z _5 h F*5 e3 1 e0 F l*2 u l*3 e0 6 o _10 F*7 z _4 h*3 b*2 e0 8 o _ o _4 F o _11 F*7 z _4 o _ F o _2 F*2 o _3 F*2 b h e0 4 F*2 o _2 F*3 u*3 e0 1 o _28 F*2 o _10 F*2 o _18 h*4 .*100 _2 _12 l _2 l _2",
       "maxSteps": 2000000000,
       "expect": {
         "status": "frames-complete",
@@ -338,12 +344,12 @@
         "screen": {
           "contains": [
             "RUN SUMMARY",
-            "FINAL SCORE:            870",
-            "by depth: 10:190 9:248 8:163 7:258 6:279",
-            "Parts: picked up 21, lost 9, recycled 6, absorbed 475",
-            "4 depths x 100 + 42 kills x 10",
-            "+400: not delivered",
-            "+ 1 quiet floors x 50"
+            "FINAL SCORE:            890",
+            "by depth: 10:224 9:144 8:240 7:93 6:293",
+            "Parts: picked up 22, lost 7, recycled 5, absorbed 275",
+            "4 depths x 100 + 34 kills x 10",
+            "+700: not delivered",
+            "+ 3 quiet floors x 50"
           ],
           "notContains": [
             "FINAL LOADOUT"

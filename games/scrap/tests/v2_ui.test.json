@@ -3,6 +3,7 @@
     {
       "name": "Salvage Rig appears in Here, Look and carried rows and the floor alarm changes through its first wave",
       "clock": 41,
+      "poke": { "2": { "st_items": [26,61,6,9,0,0,0,0,14,19,5,7,0,0,0,0,1,39,19,15,0,0,0,0] } },
       "keys": "<enter> u n ; <esc> g R 1 ? <esc> .*247",
       "frames": 257,
       "expect": {
@@ -48,6 +49,7 @@
     {
       "name": "picking up and recycling a part updates the death-screen run summary",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> j*2 g k*2 l*2 u k*4 y h*8 b j .*12 R 1 .*51 _2",
       "expect": {
         "status": "frames-complete",

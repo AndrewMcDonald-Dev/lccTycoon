@@ -107,6 +107,7 @@
     {
       "name": "g picks up, e1 attaches, r4 detaches, x1 drops with accurate TU costs and messages",
       "clock": 1000,
+      "poke": { "2": { "st_items": [19,58,13,28,4,0,0,0,3,35,14,11,0,0,0,0,14,10,18,8,0,0,0,0,13,14,22,10,0,0,0,0] } },
       "keys": "<enter> j*2 g e 1 r 4 x 1",
       "expect": {
         "status": "frames-complete",

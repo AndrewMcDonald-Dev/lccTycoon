@@ -102,9 +102,9 @@ function record() {
   const byWarden = search('win through the Hatch Warden', { goal: 'warden' }, r => won(r) && switches(r).every(c => c === 1));
   out.push(scenario('recorded win through the Hatch Warden: destroying it unseals the hatch with both switches untouched', byWarden, {
     more: '_3',
-    memory: [['st_game_state', 1, 3], ['st_depth_best', 1, 0], ['st_hatch', 1, 0], ['st_kills', 1], ['st_turn', 1], ['st_core_hp', 1], ['st_quiet_floors', 1]],
+    memory: [['st_game_state', 1, 3], ['st_depth_best', 1, 0], ['st_hatch', 1, 0], ['st_kills', 1], ['st_turn', 1], ['st_core_hp', 1], ['st_quiet_floors', 1], ['st_kill_types', 12]],
     screen: { contains: ['SURFACE REACHED!', seedText(byWarden), ...score(byWarden.r, true)] },
-    frames: ['Hatch Warden destroyed', 'Surface hatch unsealed! Climb < to escape!'],
+    frames: ['Surface hatch unsealed! Climb < to escape!'],
   }));
   out.push(scenario('after a win, play again starts a clean game at depth 10', byWarden, {
     more: '_12 a _ a _2',

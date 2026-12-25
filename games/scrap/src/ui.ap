@@ -2571,11 +2571,15 @@ ui_dps_weng:
         bl ui_put_pstr
         ldr r2, r4, P_W_ENERGY
         bl ui_put_num
-        ldr r2, r4, P_W_FX
-        cmp r2, WFX_STUN
-        brnz ui_dps_done
-        lea r2, ui_s_stun
-        bl ui_put_pstr
+        ldr r2, r4, P_W_FX         ; "e3S": S stun, K knockback, P pierce, E EMP
+        cmp r2, WFX_NONE
+        brz ui_dps_done
+        lea r1, ui_fx_letters
+        add r1, r1, r2
+        ldr r1, r1, 0
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
 ui_dps_done:
         pop lr
         pop r4
@@ -2583,6 +2587,13 @@ ui_dps_done:
         pop r1
         ret
         .pool
+
+ui_fx_letters:                    ; by WFX_*
+        .word 0
+        .word 'S'
+        .word 'K'
+        .word 'P'
+        .word 'E'
 
 ; ---- helper: ui_put_bracket_stat (r0=dst_ptr, r4=rec -> r0=next_ptr)
 ; Draws "[<kind> <stat>]" using ui_kind_char and ui_put_part_stat; nothing for PK_NONE (scrap has no stat).
@@ -5640,7 +5651,6 @@ ui_s_sp_e:        .pstring " e"
 ui_s_splus:       .pstring "s+"
 ui_s_rep:         .pstring "rep"
 ui_s_plus:        .pstring "+"
-ui_s_stun:        .pstring " S"
 ui_s_absorb:      .pstring "abs "
 ui_s_drop_bonus:  .pstring "drop +"
 ui_sh_title:      .pstring " SCRAPCORE - CONTROLS & GUIDE "
