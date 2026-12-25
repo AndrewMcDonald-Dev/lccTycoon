@@ -1,0 +1,9 @@
+; The first millis read is the seed (--seed / scenario "seed"); later reads are the clock.
+    .lccplus
+    millis r0
+    st r0, seed_first
+    millis r0
+    st r0, seed_next
+    halt
+seed_first: .word 0
+seed_next:  .word 0

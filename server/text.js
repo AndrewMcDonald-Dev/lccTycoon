@@ -8,8 +8,36 @@ const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const clockTenths = ms => { const d = Math.floor(Math.max(0, ms || 0) / 100); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`; };
 const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
-const raceLabel = last => `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
+// Race setup, voted on in the lobby. chassis: st_chassis 0-3; rules: st_mods bits 0-4 (names as in the game).
+const chassis = [
+  { name: 'Standard Frame', info: '2 Stub Legs, Cell Pack, Rivet Gun, Spark Prod' },
+  { name: 'Zipper Core', info: '2 Caster Wheels, Cell Pack, Rivet Gun, Optic Mast' },
+  { name: 'Anvil Rig', info: '2 Grip Treads, Cell Pack, Spark Prod, Scrap Plate' },
+  { name: 'Bare Core', info: 'nothing attached (hard mode)' },
+];
+const rules = [
+  { name: 'glass core', info: 'core integrity 20 instead of 40' },
+  { name: 'half loot', info: 'half the floor parts outside special rooms' },
+  { name: 'no recycling', info: 'cannot recycle parts for core HP' },
+  { name: '2x alarm', info: 'everything raises the alarm twice as fast' },
+  { name: 'wheels', info: 'everyone starts on Caster Wheels' },
+];
+// Rule letters as on the game's panel, for lines where the names do not fit.
+const RULE_LETTERS = 'GLNAW';
+const ruleLetters = mods => [...RULE_LETTERS].filter((_, i) => mods >> i & 1).join('');
+const setupShort = s => `${chassis[s.chassis || 0].name}${s.mods ? ` +${ruleLetters(s.mods)}` : ''}`;
+const setupText = s => [chassis[s.chassis || 0].name, ...rules.filter((_, i) => s.mods >> i & 1).map(r => r.name)].join(', ');
+const raceLabel = last => {
+  const seed = `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
+  if (!last.chassis && !last.mods) return seed;
+  const full = `${seed}, ${setupText(last)}`;
+  return full.length <= 80 ? full : `${seed}, ${setupShort(last)}`;   // the lobby shows 96 columns, titles included
+};
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
+
+const MARK = '\x01';             // where the lobby draws the look sample
+const glyphNames = { cp437: 'CP437', ascii: 'ASCII', unicode: 'Unicode' };
+const paletteNames = { default: 'default colors', 'high-contrast': 'high contrast', colorblind: 'colorblind' };
 
 module.exports = {
   title: 'SCRAPCORE -- VERSUS',
@@ -22,8 +50,9 @@ module.exports = {
   notReady: 'not ready',
   racing: 'RACING',
   watching: 'WATCHING',
+  replaying: 'IN REPLAY',
   you: '(you)',
-  lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/chronicle  [q] leave',
+  lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/replays  [q] leave',
   lobbyKeysRematch: '[Enter] ready  [d] daily  [r] rematch  [c] seed  [p] sprint  [t/1-4] chat  [Tab] view  [q] leave',
   waitingKeys: 'Race in progress -- you join next.  [s] spectate  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
   // lobby chat: quick taunts on keys 1-4, chat lines, and the line being typed (text is at most 60 chars)
@@ -37,6 +66,12 @@ module.exports = {
     numpad: 'Keys: numpad -- move 1-9 (5 waits) on map, look & door; menus still take digits.  [m] vi',
   },
   keyTag: s => `keys: ${{ vi: 'vi', wasd: 'WASD', numpad: 'numpad' }[s]} [m]`,   // on the viewer's player row
+  // the viewer's symbols and colors (lobby 'g' and 'o' cycle them), on the player row and with a sample below the keys
+  lookTag: (glyphs, palette) => `${glyphNames[glyphs]} [g]  ${paletteNames[palette]} [o]`,
+  lookLine: () => `Look: ${MARK}${MARK}  [g] CP437/ASCII/Unicode symbols  [o] default/high-contrast/colorblind colors`,
+  sampleMark: MARK,
+  // [glyph code, color, background]: walls, floor, coolant, conduit, glass, magnet, canister, breaker, parts of tiers 1-3
+  sample: [[201, 3], [205, 3], [250, 7], [247, 14], [240, 11], [177, 6], [239, 13], [233, 9], [159, 10], [61, 7], [47, 14], [38, 13]],
   // spectator bar on row 31: r is the watched racer's standing row
   spectating: (name, r, delayMs) => {
     const where = r.outcome === 'won' ? 'Surface' : loc(r.depth);
@@ -49,14 +84,45 @@ module.exports = {
   seedPrompt: buf => `Seed (1-4 hex digits): ${buf}_  [Enter] set (empty for random)  [Esc] cancel`,
   sprintOn: depth => `Sprint: start at ${loc(depth)} (not ranked on daily board; [p] for full climb).`,
   seedRematch: seed => `Next race: rematch on seed ${hex(seed)} (not ranked on daily board; [r] for random).`,
-  viewKeys: '[Tab] next view (lobby / board / chronicle)   [q] leave',
+  chassis,
+  rules,
+  setupLine: s => `Setup: ${setupText(s)}  [v] vote`,
+  setupNow: s => `  Setup: ${setupText(s)}`,   // the race in progress
+  setupDaily: 'Setup: the daily race is always Standard Frame with no extra rules.',
+  ballotTitle: 'RACE SETUP VOTE',
+  ballotChassis: 'Chassis (most votes; a tie is Standard Frame)',
+  ballotRules: 'Rules (on with over half the voters)',
+  ballotRow: (key, item, votes, mine, on) => `  [${key}] ${item.name.padEnd(15)}${on ? 'ON  ' : '    '}${String(votes).padStart(2)} ${votes === 1 ? 'vote ' : 'votes'} ${mine ? '(yours)' : '       '}  ${item.info}`,
+  ballotVoters: (n, ready) => (ready ? `Counting ${plural(n, 'ready player')}.` : `Nobody is ready yet: counting all ${plural(n, 'player')}.`),
+  ballotResult: s => `Next race: ${setupText(s)}.`,
+  ballotKeys: '[1-4] chassis  [5-9] rules  [v/Enter/Esc] back  [q] leave',
+  viewKeys: '[Tab] next view (lobby / board / chronicle / replays)   [q] leave',
+  // saved runs (Tab view): e = { at, seed, player: { handle }, race: { mode, startDepth, chassis, mods }, result: { place, outcome, best, ms, turns, kills } }
+  replaysTitle: (n, page, pages) => `REPLAYS -- ${plural(n, 'saved run')}${pages > 1 ? ` (page ${page} of ${pages})` : ''}`,
+  replaysEmpty: '  No replays yet. Finished races are saved here.',
+  replaysHead: '       Date (UTC)   Racer          #  Result           Time  Turns  Seed   Setup',
+  replayRow: (key, e, locked) => {
+    const r = e.result, end = r.outcome === 'won' ? 'Surface' : `${{ dead: 'dead', quit: 'quit', left: 'left' }[r.outcome] || r.outcome} ${shortLoc(r.best)}`;
+    const { chassis: c, mods, startDepth, mode } = e.race;
+    const setup = [mode === 'daily' ? 'daily' : '', startDepth ? 'sprint' : '', c ? chassis[c].name.split(' ')[0] : '', mods ? `+${ruleLetters(mods)}` : ''].filter(Boolean).join(' ');
+    return `  ${locked ? ' - ' : `[${key}]`}  ${e.at.slice(5, 16).replace('T', ' ')}  ${e.player.handle.padEnd(12)}  ${String(r.place).padStart(2)}  ${end.padEnd(11)}  ${clockTenths(r.ms).padStart(8)}  ${String(r.turns).padStart(5)}  ${hex(e.seed)}  ${setup}`.trimEnd();
+  },
+  replaysOther: n => `  ${plural(n, 'run')} from other game versions not shown.`,
+  replayListKeys: paged => `[1-9] watch  ${paged ? '[n/p] page  ' : ''}[Tab] next view  [q] leave`,
+  // row 31 while a replay plays; countdown: seconds until the viewer's own race starts, or 0
+  replayHud: (e, v, countdown) => {
+    const where = v.state === 3 ? 'Surface' : loc(v.depth);
+    const status = v.done ? 'END' : v.paused ? 'PAUSED' : `${v.speed}x`;
+    if (countdown) return ` REPLAY ${e.player.handle} | YOUR RACE STARTS IN ${countdown}`;
+    return ` REPLAY ${e.player.handle} (${where}, ${clock(v.ms)}) ${status} | Space pause | 1/2/4 speed | b/Esc back | q leave`;
+  },
   boardTitle: (date, seed) => `DAILY BOARD -- ${date} UTC (seed ${hex(seed)})`,
   boardEmpty: '  No ranked runs yet today.',
   boardEntry: e => `${e.handle.padEnd(14)}${e.outcome === 'won' ? `Surface in ${clock(e.ms)}` : `${loc(e.best)}, ${clock(e.ms)}`}, ${plural(e.turns, 'turn')}`,
   guest: 'Guest session -- connect with an SSH key to keep a record and rank on the daily board.',
   noStore: 'This server does not save records or daily boards.',
   profile: p => (p
-    ? `Your record: ${plural(p.races, 'race')}, ${plural(p.wins, 'win')}, best ${loc(p.bestDepth)}${p.fastestWinMs === null ? '' : `, fastest win ${clock(p.fastestWinMs)}`}`
+    ? `Your record: ${plural(p.races, 'race')}, ${plural(p.wins, 'win')}${p.bestDepth === null ? '' : `, best ${loc(p.bestDepth)}`}${p.fastestWinMs === null ? '' : `, fastest win ${clock(p.fastestWinMs)}`}`
     : 'Your record: no races yet.'),
   chronicleTitle: last => (last ? `LAST RACE -- ${raceLabel(last)}` : 'LAST RACE'),
   chronicleEmpty: 'No race has finished since the server started.',
@@ -132,9 +198,13 @@ module.exports = {
   tooSmall: (c, r) => `Window is ${c}x${r} -- resize to at least 100x31 to play.`,
   full: 'This SCRAPCORE versus server is full. Try again later.\r\n',
   badPassword: 'Incorrect password.',
+  needPassword: 'This server requires a password.',
+  webFull: 'This SCRAPCORE versus server is full. Try again later.',
   bye: 'Thanks for racing SCRAPCORE.\r\n',
   hudLabel: 'RIVALS',
   hudNone: 'solo run -- no other racers',
+  // split time against the viewer's own best run here: ms behind (+) or ahead (-), or 'new' past its last floor
+  hudPb: d => (d === 'new' ? 'PB beaten' : `PB ${d < 0 ? '-' : '+'}${clock(Math.abs(d))}`),
   // rival line head (viewer's own place) and short-lived rival event ticker
   hudHead: (place, total) => `${placeOf(place, total)} | RIVALS`,
   hudHeadShort: (place, total) => placeOf(place, total),   // crowded line: place only

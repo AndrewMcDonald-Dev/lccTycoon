@@ -1,0 +1,20 @@
+; Harness test program for scenario "poke" and per-frame memory checks:
+; each frame adds poke_step to poke_sum and copies poke_tab[1] to poke_seen.
+        .lccplus
+poke_loop:
+        ld r0, poke_sum
+        ld r1, poke_step
+        add r0, r0, r1
+        st r0, poke_sum
+        lea r1, poke_tab
+        ldr r0, r1, 1
+        st r0, poke_seen
+        mov r0, 50
+        sleep r0
+        br poke_loop
+poke_sum:  .word 0
+poke_step: .word 1
+poke_seen: .word 0
+poke_tab:  .word 7
+           .word 8
+           .word 9

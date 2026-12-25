@@ -195,6 +195,8 @@ drv_ci_nx:
         ret
 
 ; stubs for modules this driver does not include
+cbt_env_enemy:
+cbt_env_hit:
 cbt_strike:                     ; guardian strike stub (#20)
         ret
 cbt_enemy_attack:
@@ -223,5 +225,6 @@ drv_mk_count:   .word -1
         .include "../../src/dungeon.ap"
         .include "../../src/fov.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/items.ap"
         .include "../../src/actors.ap"

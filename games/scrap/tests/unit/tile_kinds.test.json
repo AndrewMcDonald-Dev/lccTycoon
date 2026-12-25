@@ -2,12 +2,12 @@
   "game": "tile_kinds_driver.ap",
   "scenarios": [
     {
-      "name": "all T_* tile kinds satisfy fast-path walkable, opaque, border-mask, and LUT invariants; render kinds fit the 32-word band blocks and st_rmap follows st_fov",
+      "name": "all T_* tile kinds satisfy fast-path walkable, opaque, border-mask, and LUT invariants; render kinds fit the 64-word band blocks and st_rmap follows st_fov",
       "expect": {
         "status": "halted",
         "memory": {
           "drv_bad": 0,
-          "drv_kinds_checked": 8
+          "drv_kinds_checked": 19
         }
       }
     }

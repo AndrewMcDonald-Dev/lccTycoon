@@ -40,6 +40,7 @@ node tools/lccgame.js test  [games/<name>]
 node tools/lccgame.js check                                 # integration gate: build all + test all
 node tools/lccgame.js api   games/<name> [--lib]            # module contracts (';;' lines)
 node tools/lccgame.js glyphs                                # display glyph codes
+node tools/lccgame.js replay <file.json>                    # check a saved race replay (server/data/replays/) headless
 node tools/lccgame.js play  games/<name>                    # humans only (real TTY)
 node tools/selftest.js                                      # harness: fast core == upstream semantics
 cd server && npm install && npm start                       # SCRAPCORE SSH versus server (port 2222; npm test for tests)
@@ -58,8 +59,8 @@ cd server && npm install && npm start                       # SCRAPCORE SSH vers
   error collection, far-reference relaxation, game.json lint), `lib/headless.js`
   (deterministic runner), `lib/fastcore.js` (fast interpreter step), `lib/display.js`
   (`present` trap, CP437), `lib/farops.js`, `lib/player.js` (interactive), `lib/vterm.js`,
-  `lib/keys.js`, `lib/expr.js`; harness tests in `tools/tests/`.
-- `server/` — SCRAPCORE SSH versus-race server (Node + `ssh2`): `server.js` (SSH server, auth, no shell/exec/sftp/forwarding), `room.js` (lobby, countdown, standings, rival HUD), `vm.js` (per-player LCC+ VM), `text.js` (UI copy), `README.md` (host guide); tests in `server/test/`.
+  `lib/keys.js`, `lib/replay.js` (saved race replays), `lib/expr.js`; harness tests in `tools/tests/`.
+- `server/` — SCRAPCORE SSH versus-race server (Node + `ssh2`, `ws`): `server.js` (SSH server, auth, no shell/exec/sftp/forwarding), `room.js` (lobby, countdown, standings, rival HUD), `vm.js` (per-player LCC+ VM), `replays.js` (saved runs), `web.js` + `web/` (browser client, `--http-port`), `layer.js` (the map as sprite tiles for browsers), `text.js` (UI copy), `README.md` (host guide); tests in `server/test/`.
 - `vendor/lccjs/` — upstream toolchain snapshot (`vendor/VENDORED.md`); read-only reference.
   Its `CLAUDE.upstream.md` is about contributing to lccjs and does not apply here.
 

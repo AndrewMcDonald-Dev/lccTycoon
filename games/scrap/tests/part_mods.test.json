@@ -1,0 +1,52 @@
+{
+  "scenarios": [
+    {
+      "name": "a modifier follows its part: carried, attached, detached, dropped, looked at, picked up (integrity never re-rolled)",
+      "clock": 7,
+      "poke": { "2": { "st_inv": [13, 9, 6, 0] } },
+      "keys": "<enter> _ . e1 _ r6 _ x1 _ ; <esc> _ g _",
+      "expect": {
+        "status": "frames-complete",
+        "frames": [
+          { "frame": 2, "memory": { "st_inv": [13, 9, 6, 0] }, "screen": { "contains": ["1 W Rivet Gun   H2-6 r7 e3   9/12"] } },
+          { "frame": 4, "memory": { "st_slots+20": [13, 9, 6, 0], "st_inv": [0, 0, 0, 0] }, "screen": { "contains": ["Attached Hot-Wired Rivet Gun.", "W Rivet Gun   H"] } },
+          { "frame": 6, "memory": { "st_slots+20": [0, 0, 0, 0], "st_inv": [13, 9, 6, 0] } },
+          { "frame": 8, "memory": { "st_inv": [0, 0, 0, 0] }, "screen": { "contains": ["Hot-Wired Rivet Gun 2-6 r7 e3"] } },
+          { "frame": 9, "screen": { "contains": ["-- Look --", "Hot-Wired Rivet Gun", "[W 2-6 r7 e3]  9/12"] } },
+          { "frame": 13, "memory": { "st_inv": [13, 9, 6, 0] } }
+        ]
+      }
+    },
+    {
+      "name": "swapping keeps both parts' modifiers: the replaced part comes back with its own",
+      "clock": 7,
+      "poke": { "2": { "st_inv": [2, 30, 2, 0], "st_slots": [1, 12, 3, 0, 1, 20, 0, 0] } },
+      "keys": "<enter> _ . e1 1 _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_slots": [2, 30, 2, 0, 1, 20, 0, 0], "st_inv": [1, 12, 3, 0] },
+        "screen": { "contains": ["Attached Reinforced Strut Legs."] }
+      }
+    },
+    {
+      "name": "integrity is measured against the modified maximum: a Reinforced part above the catalog maximum still counts as damaged, a full Battered part does not",
+      "clock": 7,
+      "poke": { "2": { "st_slots": [1, 25, 2, 0, 1, 15, 3, 0] } },
+      "keys": "<enter> _ . _",
+      "expect": {
+        "status": "frames-complete",
+        "colors": { "contains": ["GGGGGGGG"] },
+        "screen": { "contains": ["P Stub Legs   R███████░ 25", "P Stub Legs   B████████ 15"] }
+      }
+    },
+    {
+      "name": "help page 3 explains the modifier letters; any key closes it",
+      "keys": "<enter> ? ? ? _",
+      "expect": {
+        "status": "frames-complete",
+        "memory": { "st_mode": 18 },
+        "screen": { "contains": ["PART MODIFIERS", "T Tuned", "R Reinforced", "B Battered", "I Insulated", "S Stripped", "H Hot-Wired", "HELP (3/3)"] }
+      }
+    }
+  ]
+}

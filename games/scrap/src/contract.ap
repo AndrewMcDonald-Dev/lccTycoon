@@ -1,0 +1,268 @@
+; ---------------------------------------------------------------------
+; Module: contract (prefix con_). One optional salvage contract per run:
+; a tagged part (MOD_CONTRACT in its modifier word) lies on a target
+; depth; leaving through the surface with it attached or carried pays
+; st_con_bonus. The tag travels with the part's modifier word, so the
+; state is found by looking for it, never by tracking an index.
+;
+;; con_roll    ()  -> -  new game (st_seed, st_depth set): picks part, depth (CON_DEPTH_HI..LO, always above the start) and bonus from a
+;;                       hash of the seed (no RNG), st_con_state = CON_OPEN and a message; CON_NONE when the start is too shallow
+;; con_spawn   ()  -> -  new floor, after itm_spawn_floor: on the target depth, places the tagged part (full integrity) and says so
+;; con_update  ()  -> -  after every player action: CON_FLOOR / CON_HELD / CON_LOST by where the tagged part is now, a message on
+;;                       the first pickup and on loss (destroyed, recycled, fed to a bay or left behind)
+; ---------------------------------------------------------------------
+
+con_roll:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        mov r0, CON_NONE
+        st r0, st_con_state
+        mov r2, CON_DEPTH_HI            ; hi = min(CON_DEPTH_HI, start - 1)
+        ld r1, st_depth
+        sub r1, r1, 1
+        cmp r1, r2
+        brgt con_ro_hi
+        mov r2, r1
+con_ro_hi:
+        cmp r2, 1
+        brlt con_ro_out                 ; a depth-1 start has no floor above it
+        mov r3, CON_DEPTH_LO            ; lo = min(CON_DEPTH_LO, hi)
+        cmp r3, r2
+        brlt con_ro_hash
+        mov r3, r2
+con_ro_hash:
+        ld r0, st_seed                  ; h = seed * 0x6F4B + CON_SALT; h ^= h >> 7; h *= 0x9E37; h ^= h >> 7
+        ld r1, con_k_mix
+        mul r0, r1
+        ld r1, con_k_salt
+        add r0, r0, r1
+        mov r1, r0
+        srl r1, 7
+        xor r0, r1
+        ld r1, con_k_mix2
+        mul r0, r1
+        mov r1, r0
+        srl r1, 7
+        xor r0, r1
+        push r0
+        and r0, r0, 7
+        lea r1, con_parts
+        add r1, r1, r0
+        ldr r1, r1, 0
+        st r1, st_con_part
+        pop r0
+        srl r0, 3                       ; target depth = lo + bits 3.. % (hi - lo + 1)
+        sub r2, r2, r3
+        add r2, r2, 1
+        rem r0, r2
+        add r0, r0, r3
+        st r0, st_con_depth
+        mov r1, CON_BONUS               ; deeper pickup = longer haul = more score
+        mul r0, r1
+        st r0, st_con_bonus
+        mov r0, CON_OPEN
+        st r0, st_con_state
+        lea r0, con_s_offer
+        bl ui_pmsg
+        bl con_add_name
+        lea r0, con_s_depth
+        bl ui_pmsg_add
+        ld r0, st_con_depth
+        bl ui_msg_addn
+        lea r0, con_s_worth
+        bl ui_pmsg_add
+        ld r0, st_con_bonus
+        bl ui_msg_addn
+        lea r0, con_s_dot
+        bl ui_pmsg_add
+        ld r0, con_a_note
+        bl ui_msg_attr
+con_ro_out:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; append "[C] <part>" to the newest message (clobbers r0)
+con_add_name:
+        push r1
+        push lr
+        ld r0, st_con_part
+        mov r1, MOD_CONTRACT
+        bl prt_full_name
+        bl ui_msg_add
+        pop lr
+        pop r1
+        ret
+
+con_spawn:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        ld r0, st_con_state
+        cmp r0, CON_OPEN
+        brnz con_sp_out
+        ld r0, st_depth
+        ld r1, st_con_depth
+        cmp r0, r1
+        brnz con_sp_out
+        bl itm_find_spawn_tile
+        cmp r0, 0
+        brn con_sp_start
+        mov r1, r0
+        mov r2, MAP_XMASK
+        and r0, r0, r2
+        srl r1, MAP_SHIFT
+        br con_sp_put
+con_sp_start:                           ; no room tile free: itm_place looks around the player
+        ld r0, st_px
+        ld r1, st_py
+con_sp_put:
+        push r0
+        ld r0, st_con_part
+        bl prt_info
+        ldr r3, r0, P_MAXHP
+        pop r0
+        ld r2, st_con_part
+        bl itm_place
+        cmp r0, 0
+        brn con_sp_none         ; no free record or tile: the contract is off
+        mov r1, MOD_CONTRACT
+        bl itm_set_mod
+        mov r0, CON_FLOOR
+        st r0, st_con_state
+        bl con_add_new
+        br con_sp_out
+con_sp_none:
+        mov r0, CON_NONE
+        st r0, st_con_state
+con_sp_out:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; "[C] <part> is on this floor." (clobbers r0)
+con_add_new:
+        push lr
+        lea r0, con_s_none
+        bl ui_pmsg
+        bl con_add_name
+        lea r0, con_s_here
+        bl ui_pmsg_add
+        ld r0, con_a_note
+        bl ui_msg_attr
+        pop lr
+        ret
+
+con_update:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        ld r0, st_con_state
+        cmp r0, CON_FLOOR
+        brz con_up_scan
+        cmp r0, CON_HELD
+        brnz con_up_out
+con_up_scan:
+        mov r3, MOD_CONTRACT
+        lea r1, st_slots                ; loadout and carried records are contiguous
+        mov r2, NUM_SLOTS+NUM_INV
+con_up_own:
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
+        brz con_up_onext
+        ldr r0, r1, S_MOD
+        and r0, r0, r3
+        brnz con_up_held
+con_up_onext:
+        add r1, r1, SLOT_SIZE
+        sub r2, r2, 1
+        brnz con_up_own
+        lea r1, st_items
+        mov r2, MAX_ITEMS
+con_up_flr:
+        ldr r0, r1, I_PART
+        cmp r0, PART_NONE
+        brz con_up_fnext
+        ldr r0, r1, I_MOD
+        and r0, r0, r3
+        brnz con_up_floor
+con_up_fnext:
+        add r1, r1, ITEM_SIZE
+        sub r2, r2, 1
+        brnz con_up_flr
+        mov r0, CON_LOST
+        st r0, st_con_state
+        lea r0, con_s_failed
+        bl ui_pmsg
+        bl con_add_name
+        lea r0, con_s_lost
+        bl ui_pmsg_add
+        ld r0, con_a_bad
+        br con_up_attr
+con_up_floor:
+        mov r0, CON_FLOOR
+        st r0, st_con_state
+        br con_up_out
+con_up_held:
+        mov r0, CON_HELD
+        st r0, st_con_state
+        ld r0, st_con_found             ; one message per run
+        cmp r0, 0
+        brnz con_up_out
+        mov r0, 1
+        st r0, st_con_found
+        lea r0, con_s_secured
+        bl ui_pmsg
+        ld r0, st_con_bonus
+        bl ui_msg_addn
+        lea r0, con_s_dot
+        bl ui_pmsg_add
+        ld r0, con_a_good
+con_up_attr:
+        bl ui_msg_attr
+con_up_out:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+con_a_note:     .word A_TITLE
+con_a_good:     .word A_GOOD
+con_a_bad:      .word A_BAD
+con_k_mix:      .word 0x6F4B
+con_k_mix2:     .word 0x9E37
+con_k_salt:     .word CON_SALT
+con_parts:                              ; 8 equally likely picks; names <= 10 chars so "[C]" fits the panel rows
+        .word PT_STRUT_LEGS
+        .word PT_RIM_WHEELS
+        .word PT_LIFT_FAN
+        .word PT_CUTTER_ARM
+        .word PT_HEX_ARMOR
+        .word PT_AIM_GYRO
+        .word PT_CUTTER_ARM
+        .word PT_HEX_ARMOR
+con_s_offer:    .pstring "Contract: haul "
+con_s_depth:    .pstring ", depth "
+con_s_worth:    .pstring ", to the surface: +"
+con_s_dot:      .pstring "."
+con_s_none:     .pstring ""
+con_s_here:     .pstring " is on this floor."
+con_s_secured:  .pstring "Contract part secured. Reach the surface with it: +"
+con_s_failed:   .pstring "Contract failed: "
+con_s_lost:     .pstring " lost."
+        .pool

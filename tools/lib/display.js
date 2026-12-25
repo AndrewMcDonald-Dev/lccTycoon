@@ -27,6 +27,35 @@ const CP437 =
 const GLYPHS = Array.from(CP437);
 if (GLYPHS.length !== 256) throw new Error(`CP437 table has ${GLYPHS.length} entries`);
 
+// ---- glyph packs: how a real terminal shows the 256 codes -----------------------
+// Headless frames and tests always use cp437. Every entry is one column wide.
+//   cp437    the characters of code page 437
+//   ascii    7-bit only: walls '#', lines '-' '|', and a character of its own for each map symbol
+//   unicode  code page 437 with the map symbols swapped for clearer signs of unambiguous width
+// Codes 32-126 are the same in every pack (prose uses them).
+const setGlyphs = (base, map) => { const g = base.slice(); for (const [from, to] of Object.entries(map)) g[GLYPHS.lastIndexOf(from)] = to; return g; };
+const ASCII = (() => {
+  const plain = { Ç: 'C', ç: 'c', Ñ: 'N', ñ: 'n', Æ: 'A', æ: 'a', ß: 'B', '¢': 'c', '£': 'L', '¥': 'Y', '₧': 'P', 'ª': 'a', 'º': 'o', '¿': '?', '¡': 'i', '«': '<', '»': '>',
+    α: 'a', Γ: 'G', π: 'n', Σ: 'S', σ: 'o', µ: 'u', τ: 't', δ: 'd', '∞': '8', ε: 'e', '±': '+', '≥': '>', '≤': '<', '÷': '/', '√': 'V', 'ⁿ': 'n', '²': '2', '½': '2', '¼': '4' };
+  const g = GLYPHS.map((ch, i) => {
+    if (ch.codePointAt(0) < 127) return ch;
+    if (i >= 179 && i <= 218) return ch === '─' ? '-' : ch === '│' ? '|' : '#';   // box drawing: every wall joint is '#'
+    return plain[ch] || (/^[a-z]$/i.test(ch.normalize('NFD')[0]) ? ch.normalize('NFD')[0] : '?');
+  });
+  return setGlyphs(g, {
+    '█': '#', '▓': '#', '▄': '#', '▀': '#', '▌': '#', '▐': '#', '■': '#', '░': '-', '▒': '"',
+    '·': '.', '∙': '.', '°': '.', '•': '.', '◘': '.', '○': 'o', '◙': 'o',
+    '≈': '}', '≡': '!', '∩': '(', '┼': '_', '▼': 'v', '╪': ']', 'ƒ': '?', '⌂': '^', 'Ω': 'O', 'φ': 'i', 'Θ': '0',
+    '▲': '^', '►': '>', '◄': '<', '↑': '^', '↓': 'v', '→': '>', '←': '<', '↔': '-', '↕': '|', '↨': '|', '∟': 'L', '▬': '-',
+    '☺': '@', '☻': '@', '♥': '*', '♦': '*', '♣': '*', '♠': '*', '♂': 'o', '♀': 'o', '♪': 'd', '♫': 'd', '☼': '*', '‼': '!', '¶': 'P', '§': 'S',
+    '⌐': '-', '¬': '-', '⌠': '|', '⌡': '|' });
+})();
+const GLYPH_PACKS = {
+  cp437: GLYPHS,
+  ascii: ASCII,
+  unicode: setGlyphs(GLYPHS, { '·': '⋅', '°': '∘', '≈': '≋', '≡': '⌁', '∩': '⋂', '▼': '▿', 'ƒ': '⌥', '⌂': '⌸', 'Ω': '⊞', 'φ': '⊸', 'Θ': '⊗' }),
+};
+
 function sgrFor(attr) {
   if (!attr) return '';
   const fg = attr & 0xF;
@@ -85,6 +114,37 @@ const BG_PALETTE = [
 const FG_256 = [233, 167, 71, 179, 68, 134, 74, 252, 102, 203, 78, 221, 75, 213, 81, 231];
 const BG_256 = [233, 88, 22, 58, 18, 53, 23, 252, 239, 167, 71, 221, 68, 134, 80, 231];
 
+// Nearest xterm-256 color (cube and gray ramp, never the 16 theme colors) of an RGB triple.
+function nearest256([r, g, b]) {
+  const cube = v => (v < 48 ? 0 : v < 115 ? 1 : Math.min(5, Math.floor((v - 35) / 40)));
+  const level = i => (i ? 55 + 40 * i : 0);
+  const dist = (x, y, z) => (x - r) ** 2 + (y - g) ** 2 + (z - b) ** 2;
+  const [i, j, k] = [cube(r), cube(g), cube(b)];
+  const n = Math.max(0, Math.min(23, Math.round(((r + g + b) / 3 - 8) / 10))), gray = 8 + 10 * n;
+  return dist(gray, gray, gray) < dist(level(i), level(j), level(k)) ? 232 + n : 16 + 36 * i + 6 * j + k;
+}
+const hexRgb = list => list.split(' ').map(h => [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)));
+
+// ---- palettes --------------------------------------------------------------------
+// fg / bg: RGB per color code; fg256 / bg256: the same for 256-color terminals; fg16 / bg16: which of the
+// terminal's own 16 colors stands in when it has no others (identity when absent).
+//   default        the palette above
+//   high-contrast  black canvas, bright text: every foreground at least 7:1 on it
+//   colorblind     green -> teal, red -> orange, spread in brightness: bars, tiers, hazards and backgrounds stay
+//                  apart in simulated deuteranopia and protanopia (tools/selftest.js measures it)
+const palette = (fg, bg, rest = {}) => ({ fg, bg, fg256: fg.map(nearest256), bg256: bg.map(nearest256), ...rest });
+const PALETTES = {
+  default: { fg: FG_PALETTE, bg: BG_PALETTE, fg256: FG_256, bg256: BG_256 },
+  'high-contrast': palette(
+    hexRgb('000000 ff8a80 6fe07f ffc940 8ab4ff f09cff 40d8e8 ffffff b4b8c4 ff9a9a 80ff90 fff04a a0ccff ffb0ff 80ffff ffffff'),
+    hexRgb('000000 9c0000 005a10 5c4000 0030a0 700080 005464 ffffff 484848 ff8080 60e070 ffe840 80b8ff f090ff 60f0f0 ffffff'),
+    { fg16: [0, 9, 10, 11, 12, 13, 14, 15, 7, 9, 10, 11, 12, 13, 14, 15] }),
+  colorblind: palette(
+    hexRgb('11131a fa5c1c 4daba3 e2d119 776bff b894c2 678897 d8dde6 818ac9 f95300 2daa76 f5fc9e 7d89c7 a066da a2c3ff f5f7ff'),
+    hexRgb('11131a 8a6c04 0d4a2f 5b4525 000ac6 280062 00364d cfd5e0 457598 ef5833 00dbca ffff1c 78b1e2 d2a4d4 4aacfe f5f7ff'),
+    { fg16: [0, 3, 6, 11, 4, 5, 6, 7, 8, 9, 14, 11, 12, 13, 15, 15], bg16: [0, 1, 6, 3, 4, 5, 6, 7, 8, 9, 14, 11, 12, 13, 14, 15] }),
+};
+
 const DEFAULT_FG = 7;
 const DEFAULT_BG = 0;
 
@@ -97,35 +157,49 @@ function detectColorMode(env = process.env) {
   return 'truecolor';
 }
 
-function ansiSgr(fg, bg, mode = 'truecolor', extra = '') {
+// How one terminal is drawn. Everything below takes a color mode ('truecolor' | '256' | 'ansi') or a
+// style { colorMode, glyphs, palette } naming a glyph pack and a palette; unknown or missing names mean the defaults.
+const own = (o, k, dflt) => (Object.prototype.hasOwnProperty.call(o, k) ? k : dflt);
+function resolveStyle(style) {
+  const s = typeof style === 'string' ? { colorMode: style } : style || {};
+  return { colorMode: s.colorMode === '256' || s.colorMode === 'ansi' ? s.colorMode : 'truecolor', glyphs: own(GLYPH_PACKS, s.glyphs, 'cp437'), palette: own(PALETTES, s.palette, 'default') };
+}
+
+function ansiSgr(fg, bg, style = 'truecolor', extra = '') {
+  const { colorMode: mode, palette: name } = resolveStyle(style);
+  const pal = PALETTES[name];
   if (mode === 'ansi') {
+    if (pal.fg16) fg = pal.fg16[fg];
+    if (pal.bg16) bg = pal.bg16[bg];
     const f = fg < 8 ? 30 + fg : 90 + fg - 8;
     const b = bg < 8 ? 40 + bg : 100 + bg - 8;
     return `\x1b[0${extra};${f};${b}m`;
   }
   if (mode === '256') {
-    return `\x1b[0${extra};38;5;${FG_256[fg]};48;5;${BG_256[bg]}m`;
+    return `\x1b[0${extra};38;5;${pal.fg256[fg]};48;5;${pal.bg256[bg]}m`;
   }
-  const f = FG_PALETTE[fg];
-  const b = BG_PALETTE[bg];
+  const f = pal.fg[fg];
+  const b = pal.bg[bg];
   return `\x1b[0${extra};38;2;${f[0]};${f[1]};${f[2]};48;2;${b[0]};${b[1]};${b[2]}m`;
 }
 
-// Precomputed ANSI SGR sequences per color mode for all 256 styles (bg<<4 | fg).
-const ANSI_SGR_TABLES = {
-  truecolor: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, 'truecolor')),
-  256: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, '256')),
-  ansi: Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, 'ansi')),
-};
+// ANSI SGR sequences for all 256 styles (bg<<4 | fg), built once per palette and color mode.
+const sgrTables = new Map();
+function sgrTable(style) {
+  const { colorMode, palette: name } = resolveStyle(style);
+  const key = `${name}/${colorMode}`;
+  if (!sgrTables.has(key)) sgrTables.set(key, Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, { colorMode, palette: name })));
+  return sgrTables.get(key);
+}
 
-function canvasSgr(mode = 'truecolor') {
-  return ansiSgr(DEFAULT_FG, DEFAULT_BG, mode);
+function canvasSgr(style = 'truecolor') {
+  return ansiSgr(DEFAULT_FG, DEFAULT_BG, style);
 }
 
 // Paint the entire terminal viewport with explicit opaque canvas spaces so
 // margins outside a game's display block never show through on transparent terminals.
-function fillCanvasAnsi(rows, cols, mode = 'truecolor') {
-  const sgr = canvasSgr(mode);
+function fillCanvasAnsi(rows, cols, style = 'truecolor') {
+  const sgr = canvasSgr(style);
   const r = Math.max(1, rows || 30);
   const c = Math.max(1, cols || 100);
   const blank = ' '.repeat(c);
@@ -138,7 +212,9 @@ function fillCanvasAnsi(rows, cols, mode = 'truecolor') {
 // Stateful ANSI SGR stream translator for raw-output games (e.g. lib/term.ap /
 // lemonade) so they share the same opaque palette instead of leaking terminal
 // default colors or transparency. Handles escape sequences split across writes.
-function createAnsiTranslator(mode = 'truecolor') {
+function createAnsiTranslator(style = 'truecolor') {
+  const pack = GLYPH_PACKS[resolveStyle(style).glyphs];
+  const remap = pack === GLYPHS ? null : new Map(GLYPHS.map((ch, i) => [ch, pack[i]]));   // text a game prints itself
   let fg = DEFAULT_FG;
   let bg = DEFAULT_BG;
   let bold = false;
@@ -149,7 +225,7 @@ function createAnsiTranslator(mode = 'truecolor') {
     let efg = (bold && fg < 8) ? fg + 8 : fg;
     let ebg = bg;
     if (reverse) { const t = efg; efg = ebg; ebg = t; }
-    return ansiSgr(efg, ebg, mode, bold ? ';1' : '');
+    return ansiSgr(efg, ebg, style, bold ? ';1' : '');
   }
 
   function translateSgr(params) {
@@ -195,7 +271,7 @@ function createAnsiTranslator(mode = 'truecolor') {
           continue;
         }
         if (ch === '\x1b') { esc = '\x1b'; continue; }
-        out += ch;
+        out += remap && remap.has(ch) ? remap.get(ch) : ch;
       }
       return out;
     },
@@ -241,10 +317,11 @@ function presentToVTerm(vt, mem, addr) {
 }
 
 // Build the ANSI string to update a real terminal; `prev` is a Map keyed by
-// screen position remembering what is already drawn there.
+// screen position remembering what is already drawn there (clear it when the style changes).
+// opts: a style { colorMode, glyphs, palette }.
 function presentToAnsi(mem, addr, prev, opts = {}) {
-  const mode = opts.colorMode || 'truecolor';
-  const sgrTable = ANSI_SGR_TABLES[mode] || ANSI_SGR_TABLES.truecolor;
+  const sgr = sgrTable(opts);
+  const glyphs = GLYPH_PACKS[resolveStyle(opts).glyphs];
   const b = readBlock(mem, addr);
   let out = '';
   let curStyle = -1;
@@ -263,18 +340,18 @@ function presentToAnsi(mem, addr, prev, opts = {}) {
       // attr === 0 means default colors: readable white on the opaque dark canvas.
       const style = attr === 0 ? defStyle : attr;
       if (style !== curStyle) {
-        out += sgrTable[style];
+        out += sgr[style];
         curStyle = style;
       }
-      out += GLYPHS[w & 0xFF];
+      out += glyphs[w & 0xFF];
     }
   }
-  if (out) out += canvasSgr(mode);
+  if (out) out += canvasSgr(opts);
   return out;
 }
 
 module.exports = {
-  TRAP_PRESENT, GLYPHS, FG_PALETTE, BG_PALETTE, FG_256, BG_256,
+  TRAP_PRESENT, GLYPHS, GLYPH_PACKS, PALETTES, resolveStyle, FG_PALETTE, BG_PALETTE, FG_256, BG_256,
   sgrFor, detectColorMode, ansiSgr, canvasSgr, fillCanvasAnsi, createAnsiTranslator,
   readBlock, presentToVTerm, presentToAnsi, DisplayError,
   assemblerExtension: { mnemonics: { present: { trapVec: TRAP_PRESENT, operandShape: '[sr]' } } },

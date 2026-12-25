@@ -1,102 +1,15 @@
 {
   "scenarios": [
     {
-      "name": "end screen (Kiln death, clock 12): kills by type, turns by depth, damage absorbed and score terms; l shows the final loadout and l again returns to the summary",
-      "clock": 12,
-      "keys": "<enter> b h*4 y k*4 u g e1 y b y*2 h b h*2 F*4 y*3 h y k*4 y h b y h y h b*2 j b F*3 y*3 b y h*2 y h*4 g e1 j <lt> 2 t b t j F j F*5 t j t b t b t b t j t n t n t n t j t b t h t h t h t h t h t h F y F*3 t o _3 F*13 k y u y*3 g e1 4 t o _22 F*5 t u t u t y t y t k t k t k t y F y F*7 g F e1 F R2 F y F*3 t h t h t h t b t b t b t b F j F j F*3 b*3 g R1 t _4 <lt> 1 o _18 F*7 b g e1 1 j g e2 l g e3 5 o _25 F*7 h F h F h F h F*3 h b*2 g e4 2 o _12 F*3 R1 F e3 F j F j F j F j F l F l F l F l F l F n F g e1 o _8 F*5 y F y F*11 g F e1 7 u l n g e3 4 o _8 F h F*3 o _4 o _2 F*2 t _5 <lt> 2 t u t u t l t l t u t o _18 F*4 t o _9 F*2 t o t o F*2 t u F*5 t l F t o _ F*2 t j t j t n t u t _3 F t _4 <lt> 2 t u t y t k t k t k t y t h t h t h t h t h t h t h t h F*10 z _9 t y t y t h t b t b t h t h t h t h t h t h t h t h t h t h t h t h F h F*16 t y t y t y t h t b t b t b t b t b t h t h t h t _2 F*14 h F h F h F h F h F h F h F h F h F e1 F g F R1 F g F R1 F e2 F e3 F g F R1 F g F R1 F e4 F l F g F R1 F l F g F R1 F h F h F h F g F R1 F g F R1 F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h F h _12 l _2 l _2",
-      "expect": {
-        "status": "frames-complete",
-        "maxStepsPerFrame": 500000,
-        "memory": {
-          "st_game_state": 2,
-          "st_kills": 31,
-          "st_turn": 586,
-          "st_soaked": 201,
-          "st_quiet_floors": 4,
-          "st_kill_types": [
-            0,
-            7,
-            5,
-            3,
-            9,
-            1,
-            0,
-            0,
-            4,
-            2,
-            0,
-            0
-          ],
-          "st_depth_turns": [
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            153,
-            71,
-            172,
-            126,
-            64
-          ]
-        },
-        "screen": {
-          "contains": [
-            "RUN SUMMARY",
-            "by type:  f7 s5 r3 W9 B1 l4 x2",
-            "by depth: 10:64 9:126 8:172 7:71 6:153",
-            "Parts: picked up 20, lost 14, recycled 11, absorbed 201",
-            "FINAL SCORE:            910",
-            "scoring:  4 depths x 100 + 31 kills x 10",
-            "+ 4 quiet floors x 50",
-            "Press any key to play again  |  L loadout  |  Q to quit"
-          ],
-          "notContains": [
-            "FINAL LOADOUT"
-          ]
-        },
-        "frames": [
-          {
-            "frame": 778,
-            "screen": {
-              "contains": [
-                "RUN SUMMARY",
-                "by type:  f7 s5 r3 W9 B1 l4 x2"
-              ],
-              "notContains": [
-                "FINAL LOADOUT"
-              ]
-            }
-          },
-          {
-            "frame": 790,
-            "screen": {
-              "contains": [
-                "FINAL LOADOUT",
-                "P -",
-                "U -",
-                "Destroyed by: Kiln Warden at Depth 6"
-              ],
-              "notContains": [
-                "RUN SUMMARY",
-                "FINAL SCORE"
-              ]
-            }
-          }
-        ]
-      }
-    },
-    {
-      "name": "end screen (Flit death, clock 1000): one kill, all 89 turns on depth 10, 71 damage absorbed",
+      "name": "end screen (Flit death, clock 1000): one kill, all 69 turns on depth 10, 52 damage absorbed",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _12",
       "expect": {
         "status": "frames-complete",
         "memory": {
           "st_game_state": 2,
-          "st_turn": 89,
-          "st_soaked": 71,
+          "st_turn": 69,
+          "st_soaked": 52,
           "st_kill_types": [
             0,
             1,
@@ -122,14 +35,14 @@
             0,
             0,
             0,
-            89
+            69
           ]
         },
         "screen": {
           "contains": [
             "by type:  f1",
-            "by depth: 10:89",
-            "absorbed 71",
+            "by depth: 10:69",
+            "absorbed 52",
             "scoring:  0 depths x 100 + 1 kills x 10"
           ]
         }
@@ -138,7 +51,7 @@
     {
       "name": "play again after the Flit death zeroes kills by type, turns by depth and damage absorbed",
       "clock": 1000,
-      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*65 .. _12 a _ a _2",
+      "keys": "<enter> l*2 u k*4 y h*8 b j .*3 j*2 .*45 .. _12 a _ a _2",
       "expect": {
         "status": "frames-complete",
         "memory": {

@@ -1,0 +1,9 @@
+{
+  "game": "vfx_driver.ap",
+  "scenarios": [
+    { "name": "effect queue: capped at 8, no duplicates, dropped when shown, expires after 3 frames",
+      "expect": { "status": "halted", "memory": {
+        "drv_full": 8, "drv_last": 107, "drv_guard": 0, "drv_r1": 110, "drv_dedupe": 2, "drv_tick1": 2, "drv_fresh": 1,
+        "drv_held": 1, "drv_clean": 0, "drv_gone": 0, "drv_dirty": 1 } } }
+  ]
+}

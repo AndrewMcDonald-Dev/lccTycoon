@@ -561,7 +561,7 @@ drv_clear_world:
         bl drv_fill_words
         lea r0, st_items
         mov r1, 0
-        mov r2, MAX_ITEMS*ITEM_SIZE
+        ld r2, drv_c_item_words
         bl drv_fill_words
         lea r0, st_item_seen
         mov r2, MAX_ITEMS
@@ -736,6 +736,7 @@ drv_e_tinker:
 
 ; ---- constants & result cells ---------------------------------------
 drv_c_map_size: .word MAP_SIZE
+drv_c_item_words: .word MAX_ITEMS*ITEM_SIZE
 drv_c_en_words: .word MAX_ENEMIES*ENEMY_SIZE
 
 drv_tc_vis:     .zero T_KIND_COUNT

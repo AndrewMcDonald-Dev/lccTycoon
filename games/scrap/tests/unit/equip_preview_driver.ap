@@ -137,8 +137,8 @@ drv_pv_lp:
         bl prt_preview
         str r0, r4, 0
         add r4, r4, 1
-        add r3, r3, PV_COUNT-1
-        add r3, r3, 1
+        mov r1, PV_COUNT
+        add r3, r3, r1
         add r2, r2, 1
         cmp r2, NUM_INV
         brlt drv_pv_lp

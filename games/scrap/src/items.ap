@@ -1,12 +1,16 @@
 ; ---------------------------------------------------------------------
 ; Module: items (prefix itm_) — owner WP6. Parts lying on the floor:
-; st_items pool of MAX_ITEMS records (I_PART, I_X, I_Y, I_HP; I_PART =
+; st_items pool of MAX_ITEMS records (I_PART, I_X, I_Y, I_HP, I_MOD; I_PART =
 ; PART_NONE marks a free record). At most one item per tile.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; itm_clear        ()                         -> -        free every record (new floor / new game)
 ;; itm_place        r0=x r1=y r2=part r3=hp    -> r0=item index, or -1 (pool full or no free walkable tile); clears st_item_seen[index]. If (x,y) already holds an item, uses the nearest walkable
 ;;                   item-free tile within distance 2 (never T_STAIRS or T_FIXTURE, including (x,y) itself).
+;;                 item is unmodified (I_MOD = 0)
+;; itm_set_mod     r0=item index r1=modifier word -> -  set its I_MOD (index < 0: nothing)
+;; itm_drop        r0=x r1=y r2=part r3=lo% r4=hi% -> r0=item index, -1 as itm_place. A found part: prt_mod_roll picks its modifier (hash, no RNG), integrity =
+;;                 rng_range(lo..hi)% of its modified max integrity (rounded half-up, >= 1)
 ;; itm_at           r0=x r1=y                  -> r0=item index on that tile, -1 none
 ;; itm_remove       r0=item index              -> -        free the record
 ;; itm_spawn_floor  r0=depth                   -> -        place LOOT_MIN..LOOT_MAX (+SUPPLY_LOOT if st_route = ROUTE_SUPPLY) random parts (prt_random_part) at 50-100% integrity on random room floor tiles
@@ -94,6 +98,7 @@ itm_remove:
         str r2, r1, I_X
         str r2, r1, I_Y
         str r2, r1, I_HP
+        str r2, r1, I_MOD
 itm_rem_done:
         pop r2
         pop r1
@@ -185,7 +190,6 @@ itm_pl_off_lp:
         ld r2, itm_p_map
         add r2, r2, r1
         ldr r2, r2, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_ROCK
         brz itm_pl_off_next
         cmp r2, T_WALL
@@ -224,6 +228,7 @@ itm_pl_commit:
         add r2, r2, r0
         mov r1, 0
         str r1, r2, 0
+        bl itm_set_mod          ; r0 = index, r1 = 0 (MOD_NONE)
         br itm_pl_out
 
 itm_pl_fail:
@@ -238,6 +243,78 @@ itm_pl_out:
         pop r1
         ret
 
+itm_set_mod:
+        push r0
+        push r2
+        cmp r0, 0
+        brn itm_sm_out
+        sll r0, ITEM_SHIFT
+        ld r2, itm_p_items
+        add r2, r2, r0
+        str r1, r2, I_MOD
+itm_sm_out:
+        pop r2
+        pop r0
+        ret
+
+; Locals: fp-1 x, fp-2 y, fp-3 part, fp-4 modifier, fp-5 modified max integrity
+itm_drop:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 5
+        str r0, fp, -1
+        str r1, fp, -2
+        str r2, fp, -3
+        sll r1, MAP_SHIFT
+        or r1, r0
+        mov r0, r2
+        bl prt_mod_roll
+        str r0, fp, -4
+        mov r1, r0
+        ldr r0, fp, -3
+        lea r2, itm_drop_rec
+        bl prt_mod_info
+        cmp r0, 0
+        brz itm_dp_fail
+        ldr r0, r0, P_MAXHP
+        str r0, fp, -5
+        mov r0, r3
+        mov r1, r4
+        bl rng_range
+        ldr r3, fp, -5
+        mul r3, r0
+        mov r0, 50
+        add r3, r3, r0
+        mov r0, 100
+        div r3, r0
+        cmp r3, 0
+        brp itm_dp_place
+        mov r3, 1
+itm_dp_place:
+        ldr r0, fp, -1
+        ldr r1, fp, -2
+        ldr r2, fp, -3
+        bl itm_place
+        ldr r1, fp, -4
+        bl itm_set_mod
+        br itm_dp_out
+itm_dp_fail:
+        mov r0, -1
+itm_dp_out:
+        mov sp, fp
+        pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+itm_drop_rec:   .zero PART_SIZE
 ; ---- local pointer & offset pool (reaches entire items.ap) ------------------
 itm_p_items:    .word st_items
 itm_p_map:      .word st_map
@@ -326,6 +403,12 @@ itm_spawn_floor:
         brnz itm_sf_cnt
         add r0, r0, SUPPLY_LOOT
 itm_sf_cnt:
+        ld r1, st_mods          ; scarce loot: half, rounded up (after the draw, so nothing before it moves)
+        and r1, r1, RMOD_LOOT
+        brz itm_sf_set
+        add r0, r0, 1
+        srl r0, 1
+itm_sf_set:
         str r0, fp, -2          ; count in [LOOT_MIN, LOOT_MAX] (+SUPPLY_LOOT on a Supply Deck)
 
 itm_sf_lp:
@@ -348,31 +431,13 @@ itm_sf_one:
         ldr r0, fp, -1
         bl prt_random_part
         mov r2, r0              ; r2 = part id
-        bl prt_info
-        cmp r0, 0
-        brz itm_sf_next
-        ldr r3, r0, P_MAXHP     ; r3 = max integrity
-
-        ; integrity = rng_range(DROP_HP_MIN..100)% of P_MAXHP (rounded half-up, >= 1)
-        mov r0, DROP_HP_MIN
-        mov r1, 100
-        bl rng_range
-        mul r3, r0
-        mov r0, 50
-        add r3, r3, r0
-        mov r0, 100
-        div r3, r0
-        cmp r3, 1
-        brgt itm_sf_hp_ok
-        bre itm_sf_hp_ok
-        mov r3, 1
-itm_sf_hp_ok:
         ldr r0, fp, -3          ; x
         ldr r1, fp, -4          ; y
-        bl itm_place
+        mov r3, DROP_HP_MIN
+        mov r4, 100
+        bl itm_drop
         cmp r0, 0
         brn itm_sf_done         ; pool full
-itm_sf_next:
         ldr r0, fp, -2
         sub r0, r0, 1
         str r0, fp, -2
@@ -395,7 +460,6 @@ itm_ss_rec:     .word 0         ; &st_specials record
 itm_ss_left:    .word 0
 itm_ss_room:    .word 0         ; &st_rooms record
 itm_ss_n:       .word 0         ; scrapyard parts left
-itm_ss_hp:      .word 0
 
 ; itm_spawn_specials (r0=depth) -> - ; preserves all registers
 itm_spawn_specials:
@@ -454,7 +518,7 @@ itm_ss_center:
         ldr r1, r1, RM_X
         add r0, r0, r1          ; x = RM_X + RM_W/2
         pop r1
-        bl itm_ss_drop
+        bl itm_drop
         br itm_ss_next
 itm_ss_scrap:
         mov r0, SCRAP_PARTS_MIN
@@ -480,7 +544,7 @@ itm_ss_slp:
         mov r1, r3
         mov r3, SCRAP_HP_MIN
         mov r4, SCRAP_HP_MAX
-        bl itm_ss_drop
+        bl itm_drop
         ld r0, itm_ss_n
         sub r0, r0, 1
         st r0, itm_ss_n
@@ -501,43 +565,6 @@ itm_ss_next:
         pop r0
         ret
         .pool
-
-; internal: itm_ss_drop r0=x r1=y r2=part r3=lo% r4=hi% -> - : itm_place with
-; integrity = rng_range(lo..hi)% of P_MAXHP (rounded half-up, >= 1). Clobbers r0..r4.
-itm_ss_drop:
-        push lr
-        push r0
-        push r1
-        mov r0, r2
-        bl prt_info
-        cmp r0, 0
-        brz itm_ssd_out
-        ldr r0, r0, P_MAXHP
-        st r0, itm_ss_hp
-        mov r0, r3
-        mov r1, r4
-        bl rng_range
-        ld r3, itm_ss_hp
-        mul r3, r0
-        mov r0, 50
-        add r3, r3, r0
-        mov r0, 100
-        div r3, r0
-        cmp r3, 1
-        brgt itm_ssd_hp
-        bre itm_ssd_hp
-        mov r3, 1
-itm_ssd_hp:
-        pop r1
-        pop r0
-        bl itm_place
-        pop lr
-        ret
-itm_ssd_out:
-        pop r1
-        pop r0
-        pop lr
-        ret
 
 ; ---- internal: check (r0=x, r1=y) is valid for floor loot spawn -------------
 ; Valid = walkable, not T_STAIRS or T_FIXTURE, not player tile, not stairs coords, no item.
@@ -578,7 +605,6 @@ itm_sto_not_st:
         ld r3, itm_p_map
         add r3, r3, r2
         ldr r2, r3, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_ROCK
         brz itm_sto_no
         cmp r2, T_WALL
@@ -686,7 +712,6 @@ itm_fst_x_ok:
         ld r3, itm_p_map
         add r3, r3, r2
         ldr r2, r3, 0
-        and r2, r2, T_KIND_MASK
         cmp r2, T_FLOOR
         brnz itm_fst_x_next
         bl itm_spawn_tile_ok

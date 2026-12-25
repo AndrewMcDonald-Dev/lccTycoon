@@ -322,16 +322,16 @@ drv_case_items:
         str r2, r0, 1
         mov r1, PT_CELL_PACK
         mov r2, 15
-        str r1, r0, 2
-        str r2, r0, 3
-        mov r1, PT_SPARK_PROD
-        mov r2, 11
         str r1, r0, 4
         str r2, r0, 5
+        mov r1, PT_SPARK_PROD
+        mov r2, 11
+        str r1, r0, 8
+        str r2, r0, 9
         mov r1, PT_HEX_ARMOR
         mov r2, 50
-        str r1, r0, 6
-        str r2, r0, 7
+        str r1, r0, 12
+        str r2, r0, 13
         lea r0, st_items
         mov r1, PT_RIVET_GUN
         str r1, r0, I_PART
@@ -352,16 +352,16 @@ drv_case_utils:
         str r2, r0, 1
         mov r1, PT_PATCH_DRONE
         mov r2, 10
-        str r1, r0, 2
-        str r2, r0, 3
-        mov r1, PT_AIM_GYRO
-        mov r2, 10
         str r1, r0, 4
         str r2, r0, 5
+        mov r1, PT_AIM_GYRO
+        mov r2, 10
+        str r1, r0, 8
+        str r2, r0, 9
         mov r1, PART_NONE
         mov r2, 0
-        str r1, r0, 6
-        str r2, r0, 7
+        str r1, r0, 12
+        str r2, r0, 13
         lea r0, st_items
         mov r1, PT_STUB_LEGS
         str r1, r0, I_PART
@@ -545,21 +545,21 @@ drv_case_low_part:
         ; Rivet Gun 4/12 (33%) and Stub Legs 6/20 (exactly 30%): no LOW anywhere
         lea r0, st_slots
         mov r1, 4
-        str r1, r0, 5
+        str r1, r0, 9
         mov r1, 3
-        str r1, r0, 7
+        str r1, r0, 13
         mov r0, 24              ; slots 3 and 4 held
         st r0, st_wpn_off
         bl drv_draw_frame
         lea r0, st_slots
         mov r1, 5
-        str r1, r0, 5
+        str r1, r0, 9
         mov r1, 0
         st r1, st_wpn_off
         mov r1, 4
-        str r1, r0, 7
+        str r1, r0, 13
         mov r1, 6
-        str r1, r0, 3
+        str r1, r0, 5
         bl drv_draw_frame
         halt
 
@@ -611,8 +611,8 @@ drv_case_hold_fire:
         lea r0, st_slots
         mov r1, PT_PULSE_RIFLE
         mov r2, 18
-        str r1, r0, 10
-        str r2, r0, 11
+        str r1, r0, 20
+        str r2, r0, 21
         bl drv_draw_frame
         halt
 
@@ -797,6 +797,15 @@ drv_case_max:
         st r0, st_quiet_floors
         mov r0, 0
         st r0, st_turn
+        mov r0, CON_HELD                ; a delivered depth-7 contract
+        st r0, st_con_state
+        mov r0, PT_HEX_ARMOR
+        st r0, st_con_part
+        mov r0, CON_DEPTH_HI
+        st r0, st_con_depth
+        mov r1, CON_BONUS
+        mul r0, r1
+        st r0, st_con_bonus
         bl ui_score
         st r0, drv_score
         bl ui_end_screen
@@ -872,28 +881,28 @@ drv_setup_world:
         mov r2, 20
         str r1, r0, 0
         str r2, r0, 1
-        str r1, r0, 2
-        str r2, r0, 3
-        mov r1, PT_CELL_PACK
-        mov r2, 13
         str r1, r0, 4
         str r2, r0, 5
-        mov r1, PT_RIVET_GUN
-        mov r2, 12
-        str r1, r0, 6
-        str r2, r0, 7
-        mov r1, PT_SPARK_PROD
-        mov r2, 11
+        mov r1, PT_CELL_PACK
+        mov r2, 13
         str r1, r0, 8
         str r2, r0, 9
-        mov r1, PART_NONE
-        mov r2, 0
-        str r1, r0, 10
-        str r2, r0, 11
+        mov r1, PT_RIVET_GUN
+        mov r2, 12
         str r1, r0, 12
         str r2, r0, 13
-        str r1, r0, 14
-        str r2, r0, 15
+        mov r1, PT_SPARK_PROD
+        mov r2, 11
+        str r1, r0, 16
+        str r2, r0, 17
+        mov r1, PART_NONE
+        mov r2, 0
+        str r1, r0, 20
+        str r2, r0, 21
+        str r1, r0, 24
+        str r2, r0, 25
+        str r1, r0, 28
+        str r2, r0, 29
         ; carried: inv 0 = Pulse Rifle (14/18), inv 1..3 = empty
         lea r0, st_inv
         mov r1, PT_PULSE_RIFLE
@@ -902,12 +911,12 @@ drv_setup_world:
         str r2, r0, 1
         mov r1, PART_NONE
         mov r2, 0
-        str r1, r0, 2
-        str r2, r0, 3
         str r1, r0, 4
         str r2, r0, 5
-        str r1, r0, 6
-        str r2, r0, 7
+        str r1, r0, 8
+        str r2, r0, 9
+        str r1, r0, 12
+        str r2, r0, 13
         ; enemy 0 = Rifler at (15, 12) -> Chebyshev dist = max(5, 2) = 5, HP 9/14
         lea r0, st_enemies
         mov r1, EN_RIFLER
@@ -1282,6 +1291,7 @@ drv_s_add_more: .string "ABCDEFGHIJKLMNOPQRST"
 drv_s_mpre:     .string "Msg "
 drv_s_mtag:     .string ": hit "
 
+        .include "stubs_ui.ap"
         .include "../../src/state.ap"
         .include "../../src/ui.ap"
         .include "video.ap"

@@ -1,0 +1,21 @@
+{
+  "game": "part_mods_driver.ap",
+  "scenarios": [
+    {
+      "name": "prt_mod_info arithmetic per modifier and part kind, full names, legal rolls per kind at the MOD_PCT rate without an RNG draw, itm_drop integrity from the modified maximum",
+      
+      "maxFrameSteps": 20000000,
+      "expect": {
+        "status": "halted",
+        "memory": {
+          "drv_rows": [20, 3, 90, 5, 0, 26, 4, 100, 5, 0, 15, 3, 100, 5, 0, 15, 2, 100, 10, 0, 15, 2, 3, 20, 0,
+            12, 3, 2, 4, 2, 12, 3, 3, 5, 2, 12, 3, 2, 4, 1, 12, 3, 2, 6, 3, 30, 6, 1, 2, 0, 6, 1, 2, 3, 0],
+          "drv_plain_diff": 0, "drv_bad_id": 0,
+          "drv_name": "Hot-Wired Rivet Gun", "drv_name2": "Rivet Gun",
+          "drv_modded": 13194, "drv_seen": [0, 46, 14, 94, 28],
+          "drv_after": 129, "drv_fresh": 129, "drv_drop_bad": 0
+        }
+      }
+    }
+  ]
+}

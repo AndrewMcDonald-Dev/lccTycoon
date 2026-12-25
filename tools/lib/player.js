@@ -17,8 +17,8 @@ const BATCH = 20000;
 class Player extends InterpreterPlus {
   constructor(opts = {}) {
     super();
-    this.colorMode = opts.colorMode || display.detectColorMode();
-    this.ansiTranslator = display.createAnsiTranslator(this.colorMode);
+    this.style = { colorMode: opts.colorMode || display.detectColorMode(), glyphs: opts.glyphs, palette: opts.palette };
+    this.ansiTranslator = display.createAnsiTranslator(this.style);
     this.outBuf = '';
     this._write = m => {
       this.outBuf += this.ansiTranslator.translate(String(m));
@@ -31,7 +31,7 @@ class Player extends InterpreterPlus {
   }
 
   _paintCanvas() {
-    return display.fillCanvasAnsi(process.stdout.rows || 30, process.stdout.columns || 100, this.colorMode);
+    return display.fillCanvasAnsi(process.stdout.rows || 30, process.stdout.columns || 100, this.style);
   }
 
   enterScreen() {
@@ -57,7 +57,7 @@ class Player extends InterpreterPlus {
     let out = this._paintCanvas();
     if (this.lastBlockAddr !== null) {
       try {
-        out += display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode });
+        out += display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, this.style);
       } catch (_) { /* ignore if block is mid-update */ }
     }
     process.stdout.write(out);
@@ -75,7 +75,7 @@ class Player extends InterpreterPlus {
       case display.TRAP_PRESENT:
         try {
           this.lastBlockAddr = this.r[this.sr];
-          this.outBuf += display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode });
+          this.outBuf += display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, this.style);
           this.ansiTranslator.reset();
         } catch (e) { this.raiseRuntimeError(e); }
         this.screenManipulated = true;

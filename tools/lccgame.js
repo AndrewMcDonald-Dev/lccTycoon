@@ -8,7 +8,8 @@ const path = require('path');
 const { build, resolveTarget, BuildError, formatDiagnostics, rel, hex4, ROOT } = require('./lib/assemble');
 const { runHeadless, parseWatch, readSymbol, toSigned, IDLE_POLLS } = require('./lib/headless');
 const { parseKeys } = require('./lib/keys');
-const { GLYPHS } = require('./lib/display');
+const { GLYPH_PACKS, PALETTES } = require('./lib/display');
+const { verifyReplay, replayProblem } = require('./lib/replay');
 
 const USAGE = `lccgame — LCC+ game toolchain (headless + interactive)
 
@@ -35,17 +36,26 @@ COMMANDS
           --size RxC          virtual terminal size (default: game.json "size" or 30x100)
           --max-steps N       whole-run instruction budget (default 100000000)
           --max-frame-steps N budget between two frame boundaries (default 2000000)
+          --poke "F:label=v,label+N=v;F2:..."  write memory words before frame F's input
           --clock N           virtual clock start in ms (affects millis-based seeds)
+          --seed N            the first millis read gives N (0-65535), like a versus race on seed N
           --json              machine-readable result
 
   test [targets or dirs...]   Run scenario files (*.test.json). Default: games/, lib/, tools/tests/.
   check                       Build every game + run every test (the integration gate).
-  play <target> [--term-colors]  Interactive, real terminal (for humans, not agents).
-                                 Uses a built-in opaque 24-bit palette by default; --term-colors uses terminal ANSI colors.
+  replay <file.json...> [--track]
+                              Run saved race replays (server/data/replays/) headless and check that each
+                              ends as recorded: same stats, path and memory. --track prints the path,
+                              one 'frame ms depth route x y' line per move. Needs the build it was recorded on.
+  play <target> [--term-colors] [--glyphs PACK] [--palette NAME]
+                              Interactive, real terminal (for humans, not agents).
+                              Uses a built-in opaque 24-bit palette by default; --term-colors uses terminal ANSI colors.
+                              PACK: cp437 (default), ascii (7-bit), unicode (clearer map symbols).
+                              NAME: default, high-contrast, colorblind.
   new <name> [--modular]      Scaffold games/<name>/ (--modular: game.json + src/ modules).
   api <target> [--lib]        Print every module's ';;' contract lines (public API) — paste
                               into subagent briefs. --lib also includes lib/ routines.
-  glyphs                      Print the code-page-437 glyph table used by 'present'.
+  glyphs [--glyphs PACK]      Print the glyph table used by 'present' (default cp437).
 
 KEY SCRIPTS (one token = one frame of input)
   d        key 'd' this frame          wasd     four keys queued in one frame
@@ -61,7 +71,7 @@ FRAMES
 function parseArgs(argv) {
   const pos = [];
   const opt = {};
-  const flagOnly = ['lib', 'listing', 'symbols', 'json', 'colors', 'term-colors', 'quiet', 'verbose', 'map', 'profile', 'modular', 'no-relax'];
+  const flagOnly = ['lib', 'listing', 'symbols', 'json', 'colors', 'term-colors', 'quiet', 'verbose', 'map', 'profile', 'modular', 'no-relax', 'track'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
@@ -163,6 +173,23 @@ function formatScreen(text, minWidth = 10) {
 
 function srcLoc(s) { return s ? `${rel(s.file)}:${s.line}  ${s.text}` : '(no source line: PC is outside assembled code/data)'; }
 
+// "12:st_energy=0,st_slots+8=4;20:st_px=3" -> { 12: { st_energy: 0, "st_slots+8": 4 }, 20: {...} }
+function parsePokes(spec) {
+  if (typeof spec !== 'string') return spec;
+  const out = {};
+  for (const part of spec.split(';').map(x => x.trim()).filter(Boolean)) {
+    const m = part.match(/^(\d+):(.+)$/);
+    if (!m) die(`--poke: expected "frame:label=value,...", got "${part}"`);
+    const cells = out[m[1]] = out[m[1]] || {};
+    for (const kv of m[2].split(',')) {
+      const c = kv.trim().match(/^([A-Za-z_][\w]*(?:\+\d+)?)=(-?(?:0x[0-9a-fA-F]+|\d+))$/);
+      if (!c) die(`--poke: expected label=value, got "${kv}"`);
+      cells[c[1]] = c[2].startsWith('-') ? -Number(c[2].slice(1)) : Number(c[2]);
+    }
+  }
+  return out;
+}
+
 function runOpts(opt, manifest) {
   const o = {};
   o.batches = parseKeys(opt.keys || '');
@@ -171,6 +198,10 @@ function runOpts(opt, manifest) {
   if (opt['max-steps']) o.maxSteps = parseInt(opt['max-steps'], 10);
   if (opt['max-frame-steps']) o.maxFrameSteps = parseInt(opt['max-frame-steps'], 10);
   if (opt.clock) o.clockStart = parseInt(opt.clock, 10);
+  if (opt.seed !== undefined) {
+    o.seed = Number(opt.seed);
+    if (!Number.isInteger(o.seed) || o.seed < 0 || o.seed > 0xFFFF) die('--seed needs a whole number from 0 to 65535');
+  }
   const size = opt.size || (manifest && manifest.size);
   if (size) {
     const m = String(size).match(/^(\d+)x(\d+)$/);
@@ -179,6 +210,7 @@ function runOpts(opt, manifest) {
   }
   if (opt.watch) o.watch = parseWatch(opt.watch);
   if (opt.profile) o.profile = true;
+  if (opt.poke) o.pokes = parsePokes(opt.poke);
   return o;
 }
 
@@ -350,7 +382,9 @@ function runTests(files, opt) {
       const t0 = Date.now();
       try {
         const exp = sc.expect || {};
-        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch }, manifest);
+        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, seed: sc.seed, size: sc.size || spec.size, watch: sc.watch, poke: sc.poke }, manifest);
+        const memFrames = (exp.frames || []).filter(f => f.memory).map(f => f.frame);
+        if (memFrames.length) opts.memFrames = new Set(memFrames);
         if (!exp.frames || !exp.frames.length) opts.keepFrameScreens = false;
         r = runHeadless(b, opts);
       } catch (e) {
@@ -367,6 +401,8 @@ function runTests(files, opt) {
           if (!f) { fails.push(`frame ${fe.frame} was never reached (ran ${r.frames.length} frames)`); continue; }
           checkScreen(`frame ${fe.frame}`, f.text, fe.screen, fails);
           if (fe.colors) checkScreen(`frame ${fe.frame} fg colors`, f.colors, fe.colors, fails);
+          if (fe.bg) checkScreen(`frame ${fe.frame} bg colors`, f.bg, fe.bg, fails);
+          if (fe.memory) checkMemory(`frame ${fe.frame}`, b.symbols, r.savedMem.get(fe.frame), fe.memory, fails);
         }
         if (exp.colors) checkScreen('final fg colors', r.colors, exp.colors, fails);
         if (exp.bg) checkScreen('final bg colors', r.bg, exp.bg, fails);
@@ -428,15 +464,44 @@ function cmdCheck(pos, opt) {
   process.exit(bad || fail ? 1 : 0);
 }
 
+// ---------------------------------------------------------------- replay
+
+function cmdReplay(files, opt) {
+  if (!files.length) die('replay needs at least one saved replay file.');
+  const builds = new Map();
+  let bad = 0;
+  for (const f of files) {
+    let r;
+    try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { bad++; console.log(`FAIL ${f}\n  ${e.message}`); continue; }
+    const problem = replayProblem(r);
+    if (problem) { bad++; console.log(`FAIL ${f}\n  ${problem}`); continue; }
+    if (!builds.has(r.game)) try { builds.set(r.game, buildTarget(path.join(ROOT, 'games', r.game))); } catch (_) { bad++; console.log(`FAIL ${f}\n  cannot build games/${r.game}`); continue; }
+    const v = verifyReplay(builds.get(r.game), r);
+    if (!v.ok) { bad++; console.log(`FAIL ${f}\n${v.problems.map(p => `  ${p}`).join('\n')}`); continue; }
+    const { state, ...stats } = v.final;
+    console.log(`ok   ${f}: ${r.player.handle}, seed ${r.seed}, ${r.result.outcome}, ${r.frames} frames (${Object.entries(stats).map(([k, n]) => `${k} ${n}`).join(', ')})`);
+    if (opt.track) for (const t of r.track) console.log(t.join(' '));
+  }
+  process.exit(bad ? 1 : 0);
+}
+
 // ---------------------------------------------------------------- play / new / glyphs
+
+// --glyphs / --palette: one of the names in `table`, or undefined when not given.
+function pick(opt, key, table) {
+  const v = opt[key];
+  if (v !== undefined && !Object.keys(table).includes(v)) die(`--${key} needs one of: ${Object.keys(table).join(', ')}`);
+  return v;
+}
 
 function cmdPlay(pos, opt) {
   const b = doBuild(pos[0], opt);
   const out = outPath(b, opt);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, b.bytes);
+  const style = { glyphs: pick(opt, 'glyphs', GLYPH_PACKS), palette: pick(opt, 'palette', PALETTES) };
   if (!process.stdin.isTTY) die('play needs an interactive terminal. Agents: use `run` with --keys instead.');
-  require('./lib/player').play(out, opt['term-colors'] ? { colorMode: 'ansi' } : {});
+  require('./lib/player').play(out, opt['term-colors'] ? { ...style, colorMode: 'ansi' } : style);
 }
 
 function copyDir(src, dst) {
@@ -482,7 +547,8 @@ function cmdApi(pos, opt) {
   }
 }
 
-function cmdGlyphs() {
+function cmdGlyphs(opt) {
+  const GLYPHS = GLYPH_PACKS[pick(opt, 'glyphs', GLYPH_PACKS) || 'cp437'];
   console.log('Glyph codes for `present` cells (low byte). 0 renders as space.');
   for (let row = 0; row < 16; row++) {
     let line = '';
@@ -506,9 +572,10 @@ function main() {
     case 'run': return cmdRun(pos, opt);
     case 'test': return cmdTest(pos, opt);
     case 'check': return cmdCheck(pos, opt);
+    case 'replay': return cmdReplay(pos, opt);
     case 'play': return cmdPlay(pos, opt);
     case 'new': return cmdNew(pos, opt);
-    case 'glyphs': return cmdGlyphs();
+    case 'glyphs': return cmdGlyphs(opt);
     case 'api': return cmdApi(pos, opt);
     case undefined: case 'help': case '-h': case '--help': console.log(USAGE); return;
     default: die(`Unknown command: ${cmd}\n\n${USAGE}`);

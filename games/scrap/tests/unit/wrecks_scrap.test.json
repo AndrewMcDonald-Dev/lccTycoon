@@ -43,13 +43,13 @@
           "drv_rand_bad_n": 0,
           "drv_scrap_none": 0,
           "drv_drop_idx": 0,
-          "drv_drop_part": 27,
+          "drv_drop_part": 34,
           "drv_drop_hp": 1,
           "drv_scrap_two": 2,
           "drv_heal": 3,
           "drv_attach_slot": -1,
           "drv_attach": -1,
-          "drv_inv_part": 27,
+          "drv_inv_part": 34,
           "drv_recycled": 3,
           "drv_core_after": 13
         }

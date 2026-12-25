@@ -15,6 +15,7 @@
 ;; fov_visible  r0=x r1=y                   -> r0=1 if FOV_VISIBLE, 0 otherwise or outside
 ;; fov_known    r0=x r1=y                   -> r0=1 if FOV_KNOWN, 0 otherwise or outside
 ;; fov_mark_known r0=x r1=y                 -> -       set FOV_KNOWN on that tile (Relay Deck: the stairs are mapped on arrival); outside → nothing
+;; fov_reveal   r0=1 mark, 0 only look      -> r0=1 if a tile that is not T_ROCK was not FOV_KNOWN yet, else 0; r0=1 marks them all (terminal map scan)
 ;; fov_los      r0=x0 r1=y0 r2=x1 r3=y1     -> r0=1 if no opaque tile lies strictly between the two points on the Bresenham line (endpoints ignored), else 0; symmetric
 ;;                   enough for enemy shots and sighting. T_CANISTER tiles are see-through.
 ;; fov_canister r0=x0 r1=y0 r2=x1 r3=y1     -> r0=map index (y<<MAP_SHIFT)|x of the T_CANISTER nearest (x0,y0) strictly between the points on the fov_los line, -1 if none or no line
@@ -154,6 +155,48 @@ fov_knw_zero:
         pop r1
         ret
 
+; ---- fov_reveal (r0 = mark?) -> r0 = anything new? -------------------
+fov_reveal:
+        push r1
+        push r2
+        push r3
+        push r4
+        push fp
+        mov fp, 0               ; found
+        st r0, fov_rv_mark
+        ld r1, fov_p_fov0
+        lea r2, st_map
+        ld r3, fov_rv_n
+        mov r4, FOV_KNOWN
+fov_rv_lp:
+        ldr r0, r2, 0
+        cmp r0, T_ROCK
+        brz fov_rv_next
+        ldr r0, r1, 0
+        and r0, r0, r4
+        brnz fov_rv_next
+        mov fp, 1
+        ld r0, fov_rv_mark
+        cmp r0, 0
+        brz fov_rv_out          ; only looking: one is enough
+        ldr r0, r1, 0
+        or r0, r4
+        str r0, r1, 0
+fov_rv_next:
+        add r1, r1, 1
+        add r2, r2, 1
+        sub r3, r3, 1
+        brp fov_rv_lp
+fov_rv_out:
+        mov r0, fp
+        pop fp
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+fov_rv_mark:    .word 0
+fov_rv_n:       .word MAP_SIZE
 ; ---- fov_update () -> - ---------------------------------------------
 fov_update:
         push r0
@@ -636,7 +679,6 @@ fov_scf_lp:
         mov r0, FOV_VISIBLE|FOV_KNOWN
         str r0, r1, 0
         ldr r0, r4, 0
-        and r0, r0, T_KIND_MASK
         cmp r0, T_FLOOR
         bre fov_scf_trans
         cmp r0, T_DOOR
@@ -688,7 +730,6 @@ fov_sc_col:
         cmp r3, r0
         brgt fov_sc_oob
         ldr r0, r4, 0
-        and r0, r0, T_KIND_MASK
         cmp r0, T_FLOOR
         bre fov_sc_trans_tile
         cmp r0, T_DOOR
@@ -974,7 +1015,6 @@ fov_los_no_y:
 
 fov_los_chk_op:
         ldr r1, r4, 0
-        and r1, r1, T_KIND_MASK
         cmp r1, T_FLOOR
         bre fov_los_lp
         cmp r1, T_CANISTER

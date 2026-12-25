@@ -455,7 +455,9 @@ drv_salv_lp:
         lea r4, st_items
         add r4, r4, r0
         ldr r0, r4, I_PART
-        bl prt_info
+        ldr r1, r4, I_MOD
+        lea r2, drv_rec
+        bl prt_mod_info
         ldr r1, r0, P_MAXHP
         mov r2, SALVAGE_HP_MIN
         mul r1, r2
@@ -1022,6 +1024,7 @@ drv_stun_n3a:    .word 99
 drv_stun_msg2:   .zero MSG_LEN
 drv_stun_msg1:   .zero MSG_LEN
 drv_stun_msg3:   .zero MSG_LEN
+drv_rec:         .zero PART_SIZE
 
 drv_salv_cnt:    .word 99
 drv_salv_hp_bad: .word 99
@@ -1081,6 +1084,7 @@ drv_c24_reuse:   .word 99
         .include "../../src/dungeon.ap"
         .include "../../src/fov.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/items.ap"
         .include "../../src/actors.ap"
         .include "../../src/combat.ap"

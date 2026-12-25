@@ -225,12 +225,15 @@ drv_cm_same:
         ret
 
 ; Stubs required by actors.ap
+cbt_env_enemy:
+cbt_env_hit:
 cbt_strike:                     ; guardian strike stub (#20)
         ret
 cbt_enemy_attack:
         ret
 ui_msg:
         ret
+ui_msg_addn:
 ui_msg_add:
         ret
 ui_msg_attr:

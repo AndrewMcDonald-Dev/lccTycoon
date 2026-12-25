@@ -110,7 +110,7 @@
             "frame": 1,
             "screen": { "lines": { "1": "░·#+'<,Ω" } },
             "colors": { "lines": { "1": "bbbbbbbb" } },
-            "bg": { "lines": { "1": " bkkkkk" } }
+            "bg": { "lines": { "1": "kbkkkkkk" } }
           },
           {
             "frame": 2,

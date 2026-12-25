@@ -1218,6 +1218,8 @@ drv_reset_cbt:
 
 ; ---- Local stubs for combat & ui ------------------------------------
 
+cbt_env_enemy:
+cbt_env_hit:
 cbt_strike:                     ; guardian strike stub (#20)
         ret
 cbt_enemy_attack:
@@ -1253,6 +1255,7 @@ ui_msg:
         pop r0
         ret
 
+ui_msg_addn:
 ui_msg_add:
         ret
 ui_msg_attr:

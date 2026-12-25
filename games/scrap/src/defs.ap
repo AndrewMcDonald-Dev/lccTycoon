@@ -65,28 +65,26 @@
         .define MAP_SHIFT       6       ; index = (y << MAP_SHIFT) | x
         .define MAP_XMASK       63
         .define MAP_SIZE        MAP_W*MAP_H
-; st_map tile word: bits 0-3 kind (T_*); bits 4-15 reserved (0)
+; st_map tile word: just the kind (T_*); code reads it without a mask
 ; INVARIANTS relied on by fast paths (verified by tests/unit/tile_kinds.test.json):
-;   1. Walkable iff (kind & 5) != 0 (T_ROCK=0 and T_WALL=2 clear bits 0 and 2;
-;      all walkable kinds 1,3,4,5,6,7 set bit 0 or bit 2). Relied on by:
-;      actors.ap act_bf_lp (fast 4-neighbor BFS loop).
-;   2. Border clean iff (OR(border) & 13) == 0 (for every kind 0..T_KIND_COUNT-1,
-;      (kind & 13) == 0 iff non-walkable {T_ROCK=0, T_WALL=2}; bit 3 in 13=0b1101
-;      also rejects out-of-range kinds 8..15). Relied on by:
-;      actors.ap act_bf_chk_border.
+;   1. Walkable iff (kind & 5) != 0: the solid kinds T_ROCK=0, T_WALL=2, T_CANISTER=8,
+;      T_GLASS=10, T_BREACH=16 and T_GATE=18 clear bits 0 and 2; every walkable kind
+;      sets one of them. Relied on by: dungeon.ap dun_walkable, actors.ap act_bf_lp
+;      (fast 4-neighbor BFS loop), act_bfs_stry, act_tile_free_static, act_player_path.
+;   2. Border clean iff (OR(border) & 29) == 0: only T_ROCK and T_WALL clear all of
+;      bits 0, 2, 3 and 4. Relied on by: actors.ap act_bf_chk_border.
 ;   3. Transparent iff (kind == T_FLOOR || kind > T_DOOR) (i.e. opaque iff
 ;      kind in {T_ROCK=0, T_WALL=2, T_DOOR=3}). Relied on by:
 ;      dungeon.ap dun_opaque, fov.ap fov_scf_lp / fov_sc_col / fov_los_chk_op.
-;   4. T_KIND_COUNT <= 8, st_map high bits (4..15) == 0, st_fov values in 0..3
-;      (FOV_VISIBLE=1, FOV_KNOWN=2), st_rmap values in 0..RK_COUNT-1 (RK_COUNT == 32)
+;   4. st_map values in 0..T_KIND_LAST, st_fov values in 0..3
+;      (FOV_VISIBLE=1, FOV_KNOWN=2), st_rmap values in 0..RK_COUNT-1 (RK_COUNT == 64)
 ;      and st_rmap == st_fov + MAP_SIZE. Relied on by: render.ap ren_slow4, which
-;      indexes a 128-word band table (ren_tbl_slag/conduit/intake) with
-;      (fov << 5) + st_rmap[idx].
+;      indexes a 256-word band table (ren_tbl_slag/conduit/intake) with
+;      (fov << RK_SHIFT) + st_rmap[idx].
 ;   5. MAP_W (== VIEW_COLS) is a multiple of 8 (MAP_SHIFT >= 3, so MAP_SIZE =
 ;      MAP_W*MAP_H is also a multiple of 8). Relied on by 8x-unrolled map/border
 ;      loops in actors.ap (act_bf_chk_border), dungeon.ap (dun_clear_map),
 ;      fov.ap (fov_reset, fov_upd_clr_full), and render.ap (ren_row_lp).
-        .define T_KIND_MASK     0x000F
         .define T_OUT           -1      ; dun_get result outside the map
         .define T_ROCK          0       ; solid, never dug (blank until seen, then G_LIGHT) — blocks move + sight
         .define T_FLOOR         1
@@ -96,12 +94,27 @@
         .define T_STAIRS        5       ; '<' up to the next (shallower) depth
         .define T_RUBBLE        6       ; rubble: walkable, see-through; slows legs/wheels, crushed by treads
         .define T_FIXTURE       7       ; fixture (st_fixtures record at this tile), walkable, see-through; items never land here
-        .define T_KIND_COUNT    8
-; T_CANISTER sits past T_KIND_COUNT on purpose: every kind table and range check reads
-; kinds >= T_KIND_COUNT as solid (dun_walkable, actor BFS, items never land) and
-; invariant 3 keeps it see-through. A ranged shot whose line passes it (fov_canister)
-; or a blast over it turns it into T_RUBBLE and calls cbt_blast there (cbt_canister).
+        .define T_KIND_COUNT    8       ; kinds below it have their own unjoined look (ren_tile_cell, ui_tile_names)
+; Kinds from T_CANISTER up are all see-through (invariant 3) and never hold items.
+; T_CANISTER: solid. A ranged shot whose line passes it (fov_canister) or a blast over it
+; turns it into T_RUBBLE and calls cbt_blast there (cbt_canister).
         .define T_CANISTER      8
+; hazards (dun_place_hazards, effects in act_hz_moved / ply_hz_moved)
+        .define T_COOLANT       9       ; pool: + COOLANT_TU to enter, drains COOLANT_DRAIN player energy; hover and Flits skim it
+        .define T_GLASS         10      ; solid, see-through; a blast shatters it to T_RUBBLE
+        .define T_CONDUIT       11      ; live: CONDUIT_DMG to any actor entering it
+        .define T_MAGNET        12      ; plate: an actor stepping next to it from 2+ tiles away is pulled onto it
+        .define T_GRATE         13      ; becomes T_BREACH when an actor steps off it; hover and Flits do not break it
+        .define T_CONDUIT_OFF   14      ; the circuit's strip while its polarity is 0 (T_CONDUIT ^ CIRC_X_STRIP)
+        .define T_GATE_OPEN     15      ; the circuit's shortcut gate, open (T_GATE ^ CIRC_X_GATE)
+        .define T_BREACH        16      ; solid, see-through: a collapsed grating
+        .define T_GATE          18      ; the circuit's shortcut gate, sealed: solid, see-through (17 is unused)
+        .define T_KIND_LAST     18
+        .define HAZ_MAX         3       ; hazard rooms per floor (none at START_DEPTH)
+        .define COOLANT_TU      50
+        .define COOLANT_DRAIN   2
+        .define CONDUIT_DMG     5
+        .define HAZ_PEN         16      ; x 256: AI step score penalty of coolant / live conduit: any safe step that gains ground wins
 ; st_rmap render kind per tile (W: dungeon, from st_map; read: render, ui_tile_name). A pure
 ; function of st_map, st_fixtures F_CHARGES, the tile's (x, y) and the floor depth — never the RNG:
 ;   T_WALL  -> RK_WALL0 + join mask of its 4 neighbors in {T_WALL, T_DOOR, T_DOOR_OPEN}
@@ -109,6 +122,7 @@
 ;   T_FLOOR -> RK_ACCENT_A / RK_ACCENT_B (must be RK_ACCENT_A + 1) for ~1 in 12 floors
 ;              picked by a (x, y, depth) hash, else RK = T_FLOOR
 ;   T_FIXTURE -> RK_FIX_SPENT if its st_fixtures record has 0 F_CHARGES, else RK = T_FIXTURE
+;   T_CANISTER -> RK_CANISTER, kinds T_COOLANT.. -> kind + RK_HAZ
 ;   other   -> RK = kind (0..T_KIND_COUNT-1)
         .define RK_WALL0        8       ; 8..23
         .define RK_ACCENT_A     24
@@ -117,9 +131,15 @@
         .define RK_SWITCH       27      ; FX_SWITCH not yet thrown
         .define RK_SWITCH_ON    28      ; FX_SWITCH thrown
         .define RK_HATCH        29      ; T_STAIRS while st_hatch > 0 (sealed; dun_set(stairs, T_STAIRS) refreshes it)
-        .define RK_CANISTER     30      ; T_CANISTER (must be RK_HATCH + 1: ui_tile_name)
-        .define RK_COUNT        32      ; band tables: 4 fov blocks x RK_COUNT words
-        .define RK_SHIFT        5
+        .define RK_CANISTER     30      ; T_CANISTER
+        .define RK_TERM         32      ; FX_TERM, not yet used
+        .define RK_TERM_OFF     33      ; used or locked
+        .define RK_BRK_A        34      ; FX_BREAKER, polarity 0 (must be followed by polarity 1)
+        .define RK_BRK_B        35
+        .define RK_HAZ          27      ; T_COOLANT..T_GATE -> 36..45
+        .define RK_LAST         45      ; last named one (ui_rk_names covers RK_FIX_SPENT..RK_LAST)
+        .define RK_COUNT        64      ; band tables: 4 fov blocks x RK_COUNT words
+        .define RK_SHIFT        6
         .define J_N             1       ; wall join mask bits
         .define J_E             2
         .define J_S             4
@@ -158,7 +178,7 @@
 ; ---- fixtures: st_fixtures pool (W: dungeon places, player spends charges) ----
 ; One service bay per floor at the center of the first room (st_rooms order) that is
 ; neither the start room nor the stairs room; no RNG, so race floors stay identical.
-        .define MAX_FIXTURES    4
+        .define MAX_FIXTURES    6
         .define FIX_SIZE        4
         .define F_X             0
         .define F_Y             1
@@ -168,6 +188,24 @@
         .define FX_BAY          1       ; service bay: sacrifice a carried part to repair an attached one
         .define FX_SWITCH       2       ; depth-1 gate switch: 'a' throws it (F_CHARGES 1 → 0); the last one thrown unseals the hatch
         .define SWITCH_COUNT    2       ; gate switches on depth 1 (one per room, not the start/stairs/bay room)
+        .define FX_BREAKER      3       ; power breaker: 'a' flips the floor's circuit, any number of times (F_CHARGES stays 1)
+        .define FX_TERM         4       ; hacking terminal: 'a' opens MODE_TERMINAL; one try (F_CHARGES TERM_CHARGES → 0)
+        .define TERM_CHARGES    1
+; power circuit (dun_place_circuit, dun_toggle_circuit): up to CIRC_MAX cells, st_circ_pol
+; 0: shortcut gate sealed, strip dead; 1: gate open, strip live
+        .define CIRC_MAX        16      ; st_circ_cells: gate cells (<= CIRC_GATE_MAX) + strip cells (<= ROOM_MAX_H)
+        .define CIRC_GATE_MAX   7       ; longest shortcut carved through solid tiles
+        .define CIRC_GAIN_MIN   10      ; it must join tiles at least this many steps apart (distance from the start)
+        .define CIRC_X_STRIP    5       ; T_CONDUIT_OFF ^ T_CONDUIT
+        .define CIRC_X_GATE     29      ; T_GATE ^ T_GATE_OPEN
+; terminals (dun_place_terminals): 1 or 2 per floor above START_DEPTH, no RNG; hack odds % =
+; HACK_BASE + HACK_DEPTH x depth + st_hack, at most HACK_MAX
+        .define HACK_BASE       45
+        .define HACK_DEPTH      4
+        .define HACK_MAX        95
+        .define HACK_ALARM      40      ; + st_alarm (x st_alarm_mult) when a hack fails
+        .define HACK_PURGE      150     ; - st_alarm on an alarm purge (not below 0)
+        .define SPOOF_ACTIONS   20      ; Watcher actions (100 TU each) a spoof lasts; damage ends it
         .define BAY_CHARGES     1
         .define BAY_MULT        2       ; bay repair = BAY_MULT x the part's recycle value, capped at missing integrity
 
@@ -215,6 +253,12 @@
         .define TIME_CLOSE      100     ; 'c' close a door
         .define TIME_BRACE      100     ; 'p' brace a slot
         .define BRACE_COST      4       ; energy to brace a slot
+; heat: st_heat rises with shots, swings and fast steps, falls every TIME_TURN; a volley that takes it
+; over HEAT_MAX overheats: the weapons vent (st_vent) and stay locked
+        .define HEAT_MAX        30
+        .define HEAT_COOL       3       ; heat the core sheds per TIME_TURN (+ P_COOL of the power parts)
+        .define HEAT_IDLE       3       ; extra for a TIME_TURN in which nothing added heat
+        .define VENT_TURNS      2       ; TIME_TURNs from the overheating volley on: the volley's own turn + 1 locked
         .define OC_ON_COST      4       ; energy to switch overclock on ('O'; switching off is free, no time either way)
         .define OC_UPKEEP       4       ; energy per TIME_TURN while overclocked (after regen); short → overclock switches off
         .define OC_DMG_BONUS    2       ; + damage on every player weapon hit while overclocked
@@ -229,7 +273,7 @@
         .define RUBBLE_WHEELS   60      ; extra TU entering T_RUBBLE on wheels
 
 ; ---- core & derived stats ------------------------------------------------
-        .define CORE_MAX        40      ; core integrity; 0 = game over
+        .define CORE_MAX        40      ; core integrity; 0 = game over (st_core_max: half of it with RMOD_GLASS)
         .define CLIMB_CORE_HEAL 10      ; core HP restored on climbing a floor (capped at CORE_MAX)
         .define CORE_ECAP       20      ; energy capacity with no power part
         .define CORE_REGEN      1       ; energy per TIME_TURN with no power part
@@ -254,10 +298,28 @@
         .define NUM_INV         4       ; carried, unattached parts, st_inv
         .define INV_FLOOR       NUM_INV ; hidden st_inv entry after the carried ones: copy of the part underfoot,
                                         ; loaded by player when a menu opens; key '0' in MODE_EQUIP / MODE_RECYCLE
-        .define SLOT_SIZE       2       ; st_slots / st_inv record
-        .define SLOT_SHIFT      1
+        .define SLOT_SIZE       4       ; st_slots / st_inv record (word 3 spare)
+        .define SLOT_SHIFT      2
         .define S_PART          0       ; part id, PART_NONE = empty
         .define S_HP            1       ; current integrity 1..P_MAXHP
+        .define S_MOD           2       ; modifier word: MOD_* in bits 0-3 (MOD_MASK), flags above; travels with the part (I_MOD on the floor)
+; part modifiers (prt_mod_info applies them to a copy of the catalog record, so every reader
+; of max integrity, cover or stats sees the modified values; DESIGN.md "Part modifiers")
+        .define MOD_MASK        15
+        .define MOD_NONE        0
+        .define MOD_TUNED       1       ; propulsion -MOD_TUNE_TU per step, power +1 regen, weapon +1/+1 damage
+        .define MOD_REINF       2       ; +MOD_REINF_PCT% max integrity, +1 cover
+        .define MOD_BATTERED    3       ; -1/4 max integrity
+        .define MOD_INSUL       4       ; weapon -1 energy per shot, armor +1 damage reduction
+        .define MOD_STRIPPED    5       ; propulsion: -1/4 max integrity, -1 cover (min 1), +MOD_STRIP_EV evade
+        .define MOD_HOTWIRED    6       ; weapon: +2 max damage, +1 energy per shot
+        .define MOD_COUNT       7
+        .define MOD_TUNE_TU     10
+        .define MOD_REINF_PCT   30
+        .define MOD_STRIP_EV    5
+        .define MOD_CONTRACT    16      ; flag: this is the run's contract part ([C] in the panel); its modifier is MOD_NONE
+        .define MOD_PCT         40      ; chance % that a found part carries a modifier (hash of seed, depth, tile, part: no RNG draw)
+        .define MOD_SALT        8       ; salt of that hash
 ;  equip preview (prt_preview): PV_COUNT signed deltas, new minus old, in this order
         .define PV_DMG          0       ; weapon: (dmin+dmax) delta, i.e. 2x average damage
         .define PV_RNG          1       ; weapon: range
@@ -271,9 +333,12 @@
         .define PV_AIM          9       ; st_acc_bonus
         .define PV_SHIELD       10      ; st_shield
         .define PV_SALV         11      ; st_salvage
-        .define PV_ARMOR        12      ; armor P_U_VALUE of the part itself
-        .define PV_REPAIR       13      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
-        .define PV_COUNT        14
+        .define PV_HACK         12      ; st_hack
+        .define PV_COOL         13      ; st_cool
+        .define PV_ARMOR        14      ; armor P_U_VALUE of the part itself
+        .define PV_REPAIR       15      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
+        .define PV_HEAT         16      ; weapon: P_HEAT (lower is better)
+        .define PV_COUNT        17
 ; part kinds
         .define PK_NONE         0
         .define PK_PROP         1
@@ -282,7 +347,7 @@
         .define PK_UTIL         4
 ; catalog record (static table prt_catalog in parts.ap), id 1..PART_COUNT
         .define PART_NONE       0
-        .define PART_COUNT      26
+        .define PART_COUNT      33
         .define PART_SIZE       16
         .define PART_SHIFT      4
         .define P_KIND          0       ; PK_*
@@ -298,6 +363,8 @@
         .define P_S4            10
         .define P_S5            11
         .define P_W_FX          12      ; weapon only: WFX_* on-hit effect (0 = none)
+        .define P_HEAT          13      ; weapon: heat per shot or swing; propulsion: heat per step (hottest attached part counts)
+        .define P_COOL          14      ; power: + heat shed per TIME_TURN
 ; weapon stats
         .define P_W_DMIN        6
         .define P_W_DMAX        7
@@ -329,10 +396,16 @@
         .define UT_TARGET       4
         .define UT_SHIELD       5       ; P_U_VALUE = max damage absorbed per hit, SHIELD_COST energy per point
         .define UT_SALVAGE      6       ; P_U_VALUE = + drop chance % on destroyed robots
+        .define UT_HACK         7       ; P_U_VALUE = + terminal hack odds % (best attached one counts)
 ; weapon on-hit effects (P_W_FX)
         .define WFX_NONE        0
         .define WFX_STUN        1       ; a hit that leaves the robot alive delays its E_NEXT by STUN_TU (once per robot action)
-        .define STUN_TU         100     ; delay per stun; at most one stun per robot action (EF_STUNNED)
+        .define WFX_KNOCK       2       ; a hit pushes a surviving robot one tile along the attack; stopped by a tile or robot: + SLAM_DMG
+        .define WFX_PIERCE      3       ; the shot rolls against every robot on the line out to P_W_RANGE, up to the first opaque tile
+        .define WFX_EMP         4       ; a hit disarms a Sapper (no blast even when it dies), mutes a Watcher and delays E_NEXT by EMP_TU
+        .define STUN_TU         100     ; delay per stun; at most one stun or EMP delay per robot action (EF_STUNNED)
+        .define EMP_TU          50
+        .define SLAM_DMG        3
 ; part ids (catalog order; DESIGN.md "Part catalog")
         .define PT_STUB_LEGS    1
         .define PT_STRUT_LEGS   2
@@ -360,9 +433,16 @@
         .define PT_JOLT_CASTER  24      ; weapon, tier 2, stuns on hit
         .define PT_BARRIER      25      ; utility shield, tier 2
         .define PT_SALVAGE_RIG  26      ; utility salvage, tier 1
-        .define PT_SCRAP        27      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
+        .define PT_THUMP_GUN    27      ; weapon, tier 1, WFX_KNOCK
+        .define PT_PISTON_RAM   28      ; weapon melee, tier 2, WFX_KNOCK
+        .define PT_RAIL_BEAM    29      ; weapon, tier 2, WFX_PIERCE
+        .define PT_LANCE_ARRAY  30      ; weapon, tier 3, WFX_PIERCE
+        .define PT_SHOCK_BATON  31      ; weapon melee, tier 1, WFX_EMP
+        .define PT_ARC_DISRUPT  32      ; weapon, tier 2, WFX_EMP
+        .define PT_SIGNAL_TAP   33      ; utility, tier 1, UT_HACK
+        .define PT_SCRAP        34      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
                                         ;   random loot never picks it; prt_info accepts 1..PART_ID_MAX
-        .define PART_ID_MAX     27
+        .define PART_ID_MAX     34
         .define SCRAP_DROP_HP   1       ; integrity of the broken scrap a destroyed attached part drops
 ; barrier / salvage / recycling
         .define SHIELD_COST     2       ; energy per damage point a barrier absorbs
@@ -385,12 +465,13 @@
 
 ; ---- floor items: st_items pool --------------------------------------------
         .define MAX_ITEMS       32
-        .define ITEM_SIZE       4
-        .define ITEM_SHIFT      2
+        .define ITEM_SIZE       8       ; words 5-7 spare
+        .define ITEM_SHIFT      3
         .define I_PART          0       ; part id, PART_NONE = free slot
         .define I_X             1
         .define I_Y             2
         .define I_HP            3       ; integrity
+        .define I_MOD           4       ; modifier word (see S_MOD)
         .define LOOT_MIN        3       ; random parts lying on each new floor
         .define LOOT_MAX        5
 
@@ -444,6 +525,7 @@
         .define W_X             0
         .define W_Y             1
         .define GL_WRECK        '%'     ; drawn on visible T_FLOOR tiles under items/robots
+        .define A_CONTRACT      FG_BYELLOW ; the salvage contract's part on the floor and its [C] badge
         .define A_WRECK         FG_RED
         .define E_TYPE          0       ; EN_* (EN_NONE = free slot)
         .define E_X             1
@@ -459,7 +541,8 @@
         .define E_SX            11      ; guardian: center of the marked strike zone
         .define E_SY            12
         .define E_STRIKE        13      ; guardian: 1 = a strike zone is marked and lands on its next action
-        .define E_SPARE         14      ; 14..15 free
+        .define E_SPOOF         14      ; EF_SPOOF: actions left
+        .define E_SPARE         15      ; free
 ; enemy states / flags
         .define ES_IDLE         0       ; wander
         .define ES_HUNT         1       ; chase / attack toward E_TX,E_TY
@@ -471,6 +554,7 @@
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
         .define EF_ELITE        64      ; elite robot: max hp ET_HP + ET_HP/2 (act_max_hp), always drops, A_ELITE_BG
+        .define EF_SPOOF        128     ; Watcher spoofed from a terminal: neither sees nor fires for E_SPOOF actions
         .define ELITE_SALT      474      ; elite hash salt; 474 (searched 0..999) leaves the recorded qa1/qa2 replays without a fight against an elite
         .define ELITE_PCT       4       ; elite chance % for a floor hostile = ELITE_PCT + (START_DEPTH - depth): 4% at 10 .. 13% at 1
         .define ALERT_TURNS     12      ; E_ALERT on sighting
@@ -501,11 +585,45 @@
         .define ALARM_PER_TURN  1       ; + per TIME_TURN of world time on the floor
         .define ALARM_WATCHER   40      ; + when a Watcher spots the player (once per Watcher, EF_ALARMED)
         .define ALARM_BLAST     25      ; + per Sapper blast
+; ---- noise: the loudest thing the player's action did wakes idle robots within that many steps -----
+        .define NOISE_HOVER     2       ; a step on hover propulsion
+        .define NOISE_STEP      3       ; legs, wheels, mixed or none
+        .define NOISE_TREADS    6
+        .define NOISE_DOOR      5       ; opening or closing a door
+        .define NOISE_MELEE     5
+        .define NOISE_SHOT      7
+        .define NOISE_LOUD      14      ; a blast, or a shot of a weapon with P_HEAT >= NOISE_LOUD_HEAT
+        .define NOISE_LOUD_HEAT 8       ; Coil Lance, Lance Array
+; combat effects (vfx.ap): st_vfx_count records of VFX_SIZE words
+        .define VFX_MAX         8
+        .define VFX_SIZE        3
+        .define VFX_FRAMES      3       ; frames an effect stays up (150 ms), less if the player acts
+        .define V_KIND          0       ; VFX_*
+        .define V_A             1       ; map index: the shooter, or the struck / center tile
+        .define V_B             2       ; map index: what a shot was aimed at
+        .define VFX_SHOT        1       ; player shot: tracer between A and B
+        .define VFX_SHOT_EN     2       ; robot shot
+        .define VFX_BLAST       3       ; the 3x3 around A
+        .define VFX_HIT         4       ; A was damaged
+        .define VFX_PULSE       5       ; the barrier absorbed damage at A (the player)
+        .define ALARM_SHOT      1       ; + st_alarm per shot (x st_alarm_mult); loud weapons ALARM_LOUD
+        .define ALARM_LOUD      2
         .define REINF_COUNT     2       ; hostile robots per wave (pool permitting)
         .define REINF_AFTER     150     ; after a wave st_alarm drops to ALARM_MAX - REINF_AFTER
         .define REINF_MIN_DIST  12      ; wave robots spawn at least this far from the player, out of view
         .define REINF_ALERT     60      ; E_ALERT of a wave robot (long enough to cross the floor)
         .define REST_WAVE_TURNS 10      ; 'z' rest stops (or will not start) once st_alarm >= ALARM_MAX - this
+
+; ---- salvage contract (contract.ap; DESIGN.md "Salvage contract") ------------------
+        .define CON_NONE        0       ; st_con_state: no contract this run (sprint that starts too shallow)
+        .define CON_OPEN        1       ; target depth not reached yet
+        .define CON_FLOOR       2       ; the tagged part lies on this floor
+        .define CON_HELD        3       ; attached or carried
+        .define CON_LOST        4       ; destroyed, recycled, fed to a bay or left behind
+        .define CON_DEPTH_HI    7       ; target depth range
+        .define CON_DEPTH_LO    4
+        .define CON_BONUS       100     ; score per target depth: +400..700
+        .define CON_SALT        9029    ; salt of the contract hash
 
 ; ---- score -----------------------------------------------------------------------
         .define SCORE_DEPTH     100     ; per depth climbed above 10
@@ -513,7 +631,7 @@
         .define SCORE_WIN       1000    ; reaching the surface
         .define SCORE_QUIET     50      ; per floor left by the stairs before any reinforcement wave (st_quiet_floors)
         .define SCORE_FAST      1500    ; fast-win bonus on a win: max(0, SCORE_FAST - st_turn)
-        .define SCORE_KILL_CAP  2876    ; kills counted in the score: (32767 - 1000 - 1000 - 10*SCORE_QUIET - SCORE_FAST)/SCORE_KILL keeps it 16-bit
+        .define SCORE_KILL_CAP  2806    ; kills counted in the score: (32767 - 1000 - 1000 - 10*SCORE_QUIET - SCORE_FAST - CON_DEPTH_HI*CON_BONUS)/SCORE_KILL keeps it 16-bit
         .define START_DEPTH     10
         .define KILL_TYPES      12      ; st_kill_types entries: EN_NONE..EN_HATCH
         .define RUN_STATS_SIZE  25      ; KILL_TYPES + START_DEPTH+1 + 1 (st_soaked) + 1 (st_quiet_floors): words main_new_game zeroes
@@ -528,6 +646,21 @@
         .define SUPPLY_FOES     2
         .define RELAY_WATCHERS  2
 
+; ---- starting chassis (st_chassis: title keys 1-4, or the versus server's lobby vote) ----
+        .define CHASSIS_STANDARD 0      ; Standard Frame: the starting loadout every test assumes
+        .define CHASSIS_ZIPPER  1       ; Zipper Core: wheels and long sight, no melee
+        .define CHASSIS_ANVIL   2       ; Anvil Rig: treads and armor, melee only
+        .define CHASSIS_BARE    3       ; Bare Core: nothing attached
+        .define CHASSIS_COUNT   4
+
+; ---- race modifiers (st_mods bitmask, poked by the versus server; 0 = the plain game) ----
+; None of them draws from the RNG before the floor's loot, so floors and robots stay the same.
+        .define RMOD_GLASS      1       ; glass core: st_core_max = CORE_MAX/2
+        .define RMOD_LOOT       2       ; scarce loot: half the random parts per floor (rounded up)
+        .define RMOD_NORECYCLE  4       ; no recycling (service bays still work)
+        .define RMOD_ALARM      8       ; double alarm: st_alarm_mult = 2
+        .define RMOD_WHEELS     16      ; all wheels: propulsion slots start with 2x PT_CASTER
+        .define RMOD_COUNT      5
 ; ---- game state / modes -------------------------------------------------------------
         .define GAME_TITLE      0
         .define GAME_PLAY       1
@@ -553,9 +686,11 @@
         .define MODE_BAY_PART   13      ; then: pick inventory 1-4 to feed the bay (st_bay_slot)
         .define MODE_DECK       14      ; '<' on the stairs at depth 2+: pick the next deck 1-2 (st_route), Esc stays
         .define MODE_EQUIP_SLOT 15      ; then, when every slot of the part's kind is full and 2+ exist: pick the slot 1-8 it replaces (st_eq_inv)
-        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), any key closes
+        .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), '?' → MODE_HELP3, any other key closes
         .define MODE_BRACE      17      ; 'p': pick occupied slot 1-8 to take the next post-barrier hit (st_brace_slot)
-        .define MODE_LAST       17      ; highest MODE_* (table bounds)
+        .define MODE_HELP3      18      ; help overlay page 3 (part modifiers and floor systems), any key closes
+        .define MODE_TERMINAL   19      ; 'a' on a terminal: 1 map scan, 2 purge alarm, 3 vault override, 4 spoof Watcher, Esc leaves
+        .define MODE_LAST       19      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0
@@ -572,6 +707,7 @@
 ; death causes (st_death_cause): EN_* of the killer, or:
         .define CAUSE_NONE      0
         .define CAUSE_CANISTER  ETYPE_COUNT+1 ; an explosive canister's blast (cbt_canister); not an EN_* type
+        .define CAUSE_CONDUIT   CAUSE_CANISTER+1 ; a live conduit
 
 ; ---- messages: st_msg_text ring of MSG_COUNT strings of MSG_LEN words ------------
         .define MSG_COUNT       16      ; ring slots (MSG_ROWS newest runs are shown)
@@ -649,6 +785,29 @@
         .define A_HATCH         FG_BRED         ; '<' while the depth-1 hatch is sealed (RK_HATCH)
         .define GL_CANISTER     233     ; Θ explosive canister (T_CANISTER), every band
         .define A_CANISTER      FG_BRED
+        .define GL_COOLANT      247     ; ≈
+        .define A_COOLANT       FG_BCYAN
+        .define GL_GLASS        177     ; ▒
+        .define A_GLASS         FG_CYAN
+        .define GL_CONDUIT      240     ; ≡ live strip
+        .define A_CONDUIT       FG_BYELLOW
+        .define A_CONDUIT_OFF   FG_GRAY
+        .define GL_MAGNET       239     ; ∩
+        .define A_MAGNET        FG_BMAGENTA
+        .define GL_GRATE        197     ; ┼
+        .define A_GRATE         FG_WHITE
+        .define GL_BREACH       31      ; ▼
+        .define A_BREACH        FG_RED
+        .define GL_GATE         216     ; ╪ sealed power gate
+        .define A_GATE          FG_BRED
+        .define GL_GATE_OPEN    ':'
+        .define A_GATE_OPEN     FG_BGREEN
+        .define GL_BREAKER      159     ; ƒ
+        .define A_BRK_A         FG_BYELLOW
+        .define A_BRK_B         FG_BGREEN
+        .define GL_TERM         127     ; ⌂ terminal
+        .define A_TERM          FG_BCYAN
+        .define A_TERM_OFF      FG_GRAY
         .define A_FLOOR         FG_WHITE        ; visible tiles
         .define A_WALL          FG_BWHITE
         .define A_DOOR          FG_YELLOW
@@ -665,6 +824,12 @@
         .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
         .define A_THREAT_BG     BG_MAGENTA      ; st_threat_on: visible walkable tiles a visible hostile could attack (ET_RANGE + LOS)
         .define A_SIGHT_BG      BG_BLUE         ; MODE_LOOK on a visible robot: visible walkable tiles it could see you on (ET_SIGHT + LOS)
+        .define A_VFX_SHOT      FG_BYELLOW
+        .define A_VFX_SHOT_EN   FG_BRED
+        .define A_VFX_BLAST     FG_BYELLOW|BG_BRED  ; '*' on the ground
+        .define A_VFX_BL_ACT    FG_BLACK|BG_BYELLOW ; robots and the player inside a blast
+        .define A_VFX_HIT       FG_BWHITE|BG_BRED
+        .define A_VFX_PULSE     FG_BLACK|BG_BCYAN
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW

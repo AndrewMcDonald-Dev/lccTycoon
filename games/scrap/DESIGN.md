@@ -17,7 +17,7 @@ from any existing game.
 | No file I/O | No save games (permadeath fits the genre anyway) |
 | Single assembly unit | Modules via `.include`, per-module label prefixes, far references handled by the build |
 
-Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 26 parts and
+Verdict: viable. Procedural floors, FOV with memory, a time-unit scheduler, 33 parts and
 9 robot types fit well inside the budget. Out of reach for v1: heat, hacking, factions,
 allies, saving. Estimate 5–8K lines of assembly, 11 work packages + QA, 5 waves.
 
@@ -86,7 +86,7 @@ power, `W` weapon, `U` utility), name at col 3 (≤ 12 chars), integrity bar (wi
 number at col 25. Weapons whose `st_wpn_off` bit is set are dimmed (`A_DIM`) and tagged
 `[HOLD]` (`A_WARN`) at col 28 in every mode; the braced slot (`st_brace_slot`) shows `[BRACE]` (`A_LABEL`) there instead, ahead of `[LOW]`/`[HOLD]`. Carried rows show digit `1`-`4`, kind letter,
 name, compact key stat (weapon damage/range/energy per shot, e.g. `4-7 r8 e4`, `2-5 mel e0`,
-or `1-3 r5 e3 S` for stun; propulsion move cost; power regen; utility effect incl. `abs N`
+or `1-3 r5 e3S` for stun; propulsion move cost; power regen; utility effect incl. `abs N`
 and `drop +N%`), and `hp/max` at panel
 col 30; `Here:` shows the floor part name with `[<kind> <stat>]`. In MODE_EQUIP/DROP/RECYCLE the
 inventory rows show their digit highlighted `A_SELECT`; in MODE_REMOVE the loadout rows
@@ -131,7 +131,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `g` | map | pick up the part on your tile into the inventory |
 | `G` | map | toggle auto-pickup (`st_autopick`; free action, off by default, kept across games in a session). When on, stepping onto a part picks it up if a carried slot is free (same rules, message, and `TIME_PICKUP` cost as `g`; stops runs/travel/explore like other item messages); when all 4 slots are full, leaves it and posts `You see <part>.` |
 | `O` | map | toggle overclock (`st_overclock`, no time). On costs OC_ON_COST 4 energy (refused below it, `Not enough energy.`); off is free. While on: every player weapon hit deals +OC_DMG_BONUS 2, each turn costs upkeep, part wear and alarm (see `prt_tick`), `@` turns bright yellow (`A_PLAYER_OC`) and the status line shows `[OVERCLOCK]`. `z` refuses to rest while on. A new floor switches it off |
-| `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker) and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
+| `T` | map | toggle the threat overlay (`st_threat_on`; free action, off by default, kept across games in a session). When on, every visible walkable tile within a visible robot's attack range (`min(ET_RANGE, ET_SIGHT)` Chebyshev) and line of sight (`fov_los`) gets a magenta background, including `@`. Walls and closed doors block LOS; robots do not; non-attacking robots (Tinker), spoofed Watchers and unseen robots add nothing. Guardian strike zones and Sapper blasts still draw on top in red. |
 | `e` then `1`-`4` or `0` | map → equip | attach that carried part (`1`-`4`) or the part underfoot (`0`, `TIME_SWAP`, no free carried slot needed; swaps if its slots are full, placing a replaced part into a free carried slot or back onto the floor tile; ignored with nothing underfoot) |
 | `e`, `0`-`4`, then slot `1`-`8` | equip → equip slot | when all slots of that kind are full (2+ slots), pick which numbered slot to replace; other keys are ignored, `Esc` cancels |
 | `r` then `1`-`8` | map → remove | detach that slot into the inventory |
@@ -156,9 +156,9 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `<esc>` | any menu | cancel back to map mode |
 | `<lt>` | map | take the stairs up (on a `<` tile) |
 | `?` | map → help | help overlay page 1 (controls); `?` opens page 2, any other key closes |
-| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); any key closes (no game time passes) |
+| `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); `?` opens page 3 (part modifiers and floor systems, `MODE_HELP3`), any other key closes (no game time passes) |
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
-| any key / `Q` | title | start / quit |
+| `1`-`4` / any other key / `Q` | title | pick a chassis / start / quit |
 | any key / `Q` | end screen | play again / quit |
 | `l` / `L` | end screen | toggle between the run summary and the final loadout |
 
@@ -175,19 +175,19 @@ Static tables belong to their module: the part catalog is `prt_catalog` in parts
 the robot types are `act_types` in actors.ap.
 
 - **Map** `st_map: .zero MAP_SIZE` (64x24 = 1536 words), index `(y<<6)|x`, one T_* kind
-  per word (bits 0-3, rest 0). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
+  per word (read without a mask). Kinds: 0 T_ROCK (undug, blocks; `░` once seen), 1 T_FLOOR, 2 T_WALL,
   3 T_DOOR (closed: walkable, opaque; opens when entered, or smashed to T_RUBBLE by pure treads), 4 T_DOOR_OPEN, 5 T_STAIRS `<`,
-  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast). Written only by dungeon (`dun_set`).
+  6 T_RUBBLE (walkable, see-through; slows legs/wheels, crushed to T_FLOOR by pure treads, left behind by blasts and smashed doors), 7 T_FIXTURE (`st_fixtures`), 8 T_CANISTER (solid, see-through; bright-red `Θ`, `RK_CANISTER` = 30; detonates when hit by ranged fire or a blast), 9-18 hazards and power-circuit tiles ("Floor hazards", "Power circuit"). A kind is walkable iff `kind & 5` is not 0. Written only by dungeon (`dun_set`).
 - **FOV** `st_fov: .zero MAP_SIZE`, bits FOV_VISIBLE 1, FOV_KNOWN 2. Written only by fov.
-- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_COUNT` = 32. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3).
+- **Render map** `st_rmap: .zero MAP_SIZE`, placed immediately after `st_fov` (`st_rmap == st_fov + MAP_SIZE`; `render.ap` reads it at that fixed offset and `tests/unit/tile_kinds` asserts the layout). One `RK_*` render kind per tile: `0..7` = `T_*` kind, `RK_WALL0` (8) + 4-bit join mask for `T_WALL`, `RK_ACCENT_A` (24) / `RK_ACCENT_B` (25) for floor accents, `RK_FIX_SPENT` (26) for a `T_FIXTURE` with 0 `F_CHARGES`, `RK_BRK_A` / `RK_BRK_B` (34 / 35) for the power breaker, `RK_TERM` / `RK_TERM_OFF` (32 / 33) for terminals, `kind + RK_HAZ` (36-45) for kinds 9-18, `RK_COUNT` = 64. Written only by dungeon: `dun_rk_all` at the end of `dun_generate`, and refreshed by `dun_set` (only the changed tile when wall-joinability did not change, e.g. door open/close; otherwise the tile plus every wall in the surrounding 3×3). The browser client draws a sprite per render kind: give a new one a drawing in `server/web/sprites.js` (`server/test/web.test.js` checks).
 - **Rooms** `st_rooms` MAX_ROOMS 12 × ROOM_SIZE 4: RM_X, RM_Y (interior top-left), RM_W,
   RM_H; `st_room_count`, `st_start_room`; `st_stairs_x/y`.
-- **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 2: S_PART (id, 0 = empty), S_HP
+- **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
   (integrity). Slots 0-1 propulsion, 2 power, 3-5 weapon, 6-7 utility. **Inventory**
-  `st_inv` NUM_INV 4 × 2, same layout. Written only by parts.
-- **Part catalog** (static, parts.ap) PART_COUNT 26 × PART_SIZE 16: P_KIND, P_NAME
+  `st_inv` NUM_INV 4 × `SLOT_SIZE` 4, same layout. Written only by parts.
+- **Part catalog** (static, parts.ap) PART_COUNT 33 × PART_SIZE 16: P_KIND, P_NAME
   (string address), P_CELL (glyph|fg), P_MAXHP, P_TIER, P_COVER, then kind stats in
-  P_S0..P_S5 plus P_W_FX. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
+  P_S0..P_S5 plus P_W_FX, P_HEAT and P_COOL. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
   P_W_MELEE, P_W_FX (`WFX_*`). Propulsion: P_M_COST, P_M_EVADE, P_M_TYPE. Power:
   P_E_REGEN, P_E_CAP. Utility: P_U_TYPE, P_U_VALUE.
 - **Robot types** (static, actors.ap) ETYPE_COUNT 9 × ETYPE_SIZE 16: ET_NAME, ET_CELL,
@@ -195,9 +195,9 @@ the robot types are `act_types` in actors.ap.
   ET_DHI, ET_DROP (address of `count, id, id, ...`), ET_DROP_PCT, ET_SIGHT, ET_WEIGHT.
 - **Enemies** `st_enemies` MAX_ENEMIES 24 × ENEMY_SIZE 16: E_TYPE (0 = free), E_X,
   E_Y, E_HP, E_NEXT (next-act time), E_STATE (ES_IDLE/HUNT/FLEE), E_TX, E_TY,
-  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE), 10-15 spare for actors. Written by actors. Combat writes
+  E_ALERT, E_FLAGS (EF_SEEN/EF_ARMED/EF_BLOWN/EF_STUNNED/EF_REINF/EF_ALARMED/EF_ELITE/EF_SPOOF), 10-13 guardian state, E_SPOOF, 1 spare. Written by actors. Combat writes
   E_HP and frees records through `act_kill`.
-- **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 4: I_PART (0 = free), I_X, I_Y,
+- **Floor items** `st_items` MAX_ITEMS 32 × ITEM_SIZE 8: I_PART (0 = free), I_X, I_Y, I_MOD,
   I_HP. One item per tile. Written by items.
 - **Player** `st_px/st_py`, `st_ply_next` (TU), `st_core_hp` (0..CORE_MAX 40),
   `st_energy` (0..st_energy_max), regen/repair accumulators.
@@ -247,7 +247,7 @@ the robot types are `act_types` in actors.ap.
 | Intake Shafts | 3–1 | bright-white double-H / single-V (`═│`) | `·` white | bright cyan | green | gray `∙` grit / green `"` moss tufts |
 
 - **Robot wrecks (`st_wrecks`):** `act_kill` records each destroyed robot's `(E_X, E_Y)` in a 16-entry ring (`MAX_WRECKS` = 16, oldest overwritten, cleared with the floor in `act_clear`). Rendered as a dark-red `%` (`GL_WRECK|A_WRECK`) only on visible plain `T_FLOOR` tiles, beneath items, robots, and the player; stairs, doors, rubble, fixtures, and remembered tiles are unaffected.
-- **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions). That keeps wall joins current after door open/close, tread door-smashing, and Sapper blast breaches without extra work. A plain-ASCII fallback tile set is deliberately deferred to issue #13 (host-side glyph packs).
+- **Cost & scope:** per-frame render cost is unchanged; the new-floor frame rises from ~82K to ~154K instructions (`dun_rk_all`), well inside the 500K per-frame target. `dun_set` refreshes only the changed tile (~100 instructions) unless the tile enters or leaves the joinable set {`T_WALL`, `T_DOOR`, `T_DOOR_OPEN`}, in which case it also refreshes every wall in its 3×3 (~1K instructions). That keeps wall joins current after door open/close, tread door-smashing, and Sapper blast breaches without extra work. The game always writes CP437 cells; the ASCII and Unicode glyph packs and the high-contrast and colorblind palettes are applied by the host when it turns cells into terminal output (`tools/lib/display.js` `GLYPH_PACKS` / `PALETTES`; `play --glyphs PACK --palette NAME`; lobby keys `g` and `o`), so they cost no words and cannot change game state.
 
 ## Part catalog
 
@@ -283,8 +283,15 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 24 | Jolt Caster | weapon | 2 | 14 | 3 | 1-3, range 5, energy 3, acc 75, stun (`WFX_STUN`, once per action) |
 | 25 | Barrier Grid | utility shield | 2 | 12 | 1 | absorbs up to 3/hit (`SHIELD_COST` 2 energy/pt) |
 | 26 | Salvage Rig | utility salvage | 1 | 10 | 1 | +25% drop chance; drops at 75-100% integrity |
+| 27 | Thump Gun | weapon | 1 | 14 | 3 | 1-4, range 5, energy 3, acc 75, knockback |
+| 28 | Piston Ram | weapon melee | 2 | 26 | 4 | 4-7, energy 1, acc 80, knockback |
+| 29 | Rail Beam | weapon | 2 | 16 | 3 | 3-6, range 8, energy 5, acc 75, pierce |
+| 30 | Lance Array | weapon | 3 | 24 | 3 | 5-10, range 9, energy 8, acc 70, pierce |
+| 31 | Shock Baton | weapon melee | 1 | 16 | 3 | 1-4, energy 1, acc 80, EMP |
+| 32 | Arc Jammer | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
+| 33 | Signal Tap | utility hack | 1 | 10 | 1 | +25% terminal hack odds |
 
-Catalog id 27 (`PT_SCRAP`, `PART_ID_MAX` = 27) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (26), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
+Catalog id 34 (`PT_SCRAP`, `PART_ID_MAX` = 34) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (33), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
 
 See "v2 features" below for stun, barrier absorption, and salvage drop rules. Starting
 loadout: 2× Stub Legs, Cell Pack, Rivet Gun, Spark Prod. That gives move 100,
@@ -387,6 +394,9 @@ the field valid so the next rebuild clears it in full instead of using the visit
   distance value), or wanders.
 - **Fleeing:** hp below FLEE_PCT 25% of max puts any non-turret into ES_FLEE (steps
   away).
+- **Hazards:** the distance field stays unweighted. Among the steps that gain ground, a robot takes one
+  onto coolant or live conduit only when no safe neighbor gains any (`act_hz_pen`), and it never
+  wanders onto one.
 - **Movement rules:** no step onto the player, another enemy, or a non-walkable tile.
   Entering T_DOOR opens it.
 
@@ -416,11 +426,11 @@ the field valid so the next rebuild clears it in full instead of using the visit
 - **Robots:** have plain hp. At 0: "<Name> destroyed.", st_kills++, ET_DROP_PCT chance
   to drop one random part from ET_DROP at 50–100% integrity on its tile (or nearby),
   record freed.
-- **Score** = (10 − shallowest depth reached) × 100 + min(kills, 2876) × 10 + 50 × quiet
+- **Score** (plus the salvage contract's bonus, see "Salvage contract") = (10 − shallowest depth reached) × 100 + min(kills, 2806) × 10 + 50 × quiet
   floors, plus 1000 for reaching the surface and a fast-win bonus of max(0, 1500 − st_turn)
   on a win (winning sets `st_depth_best = 0`, so all 10 depths count; a quiet floor is any
   floor left via the stairs before a reinforcement wave arrives, `st_alarm_waves == 0`,
-  including climbing out of depth 1). Capping kills at `SCORE_KILL_CAP` = 2876 keeps the
+  including climbing out of depth 1). Capping kills at `SCORE_KILL_CAP` = 2806 keeps the
   worst-case total at 32,760 within signed 16-bit range.
 
 ## Memory budget (words)
@@ -435,14 +445,12 @@ the field valid so the next rebuild clears it in full instead of using the visit
 | other state | ~60 |
 | part catalog 26×16 + names, robot types 9×16 + names + drop lists | ~920 |
 | render depth-band tables 3 × 128 | 384 |
-| **measured total / budget.words** | **33,544 / 52000** |
+| **measured total / budget.words** | **42,454 / 52000** |
 
-WP0 skeleton: 8,510 words (7,211 of them state + display). Measured program size is
-33,544 words (+529 words for special rooms, up from 33,015; earlier milestone: 30,846
-words after depth-band tile sets, up from 28,690 on `main`, including 785 far-reference
-rewrites / +1,634 words; was 772 / +1,609, and 2,318 / +5,550 before fixing
+Measured with `build games/scrap --map` after issue #31; 9,631 of the words are state and display. 2,033
+far-reference rewrites cost 2,235 of them (a fix to
 `tools/lib/assemble.js`, where the upstream assembler emitted no word for an out-of-range
-instruction in pass 2, shifting later addresses and forcing needless far rewrites). In
+instruction in pass 2, brought that down from 5,550). In
 `actors`, `act_player_path` calls `act_bfs_release` before reusing the shared queue; the
 AI distance field stays valid and its next rebuild clears the whole field.
 
@@ -472,6 +480,7 @@ preserved.
 | src/fov.ap | fov_ | WP2 | visibility + memory, line of sight | fov_reset fov_update fov_visible fov_known fov_los | lcc-simulation |
 | src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_recycle_heal prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
 | src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_bar ui_score | lcc-text-graphics |
+| src/vfx.ap | vfx_ | WP5 | combat effect queue drawn by render | vfx_add vfx_ptile vfx_new_act vfx_clear vfx_tick | lcc-text-graphics |
 | src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_tile_cell | lcc-text-graphics |
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
@@ -503,6 +512,12 @@ and ≤ 500K on an action frame. Smoke test caps every frame at 1M.
 ranges gave only two values per game. `rng_range` takes the full 16-bit state
 (`rand` with min 0, max 0xFFFF) and scales its high byte: lo + (state>>8)×range>>8
 (ranges up to 256). A run is reproducible in the headless harness for a given `--clock`.
+
+In a versus race nothing else reads `millis` (only a play-again does), so the seed, the cells the
+server pokes before the first instruction (`st_race`, `st_race_depth`, `st_chassis`, `st_mods`,
+`st_dirty`) and the keys read in each frame decide the whole run, down to the last word of memory.
+Race replays rely on this (`tools/lib/replay.js`, `lccgame.js replay`): keep new code free of other
+outside input, and bring anything new the server pokes into the replay's `pokes`.
 
 Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 22) display
 `st_seed` as four uppercase hex digits (`Seed XXXX`). On the single-player title screen,
@@ -559,7 +574,7 @@ All three names fit `PART_NAME_MAX` (12 chars).
   dropped part rolls `rng_range(SALVAGE_HP_MIN..100)%` integrity instead of
   `DROP_HP_MIN..100`.
 - **Panel / Here / Look stat text:** Jolt Caster appends `S` to its weapon stats
-  (`1-3 r5 e3 S`), Barrier Grid shows `abs 3`, and Salvage Rig shows `drop +25%`.
+  (`1-3 r5 e3S`), Barrier Grid shows `abs 3`, and Salvage Rig shows `drop +25%`.
 
 ### Recycling (`R`, `MODE_RECYCLE`)
 
@@ -786,10 +801,210 @@ Pressing `<` on the stairs at depths 10..2 opens a deck prompt before ascending;
 
 Two fixed stairs guardians (`AI_GUARDIAN`, never random spawns: `ET_DLO`/`ET_DHI` 0, `ET_WEIGHT` 0) anchor the climb:
 
-- **Kiln Warden (`EN_KILN`, id 10, `K` bright red, depth 6 / `GUARD_DEPTH`):** 60 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 5, sight 8. Always drops one of the five tier-3 parts (`6, 8, 11, 17, 18`) at 100%. Depth-6 stairs stay unlocked: players and racers can slip past the Kiln Warden at the cost of its guaranteed tier-3 drop.
+- **Kiln Warden (`EN_KILN`, id 10, `K` bright red, depth 6 / `GUARD_DEPTH`):** 60 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 5, sight 8. Always drops one of the six tier-3 parts (`6, 8, 11, 17, 18, 30`) at 100%. Depth-6 stairs stay unlocked: players and racers can slip past the Kiln Warden at the cost of its guaranteed tier-3 drop.
 - **Hatch Warden (`EN_HATCH`, id 11, `H` bright cyan, depth 1):** 80 HP, 150 TU step, 100 TU attack, 5–9 strike damage, range 6, sight 9, no drop (the run ends upstairs).
 
 - **Spawning (`act_spawn_guardian`):** runs in `act_spawn_floor` after special-room guards and before normal floor spawns, placing the guardian on the first unoccupied `T_FLOOR` or `T_RUBBLE` neighbour of the stairs in fixed direction order (`N, NE, E, SE, S, SW, W, NW`) with no extra RNG beyond `act_spawn`'s `E_NEXT` roll.
 - **Behaviour (`AI_GUARDIAN`):** never flees and never wanders (idle holds position). On its first action at `≤` half `ET_HP`, it enters phase 2 (`E_PHASE = 1`) and posts `<Name> redlines! Faster strikes!` (`A_WARN`); the Hatch Warden also spawns up to `GUARD_ADDS` = 2 hunting `EF_REINF` Flits on free neighbouring tiles (no drops, no kill credit) and posts `Hatch Warden deploys Flits!` (`A_WARN`). When hunting and seeing the player within `ET_RANGE`, it marks a 3×3 strike zone centred on the player's tile (`E_SX`/`E_SY` = player tile, `E_STRIKE = 1`, posting `<Name> locks a strike! Get off the red tiles!` in `A_WARN`) and spends `GUARD_WINDUP` = 200 TU (`GUARD_WINDUP2` = 150 TU in phase 2). On its next action the strike lands (`cbt_strike`, spending `ET_ATK_TIME`): if the player is still within Chebyshev radius `GUARD_RADIUS` = 1 of `(E_SX, E_SY)`, they take `rng_range(ET_DMIN..ET_DMAX)` through `prt_damage` (never misses; Barrier applies; core death sets `st_death_cause = E_TYPE`); otherwise it posts `<Name>'s strike slams empty floor.` (`A_DIM`). Out of range (or out of sight while hunting), the guardian chases.
 - **Sealed surface hatch and gate switches (depth 1):** `st_hatch` tracks how many gate switches remain to unseal the exit. On depth 1, `dun_generate` places `SWITCH_COUNT` = 2 `FX_SWITCH` fixtures into the existing `st_fixtures` pool (records `1..2`, rather than adding a separate state pair) at the interior top-left corner `(RM_X, RM_Y)` of the last two rooms (highest room index first) that are not the start, stairs, or service-bay room. Pressing `<` on the depth-1 stairs while `st_hatch > 0` is refused at no time cost (`Hatch sealed. Destroy Hatch Warden or throw both switches.`). Pressing `a` on an unthrown gate switch spends `TIME_WAIT` (100 TU), refreshes its tile look, and decrements `st_hatch` (`act_hatch_open(0)`); destroying the Hatch Warden sets `st_hatch` to 0 immediately (`act_hatch_open(1)`), so weaponless runs can still escape. When `st_hatch` reaches 0, `dun_set` refreshes the stairs tile from `RK_HATCH` to normal `<` and posts `Surface hatch unsealed! Climb < to escape!` (`A_GOOD`).
 - **Rendering:** visible tiles of a marked strike zone get `A_STRIKE_BG` (`BG_RED`), drawn after the player so the danger area stays visible underfoot. Three new `st_rmap` render kinds (shared across bands): `RK_SWITCH` (bright-yellow `φ`, `Gate switch (ready)`), `RK_SWITCH_ON` (bright-green `φ`, `Gate switch (thrown)`), and `RK_HATCH` (bright-red `<`, `Surface hatch (sealed)`).
+
+## Roadmap features (issue #39)
+
+### Part modifiers
+
+A found part has a `MOD_PCT` (40%) chance to carry one modifier. `prt_mod_roll` picks it from a
+hash of the run seed, depth, tile and part id, so no RNG draw is added and race floors stay
+identical. The starting loadout is always plain.
+
+| Letter | Modifier | Found on | Effect |
+|---|---|---|---|
+| T | Tuned | propulsion, power, weapon | -10 TU per step / +1 regen / +1 min and max damage |
+| R | Reinforced | any | +30% max integrity, +1 cover |
+| B | Battered | any | -25% max integrity |
+| I | Insulated | weapon, armor | -1 energy per shot (min 1) / +1 damage reduction |
+| S | Stripped | propulsion | +5 evade, -25% max integrity, -1 cover (min 1) |
+| H | Hot-Wired | weapon | +2 max damage, +1 energy per shot |
+
+- The modifier word (`S_MOD` in slots and carried parts, `I_MOD` on the floor) keeps the `MOD_*`
+  id in bits 0-3 (`MOD_MASK`); higher bits are flags. Every transfer copies the whole word:
+  spawn, drop, pickup, attach, swap, detach.
+- `prt_mod_info` returns the effective catalog record: the catalog's own for a plain part, a
+  modified copy in the caller's buffer otherwise. Maximum integrity, cover and every stat are
+  read from it, so repair, recycling, bay value, previews and bars all scale.
+- Loadout, carried and replace rows show the letter after the name; Look, Here and messages show
+  the full name (`prt_full_name`). Help page 3 lists the letters.
+
+### Salvage contract
+
+Each run offers one optional contract: a tagged part lies on a target depth (7 to 4), and
+surfacing with it attached or carried pays 100 score per target depth (+400 to +700).
+
+- `contract.ap` (`con_roll`) picks part, depth and bonus from a hash of `st_seed`, so racers with
+  the same seed share the contract and the RNG stream does not move. The target is always above
+  the start depth; a sprint that starts on depth 1 has no contract.
+- The part carries `MOD_CONTRACT` (bit 4) in its modifier word. `con_update` runs after every
+  player action and looks for the tag in the loadout, the carried parts and on the floor. That
+  gives the state (`CON_FLOOR`, `CON_HELD`, `CON_LOST`) without tracking an index through pickup,
+  swap, detach, drop, bay, recycling, climbing or destruction.
+- The part may be attached and used; losing it in combat fails the contract.
+- Shown as a yellow `[C]` on panel rows and in the part's full name, in yellow on the map, as a
+  line on help page 3 and on the end screen (delivered or not delivered).
+
+### Starting chassis
+
+`st_chassis` (`CHASSIS_*`) picks one of four starting loadouts from `prt_chassis`: Standard Frame,
+Zipper Core (wheels and an Optic Mast, no Spark Prod), Anvil Rig (treads and a Scrap Plate, no
+Rivet Gun) and Bare Core (nothing attached). Keys 1-4 on the title pick it and stay on the title;
+any other key starts. The pick survives play again and is shown on the end screen's seed row.
+Versus races poke it from the lobby vote and ignore the title digits. It draws no RNG, so every
+chassis gets the same floors.
+
+### Race modifiers
+
+`st_mods` holds five flags, voted on in the versus lobby and poked before the game starts. The
+game never writes it; 0 is the normal game.
+
+| Flag | Letter | Effect |
+|---|---|---|
+| `RMOD_GLASS` | G | `st_core_max` is 20 instead of 40 (healing, repair and the climb bonus stop there) |
+| `RMOD_LOOT` | L | half the loose floor parts, rounded up (special rooms keep theirs); the count is halved after its draw |
+| `RMOD_NORECYCLE` | N | `R` is refused at no cost |
+| `RMOD_ALARM` | A | `st_alarm_mult` is 2: every alarm gain is doubled and the panel's turns to the next wave halve |
+| `RMOD_WHEELS` | W | the propulsion slots start with Caster Wheels, whatever the chassis |
+
+Maps and robots do not change with the flags. The active letters show after the Target header;
+the names show in a message at the start and on the end screen.
+
+### Weapon effects
+
+Six weapons (ids 27-32) use three new `P_W_FX` codes. The stat line shows one letter after the
+energy cost: `S` stun, `K` knockback, `P` pierce, `E` EMP.
+
+- **Knockback (`WFX_KNOCK`):** a hit pushes a surviving robot one tile along the attack, rounded to
+  one of 8 directions (`cbt_away`). A solid tile, a closed door or another robot stops it, and it
+  slams for `SLAM_DMG` (3) instead of moving. Turrets and guardians are anchored: no push, no slam.
+  The core ram uses the same push without slam damage.
+- **Pierce (`WFX_PIERCE`):** `cbt_pierce` walks the line of fire to the target and on in the same
+  direction to the weapon's range, up to the first opaque tile. Each robot on it is rolled near to
+  far with its own distance penalty. A canister past the target detonates and ends the beam.
+- **EMP (`WFX_EMP`):** a hit disarms a Sapper, and a Sapper destroyed by that hit does not explode.
+  A Watcher that has not raised the alarm yet never will. A survivor also acts `EMP_TU` (50) later,
+  sharing the once-per-action limit with stun (`EF_STUNNED`).
+- `cbt_player_fire` aims again for every weapon in the volley, because the last shot may have
+  pushed the target out of range, out of sight or behind a canister.
+- Drops: Scuttler (Shock Baton), Rifler (Thump Gun), Watcher (Arc Jammer), Bulwark (Piston Ram),
+  Stalker (Rail Beam), Kiln Warden (Lance Array).
+
+### Floor hazards
+
+Depths 9-1 place up to `HAZ_MAX` (3) hazard rooms (`dun_place_hazards`), each depth band with its own two
+kinds. A room hash decides, with no random numbers, so race floors stay identical. Depth 10 has none, and
+the start, stairs, bay and special rooms never get one.
+
+| Band | Tile | Look | Effect on whoever steps on it |
+|---|---|---|---|
+| Slag Vaults 9-8 | `T_COOLANT` pool | cyan `≈` | the step takes `COOLANT_TU` (50) longer; the player loses `COOLANT_DRAIN` (2) energy |
+| Slag Vaults 9-8 | `T_GRATE` line | white `┼` | becomes `T_BREACH` (red `▼`, solid, see-through) when stepped off |
+| Conduit Works 7-4 | `T_CONDUIT` line | yellow `≡` | `CONDUIT_DMG` (5), through Barrier and armor like any hit |
+| Conduit Works 7-4, Intake 3-1 | `T_GLASS` line | cyan `▒` | solid, but sight and shots pass; a blast shatters it to rubble |
+| Intake Shafts 3-1 | `T_MAGNET` plate | magenta `∩` | stepping next to it from 2 or more tiles away pulls you onto it |
+
+- **Both sides:** `ply_hz_moved` and `act_hz_moved` run after every step, robot knockback included. Hover
+  propulsion and Flits skim coolant and grating. Conduit kills count as yours and robots it hurts are not
+  alerted. `CAUSE_CONDUIT` names it on the end screen.
+- **Never a dead end:** lines cross a room over its shorter side (`dun_hz_cross`), start and end at solid wall
+  and leave one gap with walkable tiles around it. Someone who never touches conduit or grating can still
+  reach every tile, which `tests/unit/dungeon_seeds` checks with its own search.
+- **Automatic movement:** routes for travel, explore and go-to treat live conduit as a wall, and a run stops
+  in front of it with a message.
+
+### Power circuit
+
+Depths 9-1 hold one two-state circuit when it fits (about nine floors in ten):
+
+- **Shortcut gate** (red `╪` sealed, green `:` open): `dun_ci_ray` looks for a straight run of 1 to
+  `CIRC_GATE_MAX` (7) solid tiles between two floor tiles whose distances from the start differ by at least
+  `CIRC_GAIN_MIN` (10), never into a special room. The best one is carved and filled with gate tiles.
+- **Power strip** (gray `≡` dead, yellow `≡` live): a hazard line across another room.
+- **Breaker** (`ƒ`, `FX_BREAKER`): stands in the far corner of a third room, never the start or stairs room.
+  `a` flips it any number of times for `TIME_WAIT`. Route A keeps the gate sealed and the strip dead;
+  Route B opens the gate and makes the strip live conduit. Robots on the strip at that moment take the
+  shock. A robot standing in the open gate jams the breaker.
+
+`st_circ_pol`, `st_circ_n` and `st_circ_cells` (up to `CIRC_MAX` map indices) hold the state.
+`dun_toggle_circuit` flips every cell with `dun_set`, so sight and robot paths refresh on the same turn. Both
+states keep every safe tile reachable, so no pull of the breaker can lock the way up.
+### Terminals and hacking
+
+Depths 9-1 hold one or two terminals (cyan `⌂`, `FX_TERM`, gray once used) in the top-right interior corner of a
+room that is neither the start room nor special. Placement is a room hash (`dun_place_terminals`), no RNG draw.
+
+`a` on one opens `MODE_TERMINAL`. The message line shows the odds before anything is spent:
+`HACK_BASE` 45 + `HACK_DEPTH` 4 x depth + `st_hack`, at most 95 (81% at depth 9, 49% at depth 1; an attached
+Signal Tap adds 25). Each terminal gives one try and costs `TIME_WAIT`.
+
+| Key | On success |
+|---|---|
+| 1 Map scan | every tile that is not rock becomes `FOV_KNOWN` (`fov_reveal`); robots and parts stay hidden |
+| 2 Purge alarm | `st_alarm` - 150, not below 0 |
+| 3 Vault override | the vault's door opens, its room is mapped and its Watcher is spoofed (`ply_hk_open`) |
+| 4 Spoof Watcher | the nearest Watcher goes blind for `SPOOF_ACTIONS` 20 of its actions (`EF_SPOOF`, `E_SPOOF`) |
+
+A failed hack locks the terminal and adds `HACK_ALARM` 40 (x `st_alarm_mult`) to the alarm. An option with nothing
+to act on (whole floor mapped, silent alarm, no vault or one already open, no Watcher) is refused for free. Damage ends a spoof early: a spoofed
+Watcher is a way past, not a free kill. After a map scan `o` finds nothing left to explore; `;` then `t` travels.
+
+### Heat
+
+`st_heat` (0 to `HEAT_MAX` 30) is a second limit on fire: energy says how much a build can shoot, heat how fast.
+
+- **Gain** (`P_HEAT`, catalog offset 13): a ranged shot heats by its energy cost + 1, a melee swing by its energy
+  cost. Rim Wheels and a Lift Fan add 1 per step, a Grav Skimmer 2 (the hottest attached part counts,
+  `st_step_heat`). A step fills the bar but never overheats.
+- **Loss** (`prt_cool_turn`, every `TIME_TURN`): `st_cool` = `HEAT_COOL` 3 + `P_COOL` (offset 14) of the power parts
+  (Cell Pack 1, Arc Battery 2, Fusion Knot 4), plus `HEAT_IDLE` 3 for a turn in which nothing added heat.
+- **Overheat** (`prt_heat_check`): the volley that ends above 30 still lands in full, then the weapons vent. `st_vent` counts
+  `VENT_TURNS` 2 (the volley's own turn and one more): `f`
+  `F` are refused for free, a bump is a core ram.
+- The core row shows `Heat n/30` while warm (yellow from 15, red from 24) or `VENTING`. The equip preview shows `ht`
+  (weapon heat) where it fits and `co` (cooling). `z` rests until the heat is gone.
+
+One tier-1 gun never warms up with a Cell Pack attached, so early fights play as before. A Coil Lance with
+two Pulse Rifles adds 18 a volley: it overheats on the second one with a Cell Pack, on the third with a Fusion Knot.
+
+### Noise
+
+What the player does makes a noise (`st_noise`, `act_make_noise`: the loudest of the turn counts). Before the
+robots act, `act_hear` alerts every idle robot whose walking distance to the player (`act_dist`, 4-way steps
+around walls) is within the radius: it goes to look at that spot. Waiting, parts work and hacking are silent.
+
+| Noise | Radius | Made by |
+|---|---|---|
+| `NOISE_HOVER` | 2 | a step on hover |
+| `NOISE_STEP` | 3 | a step on legs, wheels, a mix or the bare core |
+| `NOISE_DOOR` | 5 | opening or closing a door |
+| `NOISE_MELEE` | 5 | a melee swing |
+| `NOISE_TREADS` | 6 | a step on treads |
+| `NOISE_SHOT` | 7 | a ranged shot, also +`ALARM_SHOT` (1) floor alarm |
+| `NOISE_LOUD` | 14 | a blast, or a shot of a weapon with `P_HEAT` >= `NOISE_LOUD_HEAT` (Coil Lance, Lance Array), +`ALARM_LOUD` (2) |
+
+- Walls and distance muffle, closed doors do not: robots walk through them, and the noise uses their path field.
+- Workers, turrets, guardians and spoofed Watchers do not react. Hunting robots keep their own target.
+- The radii are below the first proposal in issue #29 (4 / 7 / 9), lowered after scripted bot runs.
+
+### Combat effects
+
+`vfx.ap` queues what a turn did (`st_vfx`, up to `VFX_MAX` 8 records of kind and two map indices), and `ren_draw`
+paints it over the map on visible tiles, under the target and look cursors:
+
+| Event | Look | Queued by |
+|---|---|---|
+| `VFX_SHOT` / `VFX_SHOT_EN` | line glyphs in bright yellow (yours) or bright red (theirs) between shooter and target | `cbt_vfx_shot`, `cbt_enemy_attack` |
+| `VFX_BLAST` | 3x3 of `*`, yellow on red; robots and the player keep their glyph on yellow | `cbt_blast`, `cbt_strike` |
+| `VFX_HIT` | the struck tile on red | `cbt_damage_enemy`, `prt_damage` |
+| `VFX_PULSE` | the player on cyan: the barrier absorbed damage | `prt_damage` |
+
+- Effects stay up for `VFX_FRAMES` (3) frames of the normal loop, 150 ms, or until the next action. They add no
+  `sleep`, `present`, game time or random draw, so scripted frame counts and races are unchanged.
+- Identical events (a volley down one line) are queued once. A full queue drops the rest.

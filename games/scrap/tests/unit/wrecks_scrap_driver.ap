@@ -463,6 +463,7 @@ drv_bl_scrap:    .word -1
         .include "../../src/dungeon.ap"
         .include "../../src/fov.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/items.ap"
         .include "../../src/actors.ap"
         .include "../../src/combat.ap"

@@ -12,6 +12,9 @@ const { Store, dailySeed } = require('../store');
 const T = require('../text');
 
 const game = buildGame();
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-modes-'));
+process.on('exit', () => fs.rmSync(tempRoot, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(tempRoot, 'd'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
   const end = Date.now() + ms;
@@ -22,7 +25,7 @@ const conn = (name, fp = null) => ({ name, fp, rows: 31, cols: 100, colorMode: '
 const key = (room, m, s) => room.input(m, Buffer.from(s));
 const now = () => Date.UTC(2026, 10, 25, 12, 0);
 const date = '2026-11-25';
-const tmpStore = () => { const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-modes-')); return { dir, store: new Store(dir) }; };
+const tmpStore = () => { const dir = tempDir(); return { dir, store: new Store(dir) }; };
 
 // Ready up, check the racer's game at the start, then win and wait for the lobby.
 async function race(room, m, check) {

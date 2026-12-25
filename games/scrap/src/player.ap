@@ -17,7 +17,8 @@
 ;   MODE_BRACE  1-8 brace that loadout slot ('p'), Esc cancel
 ;   MODE_DROP   1-4 drop that inventory part, Esc cancel
 ;   MODE_HELP   '?' shows page 2 (MODE_HELP2), any other key closes
-;   MODE_HELP2  any key closes
+;   MODE_HELP2  '?' shows page 3 (MODE_HELP3), any other key closes
+;   MODE_HELP3  any key closes
 ;   MODE_QUIT   y / Y quits, any other key cancels
 ;   MODE_LOOK   vi-keys/arrows move cursor, Shift+vi moves eight tiles,
 ;               Tab or ] next robot, [ previous, f or Enter targets,
@@ -32,6 +33,7 @@
 ;   MODE_BAY_SLOT 1-8 pick a damaged attached part (st_bay_slot), Esc cancels
 ;   MODE_BAY_PART 1-4 feed that carried part to the bay to repair it, Esc cancels
 ;   MODE_DECK   1 Supply Deck / 2 Relay Deck: climb there; Esc stays, other keys and whole CSI sequences ignored
+;   MODE_TERMINAL 1 map scan, 2 purge alarm, 3 vault override, 4 spoof Watcher (ply_hack); Esc leaves
 ; Every action adds its TU cost to st_ply_next (ply_spend); main_turn then
 ; lets the world catch up. At most one action per frame: ply_handle stops
 ; draining after an action, so later keys wait for the next frame.
@@ -53,6 +55,10 @@
 ;;                   or MT_TREADS smashes it to T_RUBBLE with a message; T_RUBBLE: MT_TREADS crushes to T_FLOOR, MT_HOVER free, MT_WHEELS +RUBBLE_WHEELS, MT_LEGS/0 +RUBBLE_LEGS),
 ;;                   cost st_move_cost + surcharge, message naming any item/fixture on the new tile; with st_autopick and a free carried slot
 ;;                   the item is picked up instead (ply_pickup: + TIME_PICKUP). Blocked → PR_NONE, no time.
+;; ply_hz_moved      ()            -> r0=extra TU  floor hazards after a step from (ply_mv_ox, ply_mv_oy): collapse, magnet pull, coolant, conduit damage
+;; ply_breaker       ()            -> r0=PR_*  'a' on FX_BREAKER: refused while a robot stands in the open gate, else dun_toggle_circuit, shock robots on the live strip, TIME_WAIT
+;; ply_hack_odds     ()            -> r0=hack chance % here (HACK_BASE + HACK_DEPTH x depth + st_hack, <= HACK_MAX)
+;; ply_hack          r0=option 0-3 -> r0=PR_*  MODE_TERMINAL: spend the terminal's one try; success acts, failure adds HACK_ALARM. TIME_WAIT; nothing to act on → message, PR_NONE
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
 ;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry or unattachable PT_SCRAP → message, PR_NONE
@@ -83,17 +89,20 @@
         .define PLY_ST_MOVE_COST    19
 
 ; ---- internal helpers -------------------------------------------------------
-; ply_msg_part (r0=prefix_pstr, r1=part_id) -> posts "<prefix><part_name>."
+; ply_msg_part (r0=prefix_pstr, r1=part_id, r2=modifier word) -> posts "<prefix><part name with modifier>."
 ply_msg_part:
         push r0
+        push r1
         push lr
         bl ui_pmsg
         mov r0, r1
-        bl prt_name
+        mov r1, r2
+        bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_dot
         bl ui_pmsg_add
         pop lr
+        pop r1
         pop r0
         ret
         .pool
@@ -178,18 +187,14 @@ ply_handle_idle:
 ply_handle_stop:
         mov r1, AUTO_NONE
         str r1, r3, ST2_AUTO
-        ; Consume all bytes of an arrow; preserve a separate key after Esc.
+        ; Consume all bytes of an arrow or function key; preserve a separate key after Esc.
         mov r1, KEY_ESC
         cmp r0, r1
         brne ply_handle_none
-        nbain r1
-        mov r2, KEY_CSI
-        cmp r1, r2
-        brz ply_handle_arrow
+        bl ply_esc_seq
+        cmp r0, 0
+        brnz ply_handle_none
         st r1, ply_pushback
-        br ply_handle_none
-ply_handle_arrow:
-        nbain r1
 ply_handle_none:
         mov r0, PR_NONE
 ply_handle_out:
@@ -197,6 +202,45 @@ ply_handle_out:
         pop r3
         pop r2
         pop r1
+        ret
+
+; What follows an ESC just read: r0 = 0 nothing or a key of its own (in r1), else a whole sequence was read:
+; r0 = KEY_ARR_* for an arrow (ESC [ A or ESC O A), another nonzero value for any other key (Shift+Up =
+; ESC [ 1 ; 2 A, F12 = ESC [ 2 4 ~, F1 = ESC O P or ESC [ [ A), so none of its bytes is ever taken for a key.
+ply_esc_seq:
+        push r2
+        nbain r1
+        mov r2, KEY_CSI
+        cmp r1, r2
+        brz ply_es_csi
+        mov r0, 0
+        mov r2, 'O'
+        cmp r1, r2
+        brnz ply_es_ret
+        nbain r0                ; 0: Esc, then the key O
+        br ply_es_ret
+ply_es_csi:
+        nbain r0
+        cmp r0, r2
+        brz ply_es_linux
+        mov r2, 0x3F
+        cmp r0, r2
+        brgt ply_es_ret
+ply_es_lp:
+        mov r2, 0x20            ; parameter bytes: read on to the final byte
+        cmp r0, r2
+        brlt ply_es_other
+        nbain r0
+        mov r2, 0x3F
+        cmp r0, r2
+        brgt ply_es_other
+        br ply_es_lp
+ply_es_linux:
+        nbain r0
+ply_es_other:
+        mov r0, 1
+ply_es_ret:
+        pop r2
         ret
 
 ; ---- key dispatch by st_mode ------------------------------------------------
@@ -208,40 +252,27 @@ ply_key:
         push lr
         lea r4, st_game_state
 
-        ; Handle ESC / CSI arrow sequences first in any mode
+        ; Handle ESC and arrow sequences first in any mode
         mov r1, KEY_ESC
         cmp r0, r1
         brnz ply_k_modes
-        nbain r1
-        mov r2, KEY_CSI
-        cmp r1, r2
-        brnz ply_k_esc
-        ; Arrow sequence: ESC '[' <code>
-        nbain r2
+        bl ply_esc_seq
+        mov r2, r0
+        cmp r2, 0
+        brz ply_k_esc
         ldr r3, r4, PLY_ST_MODE
         cmp r3, MODE_HELP
         brz ply_k_cancel
         mov r1, MODE_HELP2
         cmp r3, r1
         brz ply_k_cancel
+        mov r1, MODE_HELP3
+        cmp r3, r1
+        brz ply_k_cancel
         cmp r3, MODE_LOG
         brz ply_k_cancel
         cmp r3, MODE_QUIT
         brz ply_k_cancel
-        cmp r3, MODE_EQUIP_SLOT
-        brz ply_k_deck_csi
-        cmp r3, MODE_DECK
-        brnz ply_k_arr_code
-ply_k_deck_csi:                 ; deck prompt: read the whole sequence (parameter bytes 0x20..0x3F, then the
-        mov r1, 0x20            ; final byte) so a digit inside it (Shift+Up = ESC [ 1 ; 2 A) never picks a deck
-        cmp r2, r1
-        brlt ply_k_none
-        mov r1, 0x3F
-        cmp r2, r1
-        brgt ply_k_none
-        nbain r2
-        br ply_k_deck_csi
-ply_k_arr_code:
         ; KEY_ARR_UP..LEFT are contiguous 65..68
         mov r1, KEY_ARR_UP
         sub r2, r2, r1
@@ -296,6 +327,15 @@ ply_k_help:
         cmp r0, r1
         brnz ply_k_cancel
         mov r1, MODE_HELP2
+        str r1, r4, PLY_ST_MODE
+        br ply_k_none
+
+; ---- MODE_HELP2: '?' turns to page 3 (MODE_HELP3), any other key closes ------
+ply_k_help2:
+        mov r1, KEY_HELP
+        cmp r0, r1
+        brnz ply_k_cancel
+        mov r1, MODE_HELP3
         str r1, r4, PLY_ST_MODE
         br ply_k_none
 
@@ -358,6 +398,10 @@ ply_k_bay_part:
 ply_k_deck:
         mov r2, 2               ; 1 Supply, 2 Relay
         lea r3, ply_deck
+        br ply_k_digit
+ply_k_terminal:
+        mov r2, 4
+        lea r3, ply_hack
         br ply_k_digit
 ply_k_toggle:
         mov r2, NUM_WEAP
@@ -608,6 +652,15 @@ ply_km_mlp:
         br ply_km_mlp
 ply_km_mset:
         ldr r1, r3, 1
+        cmp r1, MODE_RECYCLE
+        brnz ply_km_mgo
+        ld r0, st_mods          ; no recycling in this race: no menu
+        and r0, r0, RMOD_NORECYCLE
+        brz ply_km_mgo
+        lea r0, ply_s_ry_off
+        bl ui_pmsg
+        br ply_k_none
+ply_km_mgo:
         str r1, r4, PLY_ST_MODE
         bl ply_floor_load       ; '0' in MODE_EQUIP / MODE_RECYCLE picks the part underfoot
         br ply_k_none
@@ -976,6 +1029,8 @@ ply_close_shut:
         mov r0, r2
         mov r2, T_DOOR
         bl dun_set
+        mov r0, NOISE_DOOR
+        bl act_make_noise
         lea r0, ply_s_door_closed
         bl ui_pmsg
         mov r0, TIME_CLOSE
@@ -1173,7 +1228,13 @@ ply_auto_check_hostile:
         br ply_auto_stop_msg
 ply_auto_rest_alarm:
         ld r0, st_alarm         ; rest never sleeps into a reinforcement wave
-        mov r1, ALARM_MAX-REST_WAVE_TURNS
+        mov r1, REST_WAVE_TURNS ; points per turn: st_alarm_mult
+        push r2
+        ld r2, st_alarm_mult
+        mul r1, r2
+        mov r2, ALARM_MAX
+        sub r1, r2, r1
+        pop r2
         cmp r0, r1
         brlt ply_auto_valid
         lea r0, ply_s_wave_due
@@ -1397,18 +1458,21 @@ ply_rest_done:
         ld r1, st_energy_max
         cmp r0, r1
         brlt ply_rest_pending
+        ld r0, st_heat
+        cmp r0, 0
+        brnz ply_rest_pending
         ld r0, st_repair_turns
         cmp r0, 0
         brz ply_rest_full
         ld r0, st_core_hp
-        mov r1, CORE_MAX
+        ld r1, st_core_max
         cmp r0, r1
         brlt ply_rest_pending
         lea r2, st_slots
         mov r3, NUM_SLOTS
 ply_rest_slot:
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_rest_next
         ldr r0, r0, P_MAXHP
@@ -1470,6 +1534,19 @@ ply_mv_walk:
         mov r0, r2
         mov r1, r3
         bl dun_get
+        cmp r0, T_CONDUIT       ; automatic steps stop short of live conduit
+        brnz ply_mv_step
+        ld r1, st_auto
+        cmp r1, AUTO_NONE
+        brz ply_mv_step
+        lea r0, ply_s_conduit
+        bl ui_pmsg
+        br ply_mv_blocked
+ply_mv_step:
+        ldr r1, r4, PLY_ST_PX
+        st r1, ply_mv_ox
+        ldr r1, r4, PLY_ST_PY
+        st r1, ply_mv_oy
         str r2, r4, PLY_ST_PX
         str r3, r4, PLY_ST_PY
         mov r1, r3              ; r1 = ny
@@ -1484,6 +1561,8 @@ ply_mv_walk:
         bre ply_mv_smash_door
         mov r2, T_DOOR_OPEN
         bl dun_set              ; opens door and bumps st_map_ver
+        mov r0, NOISE_DOOR
+        bl act_make_noise
         br ply_mv_item
 ply_mv_smash_door:
         mov r2, T_RUBBLE
@@ -1531,9 +1610,15 @@ ply_mv_item:
         cmp r0, 0
         brz ply_mv_spend
         lea r0, ply_s_bay_here
-        cmp r1, FX_SWITCH
-        brnz ply_mv_fixmsg
+        cmp r1, FX_BAY
+        brz ply_mv_fixmsg
         lea r0, ply_s_sw_here
+        cmp r1, FX_SWITCH
+        brz ply_mv_fixmsg
+        lea r0, ply_s_term_here
+        cmp r1, FX_TERM
+        brz ply_mv_fixmsg
+        lea r0, ply_s_brk_here
 ply_mv_fixmsg:
         bl ui_pmsg
         br ply_mv_spend
@@ -1547,6 +1632,7 @@ ply_mv_item2:
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r1, r1, r0
+        ldr r2, r1, I_MOD
         ldr r1, r1, I_PART
         cmp r1, PART_NONE
         brz ply_mv_spend
@@ -1563,6 +1649,19 @@ ply_mv_see:
         bl ply_msg_part
 
 ply_mv_spend:
+        ld r1, st_mtype
+        mov r0, NOISE_HOVER
+        cmp r1, MT_HOVER
+        bre ply_mv_noise
+        mov r0, NOISE_TREADS
+        cmp r1, MT_TREADS
+        bre ply_mv_noise
+        mov r0, NOISE_STEP
+ply_mv_noise:
+        bl act_make_noise
+        bl prt_step_heat
+        bl ply_hz_moved         ; r0 = extra TU
+        add r3, r3, r0
         ldr r0, r4, PLY_ST_MOVE_COST
         add r0, r0, r3
         bl ply_act
@@ -1579,6 +1678,420 @@ ply_mv_ret:
         ret
         .pool
 
+; ---- floor hazards under the player -------------------------------------------
+; ply_hz_moved () -> r0 = extra TU for the step from (ply_mv_ox, ply_mv_oy) to (st_px, st_py):
+; grating left behind collapses, a magnet plate may pull the player on (if no robot is there),
+; coolant costs COOLANT_TU and COOLANT_DRAIN energy, live conduit deals CONDUIT_DMG.
+; MT_HOVER skims coolant and grating.
+ply_mv_ox:      .word 0
+ply_mv_oy:      .word 0
+ply_hz_moved:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ld r4, st_mtype
+        cmp r4, MT_HOVER
+        bre ply_hz_pull
+        ld r0, ply_mv_ox
+        ld r1, ply_mv_oy
+        bl dun_hz_leave
+        cmp r0, 0
+        brz ply_hz_pull
+        lea r0, ply_s_grate
+        bl ui_pmsg
+ply_hz_pull:
+        ld r0, st_px
+        ld r1, st_py
+        ld r2, ply_mv_ox
+        ld r3, ply_mv_oy
+        bl dun_hz_pull
+        cmp r0, 0
+        brn ply_hz_tile
+        mov r2, r0
+        mov r3, r1
+        bl act_at
+        cmp r0, 0
+        brn ply_hz_drag
+        br ply_hz_tile
+ply_hz_drag:
+        st r2, st_px
+        st r3, st_py
+        lea r0, ply_s_magnet
+        bl ui_pmsg
+ply_hz_tile:
+        ld r0, st_px
+        ld r1, st_py
+        bl dun_get
+        cmp r0, T_CONDUIT
+        bre ply_hz_zap
+        cmp r0, T_COOLANT
+        brnz ply_hz_none
+        cmp r4, MT_HOVER
+        bre ply_hz_none
+        ld r0, st_energy
+        sub r0, r0, COOLANT_DRAIN
+        brn ply_hz_dry
+        br ply_hz_drain
+ply_hz_dry:
+        mov r0, 0
+ply_hz_drain:
+        st r0, st_energy
+        ld r0, ply_mv_ox        ; one message per dip
+        ld r1, ply_mv_oy
+        bl dun_get
+        cmp r0, T_COOLANT
+        bre ply_hz_cost
+        lea r0, ply_s_coolant
+        bl ui_pmsg
+ply_hz_cost:
+        mov r0, COOLANT_TU
+        br ply_hz_ret
+ply_hz_zap:
+        mov r0, CONDUIT_DMG
+        lea r1, ply_s_conduit_n
+        mov r2, CAUSE_CONDUIT
+        bl cbt_env_hit
+ply_hz_none:
+        mov r0, 0
+ply_hz_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+        .pool
+
+; ply_breaker (r1 = 0) : 'a' on an FX_BREAKER -> r0=PR_*. Refused while a robot stands in the open
+; gate; otherwise dun_toggle_circuit, then every robot on the strip takes the shock.
+ply_breaker:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r3, 0
+ply_brk_chk:
+        ld r0, st_circ_n
+        cmp r3, r0
+        brlt ply_brk_cell
+        br ply_brk_flip
+ply_brk_cell:
+        lea r1, st_circ_cells
+        add r1, r1, r3
+        ldr r2, r1, 0
+        add r3, r3, 1
+        mov r1, r2
+        srl r1, MAP_SHIFT
+        mov r0, MAP_XMASK
+        and r0, r2, r0
+        mov r4, r0
+        bl dun_get
+        cmp r0, T_GATE_OPEN
+        brnz ply_brk_chk
+        mov r0, r4
+        bl act_at
+        cmp r0, 0
+        brn ply_brk_chk
+        lea r0, ply_s_brk_jam
+        bl ply_fail_msg
+        br ply_brk_ret
+ply_brk_flip:
+        bl dun_toggle_circuit
+        ld r0, st_px            ; refresh the breaker's look
+        ld r1, st_py
+        mov r2, T_FIXTURE
+        bl dun_set
+        lea r0, ply_s_brk_a
+        ld r1, st_circ_pol
+        cmp r1, 0
+        brz ply_brk_msg
+        lea r0, ply_s_brk_b
+ply_brk_msg:
+        bl ui_pmsg
+        mov r3, 0
+        lea r4, st_enemies
+ply_brk_rob:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_NONE
+        brz ply_brk_rnext
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        bl dun_get
+        cmp r0, T_CONDUIT
+        brnz ply_brk_rnext
+        bl ply_brk_struck
+        cmp r0, 0
+        brz ply_brk_rnext
+        mov r0, r3
+        bl act_zap
+ply_brk_rnext:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        add r3, r3, 1
+        mov r0, MAX_ENEMIES
+        cmp r3, r0
+        brlt ply_brk_rob
+        mov r0, TIME_WAIT
+        bl ply_act
+ply_brk_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+; internal: (r4=enemy record) -> r0=1 if it stands on a circuit cell
+ply_brk_struck:
+        push r1
+        push r2
+        push r3
+        ldr r0, r4, E_Y
+        sll r0, MAP_SHIFT
+        ldr r1, r4, E_X
+        or r0, r1
+        lea r2, st_circ_cells
+        ld r3, st_circ_n
+ply_bk_lp:
+        sub r3, r3, 1
+        brn ply_bk_no
+        ldr r1, r2, 0
+        add r2, r2, 1
+        cmp r0, r1
+        brnz ply_bk_lp
+        mov r0, 1
+        br ply_bk_ret
+ply_bk_no:
+        mov r0, 0
+ply_bk_ret:
+        pop r3
+        pop r2
+        pop r1
+        ret
+        .pool
+; ---- terminals (FX_TERM) ----------------------------------------------------
+; ply_hack_odds () -> r0 = chance % of a hack at st_depth with the attached Signal Tap
+ply_hack_odds:
+        push r1
+        ld r0, st_depth
+        mov r1, HACK_DEPTH
+        mul r0, r1
+        mov r1, HACK_BASE
+        add r0, r0, r1
+        ld r1, st_hack
+        add r0, r0, r1
+        mov r1, HACK_MAX
+        cmp r0, r1
+        brlt ply_ho_ret
+        mov r0, r1
+ply_ho_ret:
+        pop r1
+        ret
+
+; ply_hack (r0 = option 0-3, MODE_TERMINAL) -> r0=PR_*. A command with nothing to act on is refused
+; and costs nothing; otherwise the terminal's one try is spent, win or lose.
+ply_hack:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r4, r0              ; option
+        mov r3, -1              ; its target: vault room or Watcher index
+        cmp r4, 1
+        brlt ply_hk_chk1
+        brgt ply_hk_chk34
+        ld r0, st_alarm
+        cmp r0, 0
+        brp ply_hk_roll
+        lea r0, ply_s_hk_quiet
+        br ply_hk_fail
+ply_hk_chk1:
+        mov r0, 0
+        bl fov_reveal           ; anything left to learn?
+        cmp r0, 0
+        brnz ply_hk_roll
+        lea r0, ply_s_hk_known
+        br ply_hk_fail
+ply_hk_chk34:
+        cmp r4, 2
+        brgt ply_hk_chk4
+        lea r1, st_specials
+        ldr r0, r1, SP_KIND
+        ldr r3, r1, SP_ROOM
+        lea r2, ply_s_hk_novault
+        cmp r0, SK_VAULT        ; only record 0 is ever a vault
+        brne ply_hk_novault
+        push r3
+        push r4
+        mov r0, 0
+        bl ply_hk_open          ; a dry run: is its door still shut?
+        pop r4
+        pop r3
+        cmp r0, 0
+        brnz ply_hk_roll
+        lea r2, ply_s_hk_vopen
+ply_hk_novault:
+        mov r0, r2
+        br ply_hk_fail
+ply_hk_chk4:
+        bl act_near_watcher
+        mov r3, r0
+        cmp r3, -1
+        brnz ply_hk_roll
+        lea r0, ply_s_hk_nowatch
+ply_hk_fail:
+        bl ply_fail_msg
+        br ply_hk_ret
+ply_hk_roll:
+        ld r0, st_px
+        ld r1, st_py
+        bl dun_fix_at
+        mov r2, 0
+        str r2, r0, F_CHARGES
+        ld r0, st_px
+        mov r2, T_FIXTURE
+        bl dun_set              ; used look
+        bl ply_hack_odds
+        mov r2, r0
+        mov r0, 1
+        mov r1, 100
+        bl rng_range
+        cmp r0, r2
+        brgt ply_hk_lost
+        cmp r4, 1
+        brlt ply_hk_scan
+        bre ply_hk_purge
+        cmp r4, 2
+        bre ply_hk_vault
+        mov r0, r3
+        bl act_spoof
+        lea r0, ply_s_hk_spoof
+        br ply_hk_won
+ply_hk_scan:
+        mov r0, 1
+        bl fov_reveal
+        lea r0, ply_s_hk_scan
+        br ply_hk_won
+ply_hk_purge:
+        ld r0, st_alarm
+        mov r1, HACK_PURGE
+        sub r0, r0, r1
+        brp ply_hk_pset
+        mov r0, 0
+ply_hk_pset:
+        st r0, st_alarm
+        lea r0, ply_s_hk_purge
+        br ply_hk_won
+ply_hk_vault:
+        mov r0, 1
+        bl ply_hk_open
+        lea r0, ply_s_hk_vault
+ply_hk_won:
+        bl ui_pmsg
+        mov r0, A_GOOD>>8
+        br ply_hk_done
+ply_hk_lost:
+        mov r0, HACK_ALARM
+        ld r1, st_alarm_mult
+        mul r0, r1
+        ld r1, st_alarm
+        add r0, r0, r1
+        st r0, st_alarm
+        lea r0, ply_s_hk_lost
+        bl ui_pmsg
+        mov r0, A_BAD>>8
+ply_hk_done:
+        sll r0, 8
+        bl ui_msg_attr
+        mov r0, TIME_WAIT
+        bl ply_act
+ply_hk_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; internal: (r3 = vault room index, r0 = 1) open its door, map the room and its walls, spoof the Watchers inside;
+; r0 = 0: change nothing. -> r0 = 1 if a door of the room was shut. Clobbers r1-r4.
+ply_hk_open:
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 5
+        str r0, fp, -4          ; do it?
+        mov r0, 0
+        str r0, fp, -5          ; a door was shut
+        lea r4, st_rooms
+        sll r3, ROOM_SHIFT
+        add r4, r4, r3
+        ldr r0, r4, RM_X
+        sub r1, r0, 1
+        str r1, fp, -1          ; x0 (wall)
+        ldr r1, r4, RM_W
+        add r0, r0, r1
+        str r0, fp, -2          ; x1 (wall)
+        ldr r1, r4, RM_Y
+        ldr r2, r4, RM_H
+        add r2, r2, r1
+        str r2, fp, -3          ; y1 (wall)
+        sub r1, r1, 1
+ply_ho_row:
+        ldr r4, fp, -1
+ply_ho_col:
+        mov r0, r4
+        bl dun_get
+        ldr r2, fp, -4
+        cmp r0, T_DOOR
+        brnz ply_ho_known
+        mov r0, 1
+        str r0, fp, -5
+        cmp r2, 0
+        brz ply_ho_next
+        mov r0, r4
+        mov r2, T_DOOR_OPEN
+        bl dun_set
+        mov r2, 1
+ply_ho_known:
+        cmp r2, 0
+        brz ply_ho_next
+        mov r0, r4
+        bl fov_mark_known
+        mov r0, r4
+        bl act_at
+        cmp r0, 0
+        brn ply_ho_next
+        mov r3, r0
+        sll r3, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r3, r3, r2
+        ldr r2, r3, E_TYPE
+        cmp r2, EN_WATCHER
+        brnz ply_ho_next
+        bl act_spoof
+ply_ho_next:
+        add r4, r4, 1
+        ldr r2, fp, -2
+        cmp r4, r2
+        brgt ply_ho_eol
+        br ply_ho_col
+ply_ho_eol:
+        add r1, r1, 1
+        ldr r2, fp, -3
+        cmp r1, r2
+        brgt ply_ho_out
+        br ply_ho_row
+ply_ho_out:
+        ldr r0, fp, -5
+        mov sp, fp
+        pop fp
+        pop lr
+        ret
+        .pool
 ; ---- action time cost -------------------------------------------------------
 ply_spend:
         push r1
@@ -1596,6 +2109,7 @@ ply_pickup:
         push r1
         push r2
         push r3
+        push r4
         push lr
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
@@ -1608,11 +2122,14 @@ ply_pickup:
         lea r1, st_items
         add r1, r1, r0
         ldr r0, r1, I_PART
+        ldr r4, r1, I_MOD       ; r4 = modifier word
         ldr r1, r1, I_HP
         mov r3, r0              ; r3 = part id
         bl prt_inv_add
         cmp r0, 0
         brn ply_pk_full
+        mov r1, r4
+        bl prt_inv_mod
         mov r0, r2
         bl itm_remove
         ld r0, st_stat_salvaged
@@ -1620,6 +2137,7 @@ ply_pickup:
         st r0, st_stat_salvaged
         lea r0, ply_s_picked
         mov r1, r3
+        mov r2, r4
         bl ply_msg_part
         mov r0, TIME_PICKUP
         bl ply_act
@@ -1633,6 +2151,7 @@ ply_pk_full:
         bl ply_fail_msg
 ply_pk_ret:
         pop lr
+        pop r4
         pop r3
         pop r2
         pop r1
@@ -1695,9 +2214,12 @@ ply_eq_have:
         sll r0, SLOT_SHIFT
         lea r1, st_slots
         add r1, r1, r0
+        push r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
         lea r0, ply_s_attached
         bl ply_msg_part
+        pop r2
         mov r0, TIME_SWAP
         bl ply_act
         br ply_eq_ret
@@ -1761,9 +2283,12 @@ ply_remove:
         sll r0, SLOT_SHIFT
         lea r1, st_inv
         add r1, r1, r0
+        push r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
         lea r0, ply_s_removed
         bl ply_msg_part
+        pop r2
         mov r0, TIME_SWAP
         bl ply_act
         br ply_rm_ret
@@ -1818,14 +2343,16 @@ ply_brace:
         sll r0, SLOT_SHIFT
         lea r1, st_slots
         add r1, r1, r0
-        ldr r1, r1, S_PART
-        cmp r1, PART_NONE
+        ldr r0, r1, S_PART
+        cmp r0, PART_NONE
         brz ply_br_empty
         mov r0, BRACE_COST
         bl prt_spend_energy
         cmp r0, 0
         brz ply_br_noen
         st r2, st_brace_slot
+        ldr r2, r1, S_MOD
+        ldr r1, r1, S_PART
         lea r0, ply_s_braced
         bl ply_msg_part
         mov r0, TIME_BRACE
@@ -1852,6 +2379,7 @@ ply_floor_load:
         push r0
         push r1
         push r2
+        push r3
         push lr
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
@@ -1860,17 +2388,22 @@ ply_floor_load:
         st r0, ply_floor_item
         mov r1, PART_NONE
         mov r2, 0
+        mov r3, MOD_NONE
         cmp r0, 0
         brn ply_fl_set
         sll r0, ITEM_SHIFT
         lea r1, st_items
         add r2, r1, r0
         ldr r1, r2, I_PART
+        ldr r3, r2, I_MOD
         ldr r2, r2, I_HP
 ply_fl_set:
         mov r0, INV_FLOOR
         bl prt_inv_set
+        mov r1, r3
+        bl prt_inv_mod
         pop lr
+        pop r3
         pop r2
         pop r1
         pop r0
@@ -1904,13 +2437,20 @@ ply_floor_settle:
         mov r0, r2
         mov r1, r3
         bl prt_inv_add
+        lea r1, st_inv
+        ldr r1, r1, INV_FLOOR*SLOT_SIZE+S_MOD
         cmp r0, 0
-        brp ply_fs_clear
-        brz ply_fs_clear
+        brn ply_fs_place
+        bl prt_inv_mod
+        br ply_fs_clear
+ply_fs_place:
         lea r1, st_game_state
         ldr r0, r1, PLY_ST_PX
         ldr r1, r1, PLY_ST_PY
         bl itm_place            ; the tile was just freed
+        lea r1, st_inv
+        ldr r1, r1, INV_FLOOR*SLOT_SIZE+S_MOD
+        bl itm_set_mod
 ply_fs_clear:
         mov r0, INV_FLOOR
         bl prt_inv_clear
@@ -1951,10 +2491,18 @@ ply_dr_in:
         bl itm_place
         cmp r0, 0
         brn ply_dr_noroom
+        mov r3, r4
+        sll r3, SLOT_SHIFT
+        lea r1, st_inv
+        add r3, r3, r1
+        ldr r1, r3, S_MOD
+        bl itm_set_mod
         mov r0, r4
         bl prt_inv_clear
-        lea r0, ply_s_dropped
+        mov r0, r1
         mov r1, r2
+        mov r2, r0
+        lea r0, ply_s_dropped
         bl ply_msg_part
         mov r0, TIME_DROP
         bl ply_act
@@ -1987,16 +2535,24 @@ ply_recycle:
         sll r1, SLOT_SHIFT
         lea r2, st_inv
         add r1, r1, r2
+        ldr r2, r1, S_MOD
         ldr r1, r1, S_PART
+        push r2
         bl prt_recycle
-        cmp r0, 0
-        brz ply_ry_empty
-        brn ply_ry_full
         mov r2, r0              ; HP restored
+        pop r0                  ; modifier word
+        cmp r2, 0
+        brz ply_ry_empty
+        cmp r2, -2
+        brz ply_ry_off
+        cmp r2, 0
+        brn ply_ry_full
+        push r0
         lea r0, ply_s_recycled
         bl ui_pmsg
         mov r0, r1
-        bl prt_name
+        pop r1
+        bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_core_gain
         bl ui_pmsg_add
@@ -2009,6 +2565,9 @@ ply_recycle:
         br ply_ry_ret
 ply_ry_empty:
         lea r0, ply_s_noinv
+        br ply_ry_fail
+ply_ry_off:
+        lea r0, ply_s_ry_off
         br ply_ry_fail
 ply_ry_full:
         lea r0, ply_s_core_full
@@ -2080,11 +2639,17 @@ ply_fire:
         ldr r0, r2, PLY_ST_TARGET
         cmp r0, 0
         brn ply_fr_notgt
+        ld r1, st_vent
+        cmp r1, 0
+        brnz ply_fr_vent
         bl cbt_player_fire      ; r0 = >0 fired, -1 low energy, 0 nothing
         cmp r0, 0
         brp ply_fr_ok
         brn ply_fr_noenergy
         lea r0, ply_s_nofire
+        br ply_fr_fail
+ply_fr_vent:
+        lea r0, ply_s_vent
         br ply_fr_fail
 ply_fr_noenergy:
         lea r0, ply_s_noenergy
@@ -2177,6 +2742,10 @@ ply_bay_start:
         ldr r1, r0, F_TYPE
         cmp r1, FX_SWITCH
         bre ply_bs_switch
+        cmp r1, FX_BREAKER
+        bre ply_bs_breaker
+        cmp r1, FX_TERM
+        bre ply_bs_term
         cmp r1, FX_BAY
         brnz ply_bs_none
         ldr r1, r0, F_CHARGES
@@ -2186,8 +2755,8 @@ ply_bay_start:
         lea r2, st_slots
         mov r3, NUM_SLOTS
 ply_bs_slot:
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_bs_snext
         ldr r0, r0, P_MAXHP
@@ -2245,6 +2814,26 @@ ply_bs_sw_act:
         mov r0, TIME_WAIT
         bl ply_act
         br ply_bs_ret
+ply_bs_term:
+        ldr r1, r0, F_CHARGES
+        cmp r1, 0
+        brz ply_bs_term_off
+        mov r1, MODE_TERMINAL
+        st r1, st_mode
+        lea r0, ply_s_term_odds
+        bl ui_pmsg
+        bl ply_hack_odds
+        bl ui_msg_addn
+        lea r0, ply_s_term_odds2
+        bl ui_pmsg_add
+        mov r0, PR_NONE
+        br ply_bs_ret
+ply_bs_term_off:
+        lea r0, ply_s_term_off
+        br ply_bs_fail
+ply_bs_breaker:
+        bl ply_breaker
+        br ply_bs_ret
 ply_bs_thrown:
         lea r0, ply_s_sw_done
         br ply_bs_fail
@@ -2271,8 +2860,8 @@ ply_bay_slot:
         lea r1, st_slots
         add r2, r2, r1
         mov r1, r0              ; slot
-        ldr r0, r2, S_PART
-        bl prt_info
+        mov r0, r2
+        bl prt_rec
         cmp r0, 0
         brz ply_bsl_empty
         ldr r0, r0, P_MAXHP
@@ -2368,8 +2957,10 @@ ply_mode_jt:
         .word ply_k_bay_part
         .word ply_k_deck
         .word ply_k_eq_slot
-        .word ply_k_cancel      ; MODE_HELP2
+        .word ply_k_help2       ; MODE_HELP2
         .word ply_k_brace       ; MODE_BRACE
+        .word ply_k_cancel      ; MODE_HELP3
+        .word ply_k_terminal    ; MODE_TERMINAL
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP
@@ -2441,6 +3032,7 @@ ply_s_removed:  .pstring "Removed "
 ply_s_dropped:  .pstring "Dropped "
 ply_s_recycled: .pstring "Recycled "
 ply_s_core_gain: .pstring ". Core +"
+ply_s_ry_off:    .pstring "Recycling is off in this race."
 ply_s_core_full: .pstring "Core integrity is full."
 ply_s_dot:      .pstring "."
 ply_s_noitem:   .pstring "Nothing here to pick up."
@@ -2483,6 +3075,30 @@ ply_s_nobay:        .pstring "No service bay here."
 ; gate switches / sealed hatch (depth 1)
 ply_s_sealed:       .pstring "Hatch sealed. Destroy Hatch Warden or throw both switches."
 ply_s_sw_here:      .pstring "Gate switch here (hatch lock). Press a to throw."
+ply_s_brk_here:     .pstring "Power breaker here. Press a to reroute power."
+ply_s_brk_a:        .pstring "Route A: shortcut gate sealed, power strip dead."
+ply_s_brk_b:        .pstring "Route B: shortcut gate open, power strip LIVE."
+ply_s_brk_jam:      .pstring "Breaker jammed: shortcut gate is blocked."
+ply_s_vent:         .pstring "Weapons are venting heat."
+ply_s_term_here:    .pstring "Terminal here. Press a to hack it."
+ply_s_term_odds:    .pstring "Terminal: "
+ply_s_term_odds2:   .pstring "% odds, one try. Failure raises the alarm."
+ply_s_term_off:     .pstring "This terminal is locked."
+ply_s_hk_quiet:     .pstring "The alarm is already silent."
+ply_s_hk_novault:   .pstring "No vault on this floor."
+ply_s_hk_nowatch:   .pstring "No Watcher to spoof."
+ply_s_hk_vopen:     .pstring "The vault is already open."
+ply_s_hk_known:     .pstring "The whole floor is already mapped."
+ply_s_hk_scan:      .pstring "Hacked: floor plan downloaded."
+ply_s_hk_purge:     .pstring "Hacked: alarm purged."
+ply_s_hk_vault:     .pstring "Hacked: vault unlocked, its Watcher spoofed."
+ply_s_hk_spoof:     .pstring "Hacked: nearest Watcher spoofed."
+ply_s_hk_lost:      .pstring "Hack failed: terminal locked, alarm raised."
+ply_s_conduit:      .pstring "Live conduit ahead."
+ply_s_conduit_n:    .string "Live conduit"
+ply_s_grate:        .pstring "The grating collapses behind you."
+ply_s_magnet:       .pstring "A magnet plate drags you in."
+ply_s_coolant:      .pstring "Coolant slows you and drains energy."
 ply_s_sw_thrown:    .pstring "Gate switch thrown."
 ply_s_sw_left1:     .pstring " "
 ply_s_sw_left2:     .pstring " more to unseal hatch."

@@ -58,8 +58,8 @@
     {
       "name": "rendered scene: treads smash door with message, crush rubble to floor with no surcharge, Sapper blast breaches interior wall, refreshes box-drawing joins and shows the rock behind it as ░",
       "clock": 100,
-      "keys": "v l l l",
-      "frames": 4,
+      "keys": "v l l l _*3",
+      "frames": 7,
       "expect": {
         "status": "frames-complete",
         "memory": {
@@ -89,6 +89,15 @@
           },
           {
             "frame": 3,
+            "screen": {
+              "contains": [
+                "Sapper explodes!",
+                "***"
+              ]
+            }
+          },
+          {
+            "frame": 6,
             "screen": {
               "contains": [
                 "Sapper explodes!",

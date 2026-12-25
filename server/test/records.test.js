@@ -6,23 +6,26 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Client, utils } = require('ssh2');
-const { startServer, buildGame } = require('../server');
+const { startServer, buildGame, newKeyPair } = require('../server');
 const { GAME } = require('../vm');
 const { spawn, spawnSync } = require('child_process');
 const { Store, utcDate, dailySeed, buildId, fingerprint, better } = require('../store');
 const { Room } = require('../room');
 
 const game = buildGame();
-const hostKey = utils.generateKeyPairSync('ed25519').private;
-const userKey = utils.generateKeyPairSync('ed25519');
+const hostKey = newKeyPair().private;
+const userKey = newKeyPair();
 const userFp = fingerprint(utils.parseKey(userKey.public).getPublicSSH());
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-records-'));
+process.on('exit', () => fs.rmSync(tempRoot, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(tempRoot, 'd'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { const v = fn(); if (v) return v; await wait(20); }
   throw new Error('timed out waiting for condition');
 }
-const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-records-'));
+const tmpDir = () => tempDir();
 function connect(port, username, extra = {}) {
   return new Promise((resolve, reject) => {
     const c = new Client();
@@ -71,7 +74,7 @@ test('a sprint counts as a race and a win but never sets best depth or fastest w
   const dir = tmpDir();
   const s = new Store(dir);
   s.recordRace([run('fpA', 'ann', 1, 'dead', 6, 9000)], null);
-  s.recordRace([{ ...run('fpA', 'ann', 1, 'won', 0, 20000), sprint: 5 }], null);
+  s.recordRace([{ ...run('fpA', 'ann', 1, 'won', 0, 20000), special: 5 }], null);
   assert.deepStrictEqual(new Store(dir).profile('fpA'), { handle: 'ann', races: 2, wins: 1, bestDepth: 6, fastestWinMs: null });
 });
 
@@ -260,7 +263,7 @@ test('unreadable keys (security keys, certificates) are skipped without locking 
     const blob = Buffer.concat([Buffer.from([0, 0, 0, 26]), Buffer.from('sk-ssh-ed25519@openssh.com'), Buffer.alloc(40, 1)]);
     // A real key object dressed up as a FIDO key: ssh2 on the server cannot parse its blob.
     const keys = Array.from({ length: 6 }, () => {
-      const sk = utils.parseKey(utils.generateKeyPairSync('ed25519').private);
+      const sk = utils.parseKey(newKeyPair().private);
       sk.type = 'sk-ssh-ed25519@openssh.com'; sk.getPublicSSH = () => blob; sk.sign = () => Buffer.alloc(64, 1);
       return { type: 'publickey', username: 'fido', key: sk };
     });
@@ -322,6 +325,7 @@ test('a rematch of a daily race replays the daily seed but stays off the daily b
     room.input(m, Buffer.from('r'));
     assert.deepStrictEqual([room.daily, room.rematch], [true, false]);
     room.input(m, Buffer.from('\t'));            // chronicle
+    room.input(m, Buffer.from('\t'));            // replays
     room.input(m, Buffer.from('\t'));            // back to the lobby
     room.input(m, Buffer.from('r'));
     assert.deepStrictEqual([room.daily, room.rematch], [false, true]);

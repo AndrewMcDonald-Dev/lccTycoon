@@ -1,0 +1,427 @@
+{
+ "scenarios": [
+  {
+   "name": "the contract is a function of the seed: seed 0007 offers Strut Legs on depth 6 for +600; help page 3 tracks it",
+   "clock": 7,
+   "keys": "<enter> _ ? ? ? _",
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_con_state": 1,
+     "st_con_part": 2,
+     "st_con_depth": 6,
+     "st_con_bonus": 600
+    },
+    "screen": {
+     "contains": [
+      "Contract: haul [C] Strut Legs, depth 6, to the surface: +600.",
+      "Contract: [C] Strut Legs, depth 6, +600: ahead"
+     ]
+    }
+   }
+  },
+  {
+   "name": "another seed, another contract",
+   "clock": 9,
+   "keys": "<enter> _",
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_con_state": 1,
+     "st_con_depth": 5,
+     "st_con_part": 20,
+     "st_con_bonus": 500
+    },
+    "screen": {
+     "contains": [
+      "Contract: haul [C]"
+     ]
+    }
+   }
+  },
+  {
+   "name": "arriving on the target depth places the tagged part at full integrity and says so",
+   "clock": 7,
+   "keys": "<enter> _ _ <lt> 2 _",
+   "poke": {
+    "2": {
+     "st_px": 59,
+     "st_py": 12,
+     "st_con_depth": 9
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_depth": 9,
+     "st_con_state": 2
+    },
+    "screen": {
+     "contains": [
+      "[C] Strut Legs is on this floor."
+     ]
+    }
+   }
+  },
+  {
+   "name": "leaving the target floor without the part fails the contract",
+   "clock": 7,
+   "keys": "<enter> _ _ <lt> 2 _ _",
+   "poke": {
+    "2": {
+     "st_px": 59,
+     "st_py": 12,
+     "st_con_state": 2,
+     "st_items": [
+      2,
+      11,
+      18,
+      32,
+      16
+     ]
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_depth": 9,
+     "st_con_state": 4
+    },
+    "screen": {
+     "contains": [
+      "Contract failed: [C] Strut Legs lost."
+     ]
+    }
+   }
+  },
+  {
+   "name": "climbing with the part carried keeps the contract",
+   "clock": 7,
+   "keys": "<enter> _ _ . <lt> 2 _ _",
+   "poke": {
+    "2": {
+     "st_px": 59,
+     "st_py": 12,
+     "st_con_state": 2,
+     "st_inv": [
+      2,
+      32,
+      16,
+      0
+     ]
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_depth": 9,
+     "st_con_state": 3,
+     "st_inv": [
+      2,
+      32,
+      16,
+      0
+     ]
+    },
+    "screen": {
+     "notContains": [
+      "Contract failed"
+     ]
+    }
+   }
+  },
+  {
+   "name": "pickup, attach by swap, detach, drop and pickup keep the tag; [C] shows in the panel, Here and Look; the pickup message comes once",
+   "clock": 7,
+   "keys": "<enter> _ _ k g e1 1 _ x1 r1 l x1 _ ; <esc> _ g _ m",
+   "poke": {
+    "2": {
+     "st_con_state": 2,
+     "st_items": [
+      2,
+      11,
+      18,
+      32,
+      16
+     ]
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_con_state": 3,
+     "st_inv": [
+      2,
+      32,
+      16,
+      0
+     ]
+    },
+    "frames": [
+     {
+      "frame": 3,
+      "screen": {
+       "contains": [
+        "[C] Strut Legs"
+       ]
+      }
+     },
+     {
+      "frame": 4,
+      "memory": {
+       "st_con_state": 3,
+       "st_inv": [
+        2,
+        32,
+        16,
+        0
+       ]
+      },
+      "screen": {
+       "contains": [
+        "Picked up [C] Strut Legs.",
+        "Contract part secured. Reach the surface with it: +600.",
+        "Strut Legs[C]"
+       ]
+      }
+     },
+     {
+      "frame": 7,
+      "memory": {
+       "st_con_state": 3,
+       "st_slots": [
+        2,
+        32,
+        16,
+        0
+       ],
+       "st_inv": [
+        1,
+        20,
+        0,
+        0
+       ]
+      },
+      "screen": {
+       "contains": [
+        "P Strut Legs[C]"
+       ]
+      }
+     },
+     {
+      "frame": 10,
+      "memory": {
+       "st_con_state": 3,
+       "st_slots": [
+        0,
+        0,
+        0,
+        0
+       ],
+       "st_inv": [
+        2,
+        32,
+        16,
+        0
+       ]
+      }
+     },
+     {
+      "frame": 12,
+      "memory": {
+       "st_con_state": 2,
+       "st_inv": [
+        0,
+        0,
+        0,
+        0
+       ]
+      },
+      "screen": {
+       "contains": [
+        "Dropped [C] Strut Legs."
+       ]
+      }
+     },
+     {
+      "frame": 13,
+      "screen": {
+       "contains": [
+        "-- Look --",
+        "[C] Strut Legs"
+       ]
+      }
+     }
+    ]
+   }
+  },
+  {
+   "name": "recycling the part fails the contract",
+   "clock": 7,
+   "keys": "<enter> _ _ . R1 _",
+   "poke": {
+    "2": {
+     "st_con_state": 2,
+     "st_inv": [
+      2,
+      32,
+      16,
+      0
+     ],
+     "st_core_hp": 10
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_con_state": 4,
+     "st_inv": [
+      0,
+      0,
+      0,
+      0
+     ]
+    },
+    "screen": {
+     "contains": [
+      "Recycled [C] Strut Legs",
+      "Contract failed: [C] Strut Legs lost."
+     ]
+    }
+   }
+  },
+  {
+   "name": "destroying the attached part in combat fails the contract; only scrap is left",
+   "clock": 7,
+   "keys": "<enter> _ _ .*4 m _",
+   "poke": {
+    "2": {
+     "st_con_state": 3,
+     "st_slots": [
+      2,
+      1,
+      16,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ],
+     "st_enemies": [
+      2,
+      10,
+      19,
+      30,
+      0,
+      1,
+      11,
+      19,
+      12,
+      1,
+      0,
+      0,
+      0,
+      0,
+      0,
+      0
+     ]
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_con_state": 4
+    },
+    "screen": {
+     "contains": [
+      "Contract failed: [C] Strut Legs lost."
+     ]
+    }
+   }
+  },
+  {
+   "name": "surfacing with the part attached pays the bonus: 10 depths x 100 + win 1000 + fast win + 600",
+   "clock": 7,
+   "keys": "<enter> _ _ . <lt> _3",
+   "poke": {
+    "2": {
+     "st_depth": 1,
+     "st_hatch": 0,
+     "st_px": 59,
+     "st_py": 12,
+     "st_con_state": 2,
+     "st_slots": [
+      2,
+      32,
+      16,
+      0
+     ]
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_game_state": 3,
+     "st_con_state": 3,
+     "st_turn": 2
+    },
+    "screen": {
+     "contains": [
+      "Contract: [C] Strut Legs, depth 6, +600: delivered"
+     ]
+    }
+   }
+  },
+  {
+   "name": "surfacing without it pays nothing",
+   "clock": 7,
+   "keys": "<enter> _ _ . <lt> _3",
+   "poke": {
+    "2": {
+     "st_depth": 1,
+     "st_hatch": 0,
+     "st_px": 59,
+     "st_py": 12,
+     "st_con_state": 4
+    }
+   },
+   "expect": {
+    "status": "frames-complete",
+    "memory": {
+     "st_game_state": 3,
+     "st_con_state": 4,
+     "st_turn": 2
+    },
+    "screen": {
+     "contains": [
+      "Contract: [C] Strut Legs, depth 6, +600: not delivered"
+     ]
+    }
+   }
+  }
+ ]
+}

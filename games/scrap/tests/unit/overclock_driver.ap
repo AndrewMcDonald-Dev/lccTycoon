@@ -138,6 +138,11 @@ drv_t5_oc:      .word 99
 drv_t5_energy:  .word 99
 drv_t5_dalarm:  .word 99
 
+ui_msg:                         ; stubs (prt_heat_check)
+ui_msg_attr:
+        ret
+
         .include "../../src/state.ap"
         .include "../../src/rng.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"

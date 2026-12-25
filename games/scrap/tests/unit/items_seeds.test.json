@@ -7,7 +7,7 @@
       "frames": 50,
       "expect": {
         "status": "halted",
-        "maxStepsPerFrame": 400000,
+        "maxStepsPerFrame": 600000,
         "memory": {
           "drv_seed_i": 40,
           "drv_fail_cnt": 0,

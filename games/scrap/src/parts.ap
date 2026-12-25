@@ -10,8 +10,8 @@
 ; INV_FLOOR (the hidden entry after the carried ones); prt_inv_add never fills it.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
-;; prt_init         ()               -> -        new game: starting loadout (2× PT_STUB_LEGS, PT_CELL_PACK, PT_RIVET_GUN, PT_SPARK_PROD, all at full integrity), empty
-;;                   inventory, st_core_hp=CORE_MAX, prt_recalc, st_energy=st_energy_max, accumulators 0
+;; prt_init         ()               -> -        new game: starting loadout of st_chassis (prt_chassis; 2x PT_CASTER with RMOD_WHEELS) at full integrity, empty
+;;                   inventory, st_core_max (half with RMOD_GLASS), st_core_hp full, prt_recalc, st_energy=st_energy_max, accumulators 0
 ;; prt_recalc       ()               -> -        recompute st_move_cost (avg P_M_COST of attached propulsion, +LIMP_EXTRA if only one, CRAWL_COST if none), st_evade (best
 ;;                   P_M_EVADE), st_mtype (shared MT_* of all attached propulsion, 0 if none or mixed), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP;
 ;;                   clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus (targeting), st_repair_turns (best repair part), st_shield and st_salvage
@@ -19,6 +19,11 @@
 ;; prt_info         r0=part id       -> r0=address of its catalog record, 0 if id is not 1..PART_ID_MAX (PT_SCRAP = PART_COUNT+1 is broken scrap:
 ;;                   PK_NONE, tier 0, never attachable or random loot; recycles for 1 + RECYCLE_BASE)
 ;; prt_name         r0=part id       -> r0=name string ("-" for PART_NONE / invalid)
+;; prt_mod_info     r0=part id r1=modifier word r2=buf[PART_SIZE] -> r0=effective catalog record: the catalog's own when unmodified, else buf filled with the modified copy; 0 invalid id
+;; prt_rec          r0=&slot record (st_slots / st_inv) -> r0=effective catalog record of the part in it, 0 empty. Valid until the next prt_rec call (one shared buffer)
+;; prt_full_name    r0=part id r1=modifier word -> r0="Tuned Rivet Gun" (shared buffer), or prt_name when unmodified
+;; prt_mod_roll     r0=part id r1=tile index -> r0=MOD_* for a part found there: MOD_PCT% a modifier that fits its kind, else 0. Hash of st_seed, st_depth, tile, part; no RNG draw
+;; prt_inv_mod      r0=inv index r1=modifier word -> -  set S_MOD of an entry (after prt_inv_add / prt_inv_set, which write MOD_NONE)
 ;; prt_kind         r0=part id       -> r0=PK_* (PK_NONE for invalid)
 ;; prt_slot_kind    r0=slot          -> r0=PK_* that slot 0..NUM_SLOTS-1 accepts
 ;; prt_attach       r0=inv index     -> r0=slot attached to, or -1 (empty inventory entry). Uses the first free slot of the part's kind; if all are full, swaps with the
@@ -40,7 +45,7 @@
 ;; prt_recycle_heal r0=inv index     -> r0=core HP prt_recycle would restore now (0 empty entry or core full; nothing changed)
 ;; prt_bay_repair   r0=slot r1=inv index -> r0=integrity restored to that slot's part, 0 (empty slot or entry, or the part is undamaged; nothing changed).
 ;;                   Repair = BAY_MULT × the entry's recycle heal (formula above, uncapped), capped at missing integrity; clears the entry.
-;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none);
+;; prt_damage       r0=damage r1=out_destroyed -> r0=slot hit 0..NUM_SLOTS-1, -1 core, or -2 fully absorbed. Sets st_absorbed to damage absorbed by the shield (0 if none) and st_dealt to the damage left after barrier and armor;
 ;;                   adds the shield-absorbed damage and the integrity a hit part loses (min(dmg, hp)) to st_soaked (saturating)
 ;;                   and spends SHIELD_COST energy per point absorbed. If r1 != 0, stores destroyed part id (1..PART_COUNT) or -1 (none) to [r1]. Core hit chance
 ;;                   CORE_HIT_PCT + CORE_HIT_EMPTY × empty slots, else a random attached part weighted by P_COVER; armor reduces damage to itself by P_U_VALUE (min 1).
@@ -50,6 +55,9 @@
 ;;                   attached parts is missing the largest fraction of its max integrity (ties prefer core, then earlier slot).
 ;;                   Overclocked (st_overclock), after regen each turn: energy < OC_UPKEEP → st_overclock = 0; else -OC_UPKEEP energy,
 ;;                   st_alarm += OC_ALARM, 1 wear on a random attached part above 1 HP (never the core, never destroys)
+;; prt_add_heat     r0=heat          -> -        st_heat += heat (a shot or swing; prt_heat_check follows the volley)
+;; prt_step_heat    ()               -> -        st_heat += st_step_heat, at most HEAT_MAX (a step never overheats)
+;; prt_heat_check   ()               -> -        st_heat > HEAT_MAX → HEAT_MAX, st_vent = VENT_TURNS, warning (A_BAD). prt_tick sheds st_cool per TIME_TURN (+ HEAT_IDLE when nothing heated) and counts st_vent down
 ;; prt_spend_energy r0=amount        -> r0=1 deducted, 0 not enough energy (nothing deducted)
 ;; prt_random_part  r0=depth         -> r0=random part id with P_TIER allowed at that depth (TIER2_DEPTH/TIER3_DEPTH)
 ;; prt_random_tier  r0=tier 1..3      -> r0=random part id with exactly that P_TIER (one rng_range, like prt_random_part)
@@ -86,28 +94,52 @@ prt_init_z:
         add r0, r0, 1
         sub r2, r2, 1
         brp prt_init_z
-        ; starting loadout at full integrity
+        ; starting loadout at full integrity: the row of prt_chassis for st_chassis
+        ld r0, st_chassis
+        mov r1, CHASSIS_COUNT
+        cmp r0, 0
+        brn prt_init_std
+        cmp r0, r1
+        brlt prt_init_row
+prt_init_std:
+        mov r0, CHASSIS_STANDARD
+prt_init_row:
+        sll r0, 3               ; NUM_SLOTS words per row
+        lea r2, prt_chassis
+        add r2, r2, r0
+        mov r0, 0
+prt_init_slot:
+        ldr r1, r2, 0
+        bl prt_set_full
+        add r2, r2, 1
+        add r0, r0, 1
+        cmp r0, NUM_SLOTS
+        brlt prt_init_slot
+        ld r0, st_mods          ; all wheels: every racer rolls
+        mov r1, RMOD_WHEELS
+        and r0, r0, r1
+        brz prt_init_core
+        mov r1, PT_CASTER
         mov r0, SLOT_PROP0
-        mov r1, PT_STUB_LEGS
         bl prt_set_full
-        mov r0, SLOT_PROP0+1
-        mov r1, PT_STUB_LEGS
+        add r0, r0, 1
         bl prt_set_full
-        mov r0, SLOT_POWER
-        mov r1, PT_CELL_PACK
-        bl prt_set_full
-        mov r0, SLOT_WEAP0
-        mov r1, PT_RIVET_GUN
-        bl prt_set_full
-        mov r0, SLOT_WEAP0+1
-        mov r1, PT_SPARK_PROD
-        bl prt_set_full
+prt_init_core:
         ; core, accumulators, derived stats, full energy
         lea r2, st_game_state
         mov r0, CORE_MAX
+        ld r1, st_mods
+        and r1, r1, RMOD_GLASS
+        brz prt_init_max
+        mov r0, CORE_MAX/2
+prt_init_max:
+        st r0, st_core_max
         str r0, r2, PRT_ST_CORE_HP
         mov r0, 0
         str r0, r2, PRT_ST_REGEN_ACC
+        st r0, st_heat
+        st r0, st_vent
+        st r0, st_heat_hot
         str r0, r2, PRT_ST_REPAIR_ACC
         bl prt_recalc
         ldr r0, r2, PRT_ST_ENERGY_MAX
@@ -119,6 +151,32 @@ prt_init_z:
         ret
         .pool
 
+prt_chassis:                      ; NUM_SLOTS part ids per CHASSIS_*
+        .word PT_STUB_LEGS      ; Standard Frame
+        .word PT_STUB_LEGS
+        .word PT_CELL_PACK
+        .word PT_RIVET_GUN
+        .word PT_SPARK_PROD
+        .word PART_NONE
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_CASTER         ; Zipper Core
+        .word PT_CASTER
+        .word PT_CELL_PACK
+        .word PT_RIVET_GUN
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_OPTIC_MAST
+        .word PART_NONE
+        .word PT_GRIP_TREADS    ; Anvil Rig
+        .word PT_GRIP_TREADS
+        .word PT_CELL_PACK
+        .word PT_SPARK_PROD
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_SCRAP_PLATE
+        .word PART_NONE
+        .zero NUM_SLOTS         ; Bare Core
 ; internal: r0=slot, r1=part id -> writes S_PART and full P_MAXHP into st_slots[slot]
 prt_set_full:
         push r0
@@ -162,8 +220,10 @@ prt_recalc:
         push lr
         push fp
         mov fp, sp
-        sub sp, sp, 11
+        sub sp, sp, 14
         mov r0, 0
+        str r0, fp, -14         ; step heat = 0
+        str r0, fp, -12         ; hack = 0
         str r0, fp, -1          ; prop_count = 0
         str r0, fp, -2          ; prop_sum = 0
         str r0, fp, -3          ; evade = 0
@@ -172,6 +232,8 @@ prt_recalc:
         str r0, fp, -9
         str r0, fp, -10
         str r0, fp, -11         ; mtype = 0
+        mov r0, HEAT_COOL
+        str r0, fp, -13         ; cool = HEAT_COOL
         mov r0, CORE_REGEN
         str r0, fp, -4          ; regen = CORE_REGEN
         mov r0, CORE_ECAP
@@ -182,10 +244,8 @@ prt_recalc:
         lea r4, st_slots
         mov r3, NUM_SLOTS
 prt_rc_lp:
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz prt_rc_next
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_rc_next
         ldr r1, r0, P_KIND
@@ -207,6 +267,8 @@ prt_rc_util:
         brz prt_rc_shield
         cmp r1, UT_SALVAGE
         brz prt_rc_salvage
+        cmp r1, UT_HACK
+        brz prt_rc_hack
         cmp r1, UT_REPAIR
         brnz prt_rc_next
         cmp r0, 0
@@ -249,6 +311,12 @@ prt_rc_salvage:
         str r0, fp, -10
         br prt_rc_next
 
+prt_rc_hack:
+        ldr r2, fp, -12
+        cmp r0, r2
+        brlt prt_rc_next
+        str r0, fp, -12
+        br prt_rc_next
 prt_rc_prop:
         ldr r2, fp, -1
         add r2, r2, 1
@@ -265,6 +333,12 @@ prt_rc_mt_chk:
         mov r2, 0
         str r2, fp, -11
 prt_rc_mt_done:
+        ldr r1, r0, P_HEAT
+        ldr r2, fp, -14
+        cmp r1, r2
+        brlt prt_rc_ht_done
+        str r1, fp, -14
+prt_rc_ht_done:
         ldr r1, r0, P_M_COST
         ldr r2, fp, -2
         add r2, r2, r1
@@ -287,6 +361,10 @@ prt_rc_power:
         ldr r2, fp, -5
         add r2, r2, r1
         str r2, fp, -5
+        ldr r1, r0, P_COOL
+        ldr r2, fp, -13
+        add r2, r2, r1
+        str r2, fp, -13
 
 prt_rc_next:
         add r4, r4, SLOT_SIZE
@@ -353,6 +431,12 @@ prt_rc_s_ok:
         str r0, r1, ST2_SHIELD
         ldr r0, fp, -10
         str r0, r1, ST2_SALVAGE
+        ldr r0, fp, -12
+        st r0, st_hack
+        ldr r0, fp, -13
+        st r0, st_cool
+        ldr r0, fp, -14
+        st r0, st_step_heat
         ldr r0, fp, -11
         str r0, r1, ST2_MTYPE
         ldr r0, fp, -7
@@ -392,6 +476,343 @@ prt_info_bad:
         mov r0, 0
         pop r1
         ret
+; ---- modifiers --------------------------------------------------------------
+prt_rec:
+        push r1
+        push r2
+        push lr
+        ldr r1, r0, S_MOD
+        ldr r0, r0, S_PART
+        lea r2, prt_rec_buf
+        bl prt_mod_info
+        pop lr
+        pop r2
+        pop r1
+        ret
+
+prt_mod_info:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl prt_info
+        cmp r0, 0
+        brz prt_mi_out
+        and r1, r1, MOD_MASK
+        brz prt_mi_out          ; plain part: the catalog record itself
+        push r2
+        mov r4, PART_SIZE       ; copy the record into buf
+prt_mi_cp:
+        ldr r3, r0, 0
+        str r3, r2, 0
+        add r0, r0, 1
+        add r2, r2, 1
+        sub r4, r4, 1
+        brp prt_mi_cp
+        pop r4                  ; r4 = buf
+        ldr r2, r4, P_KIND
+        cmp r1, MOD_REINF
+        brz prt_mi_reinf
+        cmp r1, MOD_BATTERED
+        brz prt_mi_batt
+        cmp r1, MOD_TUNED
+        brz prt_mi_tuned
+        cmp r1, MOD_INSUL
+        brz prt_mi_insul
+        cmp r1, MOD_STRIPPED
+        brz prt_mi_strip
+        cmp r1, MOD_HOTWIRED
+        brnz prt_mi_ok
+        cmp r2, PK_WEAPON
+        brnz prt_mi_ok
+        ldr r0, r4, P_W_DMAX
+        add r0, r0, 2
+        str r0, r4, P_W_DMAX
+        ldr r0, r4, P_W_ENERGY
+        add r0, r0, 1
+        str r0, r4, P_W_ENERGY
+        br prt_mi_ok
+prt_mi_reinf:
+        ldr r0, r4, P_MAXHP
+        mov r2, MOD_REINF_PCT
+        mul r0, r2
+        mov r2, 50
+        add r0, r0, r2
+        mov r2, 100
+        div r0, r2              ; rounded half-up
+        ldr r2, r4, P_MAXHP
+        add r0, r0, r2
+        str r0, r4, P_MAXHP
+        ldr r0, r4, P_COVER
+        add r0, r0, 1
+        str r0, r4, P_COVER
+        br prt_mi_ok
+prt_mi_tuned:
+        cmp r2, PK_PROP
+        brz prt_mi_tprop
+        cmp r2, PK_POWER
+        brz prt_mi_tpow
+        cmp r2, PK_WEAPON
+        brnz prt_mi_ok
+        ldr r0, r4, P_W_DMIN
+        add r0, r0, 1
+        str r0, r4, P_W_DMIN
+        ldr r0, r4, P_W_DMAX
+        add r0, r0, 1
+        str r0, r4, P_W_DMAX
+        br prt_mi_ok
+prt_mi_tprop:
+        ldr r0, r4, P_M_COST
+        sub r0, r0, MOD_TUNE_TU
+        str r0, r4, P_M_COST
+        br prt_mi_ok
+prt_mi_tpow:
+        ldr r0, r4, P_E_REGEN
+        add r0, r0, 1
+        str r0, r4, P_E_REGEN
+        br prt_mi_ok
+prt_mi_insul:
+        cmp r2, PK_WEAPON
+        brnz prt_mi_iarm
+        ldr r0, r4, P_W_ENERGY
+        cmp r0, 2               ; never below 1 energy
+        brlt prt_mi_ok
+        sub r0, r0, 1
+        str r0, r4, P_W_ENERGY
+        br prt_mi_ok
+prt_mi_iarm:
+        cmp r2, PK_UTIL
+        brnz prt_mi_ok
+        ldr r0, r4, P_U_TYPE
+        cmp r0, UT_ARMOR
+        brnz prt_mi_ok
+        ldr r0, r4, P_U_VALUE
+        add r0, r0, 1
+        str r0, r4, P_U_VALUE
+        br prt_mi_ok
+prt_mi_strip:
+        cmp r2, PK_PROP
+        brnz prt_mi_ok
+        ldr r0, r4, P_M_EVADE
+        add r0, r0, MOD_STRIP_EV
+        str r0, r4, P_M_EVADE
+        ldr r0, r4, P_COVER
+        cmp r0, 1
+        bre prt_mi_batt
+        sub r0, r0, 1
+        str r0, r4, P_COVER
+prt_mi_batt:                      ; -1/4 max integrity (shared by MOD_STRIPPED)
+        ldr r0, r4, P_MAXHP
+        mov r2, r0
+        srl r2, 2
+        sub r0, r0, r2
+        str r0, r4, P_MAXHP
+prt_mi_ok:
+        mov r0, r4
+prt_mi_out:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+prt_mod_roll:
+        push r1
+        push r2
+        push r3
+        push lr
+        mov r3, r0              ; part id
+        ld r2, prt_k_mix2
+        mul r1, r2              ; h = tile * 0x9E37 + seed + salt + depth * RACE_SALT + part * ROUTE_SALT
+        ld r0, st_seed
+        add r1, r1, r0
+        ld r0, prt_k_msalt
+        add r1, r1, r0
+        ld r0, st_depth
+        mov r2, RACE_SALT
+        mul r0, r2
+        add r1, r1, r0
+        mov r0, r3
+        mov r2, ROUTE_SALT
+        mul r0, r2
+        add r1, r1, r0
+        ld r2, prt_k_mix        ; h *= 0x6F4B; h ^= h >> 7; h *= 0x9E37; h ^= h >> 7
+        mul r1, r2
+        mov r2, r1
+        srl r2, 7
+        xor r1, r2
+        ld r2, prt_k_mix2
+        mul r1, r2
+        mov r2, r1
+        srl r2, 7
+        xor r1, r2
+        mov r2, r1              ; chance: high byte * 100 >> 8 < MOD_PCT
+        srl r2, 8
+        mov r0, 100
+        mul r2, r0
+        srl r2, 8
+        mov r0, MOD_PCT
+        cmp r2, r0
+        brlt prt_mr_pick
+prt_mr_none:
+        mov r0, MOD_NONE
+        br prt_mr_out
+prt_mr_pick:
+        mov r0, r3
+        bl prt_info
+        cmp r0, 0
+        brz prt_mr_none
+        ldr r2, r0, P_KIND      ; row of prt_mod_rows: kind - 1, armor has its own
+        cmp r2, PK_NONE
+        brz prt_mr_none
+        and r1, r1, 7
+        cmp r2, PK_UTIL
+        brnz prt_mr_row
+        ldr r3, r0, P_U_TYPE
+        cmp r3, UT_ARMOR
+        brnz prt_mr_row
+        mov r2, 5
+prt_mr_row:
+        sub r2, r2, 1
+        sll r2, 3
+        add r1, r1, r2
+        lea r2, prt_mod_rows
+        add r1, r1, r2
+        ldr r1, r1, 0
+        cmp r1, MOD_INSUL       ; a weapon that costs 0-1 energy gains nothing from insulation
+        brnz prt_mr_set
+        ldr r2, r0, P_KIND
+        cmp r2, PK_WEAPON
+        brnz prt_mr_set
+        ldr r2, r0, P_W_ENERGY
+        cmp r2, 1
+        brgt prt_mr_set
+        mov r1, MOD_TUNED
+prt_mr_set:
+        mov r0, r1
+prt_mr_out:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        ret
+prt_k_msalt:    .word MOD_SALT
+prt_k_mix:      .word 0x6F4B
+prt_k_mix2:     .word 0x9E37
+prt_mod_rows:                     ; 8 equally likely picks per PK_* row, then armor
+        .word MOD_TUNED         ; propulsion
+        .word MOD_TUNED
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_STRIPPED
+        .word MOD_STRIPPED
+        .word MOD_BATTERED
+        .word MOD_BATTERED
+        .word MOD_TUNED         ; power
+        .word MOD_TUNED
+        .word MOD_TUNED
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_BATTERED
+        .word MOD_BATTERED
+        .word MOD_TUNED         ; weapon
+        .word MOD_TUNED
+        .word MOD_REINF
+        .word MOD_INSUL
+        .word MOD_INSUL
+        .word MOD_HOTWIRED
+        .word MOD_HOTWIRED
+        .word MOD_BATTERED
+        .word MOD_REINF         ; utility
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_BATTERED
+        .word MOD_BATTERED
+        .word MOD_BATTERED
+        .word MOD_INSUL         ; armor
+        .word MOD_INSUL
+        .word MOD_INSUL
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_REINF
+        .word MOD_BATTERED
+        .word MOD_BATTERED
+prt_rec_buf:    .zero PART_SIZE   ; prt_rec's modified copy
+
+prt_full_name:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        and r2, r1, MOD_MASK
+        brnz prt_fn_pick
+        mov r2, MOD_CONTRACT
+        and r2, r2, r1
+        brz prt_fn_plain
+        mov r2, MOD_COUNT       ; the contract tag reads like a modifier name
+prt_fn_pick:
+        mov r1, r2
+        br prt_fn_mod
+prt_fn_plain:
+        bl prt_name
+        br prt_fn_out
+prt_fn_mod:
+        mov r4, r0
+        lea r2, prt_mod_names
+        add r2, r2, r1
+        ldr r2, r2, 0           ; modifier name, ends with a space
+        lea r3, prt_fn_buf
+prt_fn_lp1:
+        ldr r0, r2, 0
+        cmp r0, 0
+        brz prt_fn_part
+        str r0, r3, 0
+        add r2, r2, 1
+        add r3, r3, 1
+        br prt_fn_lp1
+prt_fn_part:
+        mov r0, r4
+        bl prt_name
+        mov r2, r0
+prt_fn_lp2:
+        ldr r0, r2, 0
+        str r0, r3, 0
+        add r2, r2, 1
+        add r3, r3, 1
+        cmp r0, 0
+        brnz prt_fn_lp2
+        lea r0, prt_fn_buf
+prt_fn_out:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+prt_fn_buf:     .zero 11+PART_NAME_MAX+1
+prt_mod_names:
+        .word prt_s_none
+        .word prt_m_1
+        .word prt_m_2
+        .word prt_m_3
+        .word prt_m_4
+        .word prt_m_5
+        .word prt_m_6
+        .word prt_m_con
+prt_m_1: .string "Tuned "
+prt_m_2: .string "Reinforced "
+prt_m_3: .string "Battered "
+prt_m_4: .string "Insulated "
+prt_m_5: .string "Stripped "
+prt_m_6: .string "Hot-Wired "
+prt_m_con: .string "[C] "
+        .pool
 
 prt_name:
         push lr
@@ -546,14 +967,16 @@ prt_swap:
         sll r1, SLOT_SHIFT
         lea r2, st_inv
         add r1, r1, r2          ; inv ptr
-        ldr r2, r0, S_PART
-        ldr r3, r0, S_HP
-        ldr r4, r1, S_PART
-        str r4, r0, S_PART
-        ldr r4, r1, S_HP
-        str r4, r0, S_HP
-        str r2, r1, S_PART
-        str r3, r1, S_HP
+        mov r4, SLOT_SIZE
+prt_sw_lp:
+        ldr r2, r0, 0
+        ldr r3, r1, 0
+        str r3, r0, 0
+        str r2, r1, 0
+        add r0, r0, 1
+        add r1, r1, 1
+        sub r4, r4, 1
+        brp prt_sw_lp
         pop r4
         pop r3
         pop r2
@@ -609,7 +1032,8 @@ prt_as_lp:
         mov r0, r3              ; free matching slot
         br prt_as_out
 prt_as_occ:
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_as_occ_defmax
         ldr r1, r0, P_MAXHP
@@ -730,15 +1154,16 @@ prt_pv_z:
         sll r0, SLOT_SHIFT
         lea r1, st_slots
         add r0, r0, r1
-        ldr r0, r0, S_PART
-        bl prt_info
-        str r0, fp, -8          ; new rec (nonzero: prt_attach_slot checked the kind)
+        bl prt_rec
+        str r0, fp, -8          ; new rec (nonzero: prt_attach_slot checked the kind), may be prt_rec_buf
         ldr r0, fp, -2
         sll r0, SLOT_SHIFT
         lea r1, st_inv
         add r0, r0, r1
+        ldr r1, r0, S_MOD
         ldr r0, r0, S_PART
-        bl prt_info             ; old rec, 0 = slot was empty
+        lea r2, prt_pv_old      ; its own buffer: prt_rec_buf may hold the new record
+        bl prt_mod_info         ; old rec, 0 = slot was empty
         mov r2, r0
         ldr r1, fp, -8
         ldr r0, fp, -1
@@ -859,6 +1284,10 @@ prt_pvc_wold:
         ldr r3, r2, P_W_ACC
         sub r0, r0, r3
         str r0, r4, PV_ACC
+        ldr r0, r1, P_HEAT
+        ldr r3, r2, P_HEAT
+        sub r0, r0, r3
+        str r0, r4, PV_HEAT
         br prt_pvc_done
 prt_pvc_util:
         mov r0, r1
@@ -921,9 +1350,12 @@ prt_dt_in:
         bl prt_inv_add          ; r0 = inv idx or -1
         cmp r0, 0
         brn prt_dt_full
+        ldr r1, r2, S_MOD
+        bl prt_inv_mod
         mov r1, PART_NONE
         str r1, r2, S_PART
         str r1, r2, S_HP        ; PART_NONE == 0
+        str r1, r2, S_MOD
         bl prt_recalc
         push r0
         mov r0, r3
@@ -962,6 +1394,8 @@ prt_ia_full:
 prt_ia_found:
         str r0, r3, S_PART
         str r1, r3, S_HP
+        mov r0, MOD_NONE
+        str r0, r3, S_MOD
         mov r0, r2
 prt_ia_out:
         pop r4
@@ -996,11 +1430,28 @@ prt_is_ok:
         add r3, r3, r0
         str r1, r3, S_PART
         str r2, r3, S_HP
+        mov r0, MOD_NONE
+        str r0, r3, S_MOD
 prt_is_out:
         pop r3
         pop r0
         ret
 
+prt_inv_mod:
+        push r0
+        push r2
+        cmp r0, 0
+        brn prt_im_out
+        cmp r0, INV_FLOOR
+        brgt prt_im_out
+        sll r0, SLOT_SHIFT
+        lea r2, st_inv
+        add r2, r2, r0
+        str r1, r2, S_MOD
+prt_im_out:
+        pop r2
+        pop r0
+        ret
 ; ---- recycle an inventory part into core integrity --------------------------
 prt_recycle:
         push r1
@@ -1012,11 +1463,17 @@ prt_recycle:
         bl prt_inv_value
         mov r3, r0
         brz prt_recycle_out     ; empty entry -> 0
+        ld r1, st_mods
+        and r1, r1, RMOD_NORECYCLE
+        brz prt_recycle_on
+        mov r0, -2              ; recycling is off this race
+        br prt_recycle_out
+prt_recycle_on:
         ld r1, st_core_hp
-        mov r2, CORE_MAX
-        sub r2, r2, r1          ; HP missing
+        ld r2, st_core_max
+        sub r2, r2, r1
         brp prt_recycle_cap
-        mov r0, -1              ; core at or above CORE_MAX
+        mov r0, -1              ; core at or above st_core_max
         br prt_recycle_out
 prt_recycle_cap:
         cmp r3, r2
@@ -1047,7 +1504,7 @@ prt_recycle_heal:
         bl prt_inv_value
         brz prt_rh_out
         ld r2, st_core_hp
-        mov r1, CORE_MAX
+        ld r1, st_core_max
         sub r1, r1, r2          ; HP missing
         cmp r1, r0
         brgt prt_rh_out
@@ -1075,8 +1532,8 @@ prt_inv_value:
         sll r0, SLOT_SHIFT
         lea r1, st_inv
         add r1, r1, r0
-        ldr r0, r1, S_PART
-        bl prt_info
+        mov r0, r1
+        bl prt_rec
         cmp r0, 0
         brz prt_iv_out
         ldr r2, r0, P_TIER
@@ -1112,8 +1569,8 @@ prt_bay_repair:
         sll r0, SLOT_SHIFT
         lea r4, st_slots
         add r4, r4, r0          ; r4 = &st_slots[slot]
-        ldr r0, r4, S_PART
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_br_out
         ldr r2, r0, P_MAXHP
@@ -1186,6 +1643,7 @@ prt_dmg_noout:
         lea r4, st_auto
         mov r1, 0
         str r1, r4, ST2_ABSORBED
+        st r1, st_dealt
         cmp r0, 0
         brp prt_dmg_shield
         mov r0, 1               ; damage <= 0 counts as 1 (never "absorbed" without a barrier)
@@ -1235,10 +1693,8 @@ prt_dmg_roll:
         sll r4, SLOT_SHIFT
         lea r0, st_slots
         add r4, r4, r0
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz prt_dmg_roll2
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brnz prt_dmg_slot
         ; check core hit chance: 100% if no parts attached
@@ -1264,10 +1720,8 @@ prt_dmg_parts:
         mov r3, NUM_SLOTS
         lea r4, st_slots
 prt_dmg_c1:
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz prt_dmg_c1n
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_dmg_c1n
         ldr r0, r0, P_COVER
@@ -1292,10 +1746,8 @@ prt_dmg_pick:
         mov r3, 0
         lea r4, st_slots
 prt_dmg_c2:
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz prt_dmg_c2n
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_dmg_c2n
         ldr r1, r0, P_COVER
@@ -1331,6 +1783,7 @@ prt_dmg_arm:
 prt_dmg_min1:
         mov r1, 1
 prt_dmg_apply:
+        st r1, st_dealt
         ldr r2, r4, S_HP
         push r0                 ; st_soaked += integrity this part loses (min(dmg, hp))
         mov r0, r1
@@ -1354,6 +1807,7 @@ prt_dmg_d_clr:
         mov r2, PART_NONE
         str r2, r4, S_PART
         str r2, r4, S_HP        ; PART_NONE == 0
+        str r2, r4, S_MOD
         mov r1, 1               ; the empty slot no longer holds fire: clear st_wpn_off bit r3
         mov r2, r3
 prt_dmg_hold_lp:
@@ -1382,6 +1836,7 @@ prt_dmg_survive:
 prt_dmg_core:
         lea r4, st_game_state
         ldr r1, fp, -1          ; dmg
+        st r1, st_dealt
         ldr r2, r4, PRT_ST_CORE_HP
         sub r2, r2, r1
         brp prt_dmg_core_ok
@@ -1396,6 +1851,18 @@ prt_dmg_core_ret:
         mov r0, -1
 
 prt_dmg_out:
+        push r0                 ; the hit (or the barrier's pulse) flashes on the map
+        bl vfx_ptile
+        mov r1, r0
+        mov r0, VFX_PULSE
+        ld r2, st_absorbed
+        cmp r2, 0
+        brp prt_dmg_vfx
+        mov r0, VFX_HIT
+prt_dmg_vfx:
+        mov r2, 0
+        bl vfx_add
+        pop r0
         mov sp, fp
         pop fp
         pop lr
@@ -1437,6 +1904,7 @@ prt_tk_lp:
 prt_tk_est:
         str r0, r4, PRT_ST_ENERGY
         bl prt_oc_turn          ; overclock upkeep after regen
+        bl prt_cool_turn
         ; self-repair if st_repair_turns > 0
         ldr r0, r4, PRT_ST_REPAIR_TURNS
         cmp r0, 0
@@ -1465,6 +1933,93 @@ prt_tk_out:
         pop r0
         ret
 
+; ---- heat --------------------------------------------------------------------
+; prt_add_heat r0=heat -> - : a shot or swing; may pass HEAT_MAX until prt_heat_check
+prt_add_heat:
+        push r0
+        push r1
+        cmp r0, 0
+        brz prt_ah_ret
+        ld r1, st_heat
+        add r0, r0, r1
+        st r0, st_heat
+        mov r0, 1
+        st r0, st_heat_hot
+prt_ah_ret:
+        pop r1
+        pop r0
+        ret
+
+; prt_step_heat () -> - : one step of the attached propulsion; fills the bar, never overheats
+prt_step_heat:
+        push r0
+        push r1
+        push lr
+        ld r0, st_step_heat
+        bl prt_add_heat
+        ld r0, st_heat
+        mov r1, HEAT_MAX
+        cmp r0, r1
+        brlt prt_sh_ret
+        st r1, st_heat
+prt_sh_ret:
+        pop lr
+        pop r1
+        pop r0
+        ret
+
+; prt_heat_check () -> - : after a volley: over HEAT_MAX → overheated, weapons locked for VENT_TURNS
+prt_heat_check:
+        push r0
+        push r1
+        push lr
+        ld r0, st_heat
+        mov r1, HEAT_MAX
+        cmp r0, r1
+        brgt prt_hc_over
+        br prt_hc_ret
+prt_hc_over:
+        st r1, st_heat
+        mov r0, VENT_TURNS
+        st r0, st_vent
+        lea r0, prt_s_overheat
+        bl ui_msg
+        mov r0, A_BAD>>8
+        sll r0, 8
+        bl ui_msg_attr
+prt_hc_ret:
+        pop lr
+        pop r1
+        pop r0
+        ret
+
+; internal: one TIME_TURN of cooling (registers preserved)
+prt_cool_turn:
+        push r0
+        push r1
+        ld r0, st_vent
+        cmp r0, 0
+        brz prt_ct_shed
+        sub r0, r0, 1
+        st r0, st_vent
+prt_ct_shed:
+        ld r1, st_cool
+        ld r0, st_heat_hot
+        cmp r0, 0
+        brnz prt_ct_hot
+        add r1, r1, HEAT_IDLE
+prt_ct_hot:
+        mov r0, 0
+        st r0, st_heat_hot
+        ld r0, st_heat
+        sub r0, r0, r1
+        brp prt_ct_set
+        mov r0, 0
+prt_ct_set:
+        st r0, st_heat
+        pop r1
+        pop r0
+        ret
 ; internal: one TIME_TURN of overclock (registers preserved). Off → nothing.
 ; Energy < OC_UPKEEP → st_overclock = 0. Else spend OC_UPKEEP, st_alarm += OC_ALARM,
 ; and 1 wear on the first occupied slot above 1 HP from a random slot onward (never
@@ -1484,7 +2039,10 @@ prt_oc_turn:
         sub r0, r0, OC_UPKEEP
         st r0, st_energy
         ld r0, st_alarm
-        add r0, r0, OC_ALARM
+        mov r1, OC_ALARM
+        ld r2, st_alarm_mult
+        mul r1, r2
+        add r0, r0, r1
         st r0, st_alarm
         mov r0, 0
         mov r1, NUM_SLOTS-1
@@ -1543,25 +2101,23 @@ prt_do_repair:
         sub sp, sp, 5
 
         ; Start with core as initial candidate
-        mov r0, CORE_MAX
+        ld r0, st_core_max
         ld r1, st_core_hp
         sub r0, r0, r1          ; core missing = CORE_MAX - st_core_hp
         brp prt_dr_core_init
         mov r0, 0
 prt_dr_core_init:
         str r0, fp, -1          ; best_miss
-        mov r0, CORE_MAX
-        str r0, fp, -2          ; best_max
+        ld r0, st_core_max
+        str r0, fp, -2
         mov r0, 0
         str r0, fp, -3          ; best_ptr = 0 (core)
 
         mov r3, NUM_SLOTS
         lea r4, st_slots
 prt_dr_lp:
-        ldr r0, r4, S_PART
-        cmp r0, PART_NONE
-        brz prt_dr_next
-        bl prt_info
+        mov r0, r4
+        bl prt_rec
         cmp r0, 0
         brz prt_dr_next
         ldr r1, r0, P_MAXHP     ; r1 = max
@@ -1765,9 +2321,11 @@ prt_fs_next:
 
 ; ---- tables & strings -------------------------------------------------------
 prt_s_none:     .string "-"
+prt_s_overheat: .string "Overheated! Weapons locked while they vent."
 
 prt_pv_zero:    .zero PART_SIZE      ; stand-in catalog record for an empty weapon slot
-prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_SALV, in PV order
+prt_pv_old:     .zero PART_SIZE   ; modified copy of the replaced part (prt_preview_slot)
+prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_COOL, in PV order
                 .word st_evade
                 .word st_regen
                 .word st_energy_max
@@ -1775,6 +2333,8 @@ prt_pv_cells:   .word st_move_cost   ; PV_MOVE..PV_SALV, in PV order
                 .word st_acc_bonus
                 .word st_shield
                 .word st_salvage
+        .word st_hack
+        .word st_cool
 prt_slot_kinds:
         .word PK_PROP           ; 0
         .word PK_PROP           ; 1
@@ -1812,9 +2372,16 @@ prt_n_23:       .string "Aim Gyro"
 prt_n_24:       .string "Jolt Caster"
 prt_n_25:       .string "Barrier Grid"
 prt_n_26:       .string "Salvage Rig"
-prt_n_27:       .string "Scrap"
+prt_n_27:       .string "Thump Gun"
+prt_n_28:       .string "Piston Ram"
+prt_n_29:       .string "Rail Beam"
+prt_n_30:       .string "Lance Array"
+prt_n_31:       .string "Shock Baton"
+prt_n_32:       .string "Arc Jammer"
+prt_n_33:       .string "Signal Tap"
+prt_n_34:       .string "Scrap"
 
-; ---- part catalog (PART_COUNT = 26 records × PART_SIZE = 16 words) ----------
+; ---- part catalog (PART_COUNT = 33 records × PART_SIZE = 16 words) ----------
 ; Fields: P_KIND, P_NAME, P_CELL, P_MAXHP, P_TIER, P_COVER, P_S0..P_S5, 4 pad
 prt_catalog:
         ; 1: PT_STUB_LEGS — prop (legs), tier 1, hp 20, cover 3, cost 100, evade 5
@@ -1853,7 +2420,7 @@ prt_catalog:
         .word MT_WHEELS
         .zero 7
 
-        ; 4: PT_RIM_WHEELS — prop (wheels), tier 2, hp 18, cover 2, cost 60, evade 12
+        ; 4: PT_RIM_WHEELS — prop (wheels), tier 2, hp 18, cover 2, cost 60, evade 12, heat 1
         .word PK_PROP
         .word prt_n_4
         .word GL_PROP|A_TIER2
@@ -1863,7 +2430,9 @@ prt_catalog:
         .word 60
         .word 12
         .word MT_WHEELS
-        .zero 7
+        .zero 4
+        .word 1                 ; P_HEAT
+        .zero 2
 
         ; 5: PT_GRIP_TREADS — prop (treads), tier 1, hp 45, cover 5, cost 140, evade 0
         .word PK_PROP
@@ -1889,7 +2458,7 @@ prt_catalog:
         .word MT_TREADS
         .zero 7
 
-        ; 7: PT_LIFT_FAN — prop (hover), tier 2, hp 10, cover 1, cost 50, evade 15
+        ; 7: PT_LIFT_FAN — prop (hover), tier 2, hp 10, cover 1, cost 50, evade 15, heat 1
         .word PK_PROP
         .word prt_n_7
         .word GL_PROP|A_TIER2
@@ -1899,9 +2468,11 @@ prt_catalog:
         .word 50
         .word 15
         .word MT_HOVER
-        .zero 7
+        .zero 4
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 8: PT_SKIMMER — prop (hover), tier 3, hp 16, cover 1, cost 40, evade 20
+        ; 8: PT_SKIMMER — prop (hover), tier 3, hp 16, cover 1, cost 40, evade 20, heat 2
         .word PK_PROP
         .word prt_n_8
         .word GL_PROP|A_TIER3
@@ -1911,9 +2482,11 @@ prt_catalog:
         .word 40
         .word 20
         .word MT_HOVER
-        .zero 7
+        .zero 4
+        .word 2                 ; P_HEAT
+        .zero 2
 
-        ; 9: PT_CELL_PACK — power, tier 1, hp 15, cover 2, regen 2, cap +20
+        ; 9: PT_CELL_PACK — power, tier 1, hp 15, cover 2, regen 2, cap +20, cool 1
         .word PK_POWER
         .word prt_n_9
         .word GL_POWER|A_TIER1
@@ -1922,9 +2495,11 @@ prt_catalog:
         .word 2
         .word 2
         .word 20
-        .zero 8
+        .zero 6
+        .word 1                 ; P_COOL
+        .zero 1
 
-        ; 10: PT_ARC_BATTERY — power, tier 2, hp 22, cover 2, regen 3, cap +35
+        ; 10: PT_ARC_BATTERY — power, tier 2, hp 22, cover 2, regen 3, cap +35, cool 2
         .word PK_POWER
         .word prt_n_10
         .word GL_POWER|A_TIER2
@@ -1933,9 +2508,11 @@ prt_catalog:
         .word 2
         .word 3
         .word 35
-        .zero 8
+        .zero 6
+        .word 2                 ; P_COOL
+        .zero 1
 
-        ; 11: PT_FUSION_KNOT — power, tier 3, hp 30, cover 3, regen 5, cap +50
+        ; 11: PT_FUSION_KNOT — power, tier 3, hp 30, cover 3, regen 5, cap +50, cool 4
         .word PK_POWER
         .word prt_n_11
         .word GL_POWER|A_TIER3
@@ -1944,7 +2521,9 @@ prt_catalog:
         .word 3
         .word 5
         .word 50
-        .zero 8
+        .zero 6
+        .word 4                 ; P_COOL
+        .zero 1
 
         ; 12: PT_SPARK_PROD — weapon melee, tier 1, hp 15, cover 3, 2-5, range 1, energy 0, acc 80, melee 1
         .word PK_WEAPON
@@ -1961,7 +2540,7 @@ prt_catalog:
         .word 1
         .zero 4
 
-        ; 13: PT_RIVET_GUN — weapon, tier 1, hp 12, cover 3, 2-4, range 7, energy 2, acc 70, melee 0
+        ; 13: PT_RIVET_GUN — weapon, tier 1, hp 12, cover 3, 2-4, range 7, energy 2, acc 70, melee 0, heat 3
         .word PK_WEAPON
         .word prt_n_13
         .word GL_WEAPON|A_TIER1
@@ -1974,9 +2553,11 @@ prt_catalog:
         .word 2
         .word 70
         .word 0
-        .zero 4
+        .zero 1
+        .word 3                 ; P_HEAT
+        .zero 2
 
-        ; 14: PT_SCATTER — weapon, tier 1, hp 14, cover 3, 1-6, range 4, energy 3, acc 75, melee 0
+        ; 14: PT_SCATTER — weapon, tier 1, hp 14, cover 3, 1-6, range 4, energy 3, acc 75, melee 0, heat 4
         .word PK_WEAPON
         .word prt_n_14
         .word GL_WEAPON|A_TIER1
@@ -1989,9 +2570,11 @@ prt_catalog:
         .word 3
         .word 75
         .word 0
-        .zero 4
+        .zero 1
+        .word 4                 ; P_HEAT
+        .zero 2
 
-        ; 15: PT_PULSE_RIFLE — weapon, tier 2, hp 18, cover 3, 4-7, range 8, energy 4, acc 70, melee 0
+        ; 15: PT_PULSE_RIFLE — weapon, tier 2, hp 18, cover 3, 4-7, range 8, energy 4, acc 70, melee 0, heat 5
         .word PK_WEAPON
         .word prt_n_15
         .word GL_WEAPON|A_TIER2
@@ -2004,9 +2587,11 @@ prt_catalog:
         .word 4
         .word 70
         .word 0
-        .zero 4
+        .zero 1
+        .word 5                 ; P_HEAT
+        .zero 2
 
-        ; 16: PT_CUTTER_ARM — weapon melee, tier 2, hp 25, cover 4, 5-9, range 1, energy 1, acc 80, melee 1
+        ; 16: PT_CUTTER_ARM — weapon melee, tier 2, hp 25, cover 4, 5-9, range 1, energy 1, acc 80, melee 1, heat 1
         .word PK_WEAPON
         .word prt_n_16
         .word GL_WEAPON|A_TIER2
@@ -2019,9 +2604,11 @@ prt_catalog:
         .word 1
         .word 80
         .word 1
-        .zero 4
+        .zero 1
+        .word 1                 ; P_HEAT
+        .zero 2
 
-        ; 17: PT_COIL_LANCE — weapon, tier 3, hp 22, cover 3, 7-12, range 9, energy 7, acc 65, melee 0
+        ; 17: PT_COIL_LANCE — weapon, tier 3, hp 22, cover 3, 7-12, range 9, energy 7, acc 65, melee 0, heat 8
         .word PK_WEAPON
         .word prt_n_17
         .word GL_WEAPON|A_TIER3
@@ -2034,9 +2621,11 @@ prt_catalog:
         .word 7
         .word 65
         .word 0
-        .zero 4
+        .zero 1
+        .word 8                 ; P_HEAT
+        .zero 2
 
-        ; 18: PT_RAM_HAMMER — weapon melee, tier 3, hp 35, cover 4, 8-14, range 1, energy 2, acc 75, melee 1
+        ; 18: PT_RAM_HAMMER — weapon melee, tier 3, hp 35, cover 4, 8-14, range 1, energy 2, acc 75, melee 1, heat 2
         .word PK_WEAPON
         .word prt_n_18
         .word GL_WEAPON|A_TIER3
@@ -2049,7 +2638,9 @@ prt_catalog:
         .word 2
         .word 75
         .word 1
-        .zero 4
+        .zero 1
+        .word 2                 ; P_HEAT
+        .zero 2
 
         ; 19: PT_SCRAP_PLATE — utility armor, tier 1, hp 30, cover 6, -1 dmg
         .word PK_UTIL
@@ -2106,7 +2697,7 @@ prt_catalog:
         .word 15
         .zero 8
 
-        ; 24: PT_JOLT_CASTER — weapon, tier 2, hp 14, cover 3, 1-3, range 5, energy 3, acc 75, melee 0, stun
+        ; 24: PT_JOLT_CASTER — weapon, tier 2, hp 14, cover 3, 1-3, range 5, energy 3, acc 75, melee 0, stun, heat 4
         .word PK_WEAPON
         .word prt_n_24
         .word GL_WEAPON|A_TIER2
@@ -2120,7 +2711,8 @@ prt_catalog:
         .word 75
         .word 0
         .word WFX_STUN
-        .zero 3
+        .word 4                 ; P_HEAT
+        .zero 2
 
         ; 25: PT_BARRIER — utility shield, tier 2, hp 12, cover 1, absorbs up to 3 per hit (SHIELD_COST energy/point)
         .word PK_UTIL
@@ -2144,10 +2736,122 @@ prt_catalog:
         .word 25
         .zero 8
 
-        ; 27: PT_SCRAP — broken scrap (dropped when an attached part is destroyed): no kind, tier 0, hp 1;
+        ; 27: PT_THUMP_GUN — weapon, tier 1, hp 14, cover 3, 1-4, range 5, energy 3, acc 75, WFX_KNOCK, heat 4
+        .word PK_WEAPON
+        .word prt_n_27
+        .word GL_WEAPON|A_TIER1
+        .word 14
+        .word 1
+        .word 3
+        .word 1
+        .word 4
+        .word 5
+        .word 3
+        .word 75
+        .word 0
+        .word WFX_KNOCK
+        .word 4                 ; P_HEAT
+        .zero 2
+
+        ; 28: PT_PISTON_RAM — weapon melee, tier 2, hp 26, cover 4, 4-7, range 1, energy 1, acc 80, WFX_KNOCK, heat 1
+        .word PK_WEAPON
+        .word prt_n_28
+        .word GL_WEAPON|A_TIER2
+        .word 26
+        .word 2
+        .word 4
+        .word 4
+        .word 7
+        .word 1
+        .word 1
+        .word 80
+        .word 1
+        .word WFX_KNOCK
+        .word 1                 ; P_HEAT
+        .zero 2
+
+        ; 29: PT_RAIL_BEAM — weapon, tier 2, hp 16, cover 3, 3-6, range 8, energy 5, acc 75, WFX_PIERCE, heat 6
+        .word PK_WEAPON
+        .word prt_n_29
+        .word GL_WEAPON|A_TIER2
+        .word 16
+        .word 2
+        .word 3
+        .word 3
+        .word 6
+        .word 8
+        .word 5
+        .word 75
+        .word 0
+        .word WFX_PIERCE
+        .word 6                 ; P_HEAT
+        .zero 2
+
+        ; 30: PT_LANCE_ARRAY — weapon, tier 3, hp 24, cover 3, 5-10, range 9, energy 8, acc 70, WFX_PIERCE, heat 9
+        .word PK_WEAPON
+        .word prt_n_30
+        .word GL_WEAPON|A_TIER3
+        .word 24
+        .word 3
+        .word 3
+        .word 5
+        .word 10
+        .word 9
+        .word 8
+        .word 70
+        .word 0
+        .word WFX_PIERCE
+        .word 9                 ; P_HEAT
+        .zero 2
+
+        ; 31: PT_SHOCK_BATON — weapon melee, tier 1, hp 16, cover 3, 1-4, range 1, energy 1, acc 80, WFX_EMP, heat 1
+        .word PK_WEAPON
+        .word prt_n_31
+        .word GL_WEAPON|A_TIER1
+        .word 16
+        .word 1
+        .word 3
+        .word 1
+        .word 4
+        .word 1
+        .word 1
+        .word 80
+        .word 1
+        .word WFX_EMP
+        .word 1                 ; P_HEAT
+        .zero 2
+
+        ; 32: PT_ARC_DISRUPT — weapon, tier 2, hp 14, cover 3, 1-4, range 6, energy 3, acc 75, WFX_EMP, heat 4
+        .word PK_WEAPON
+        .word prt_n_32
+        .word GL_WEAPON|A_TIER2
+        .word 14
+        .word 2
+        .word 3
+        .word 1
+        .word 4
+        .word 6
+        .word 3
+        .word 75
+        .word 0
+        .word WFX_EMP
+        .word 4                 ; P_HEAT
+        .zero 2
+
+        ; 33: PT_SIGNAL_TAP — utility hack, tier 1, hp 10, cover 1, +25% terminal hack odds
+        .word PK_UTIL
+        .word prt_n_33
+        .word GL_UTIL|A_TIER1
+        .word 10
+        .word 1
+        .word 1
+        .word UT_HACK
+        .word 25
+        .zero 8
+        ; 34: PT_SCRAP — broken scrap (dropped when an attached part is destroyed): no kind, tier 0, hp 1;
         ; outside PART_COUNT so prt_random_part/prt_random_tier never pick it; recycles for 1 + RECYCLE_BASE
         .word PK_NONE
-        .word prt_n_27
+        .word prt_n_34
         .word GL_SCRAP|A_SCRAP
         .word SCRAP_DROP_HP
         .word 0

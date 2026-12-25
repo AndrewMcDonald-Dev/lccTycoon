@@ -28,7 +28,7 @@ drv_main:
         ; Clear items/enemies
         lea r0, st_items
         mov r1, 0
-        mov r2, MAX_ITEMS*ITEM_SIZE
+        ld r2, drv_c_item_words
         bl util_memset
         lea r0, st_enemies
         mov r1, 0
@@ -136,12 +136,14 @@ drv_e_rifler:
         .zero 6
 drv_s_rifler:   .string "Rifler"
 drv_c_en_words: .word MAX_ENEMIES*ENEMY_SIZE
+drv_c_item_words: .word MAX_ITEMS*ITEM_SIZE
 
         .include "../../src/state.ap"
         .include "../../src/rng.ap"
         .include "../../src/dungeon.ap"
         .include "../../src/fov.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/render.ap"
         .include "../../src/ui.ap"
         .include "video.ap"

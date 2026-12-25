@@ -126,3 +126,12 @@ test('numpad: menu digits are not moves -- w then 1 holds fire on the first weap
     assert.strictEqual(g.peek('st_turn'), turn);
   } finally { room.close(); }
 });
+
+test('wasd: function keys and Shift+arrows reach the game untranslated, and keys after them are keys again', async () => {
+  const { room, g } = await race(1);
+  try {
+    const read = s => [...s].map(ch => g.mapKey(ch)).join('');
+    for (const seq of ['\x1b[A', '\x1b[1;2D', '\x1b[24~', '\x1bOP', '\x1bOS', '\x1bOD', '\x1b[[A', '\x1b[[D']) assert.strictEqual(read(`${seq}d`), `${seq}l`, JSON.stringify(seq));
+    assert.strictEqual(read('\x1bd'), '\x1bl', 'Esc, then a move key');
+  } finally { room.close(); }
+});

@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SCRAPCORE</title>
+<link rel="icon" href="data:,">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<form id="join" autocomplete="off">
+  <h1>SCRAPCORE</h1>
+  <p id="why" role="status"></p>
+  <label>Name <input id="name" maxlength="12" autofocus></label>
+  <label id="passrow" hidden>Password <input id="password" type="password" autocomplete="off"></label>
+  <button>Join</button>
+</form>
+<main id="game" hidden>
+  <footer><button id="mode" type="button"></button></footer>
+  <canvas id="screen" tabindex="0" aria-label="SCRAPCORE terminal"></canvas>
+</main>
+<script src="screen.js"></script>
+<script src="sprites.js"></script>
+<script src="client.js"></script>
+</body>
+</html>
