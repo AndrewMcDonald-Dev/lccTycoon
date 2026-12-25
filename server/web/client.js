@@ -9,7 +9,10 @@
   const canvas = $('screen'), ctx = canvas.getContext('2d');
   const KEYS = { ArrowUp: '\x1b[A', ArrowDown: '\x1b[B', ArrowRight: '\x1b[C', ArrowLeft: '\x1b[D', Enter: '\r', Escape: '\x1b', Backspace: '\x7f', Tab: '\t' };
   let ws = null, screen = new Screen(), map = null, band = 0;   // map: tile cells (server/layer.js), or null: all text
-  let sprites = localStorage.getItem('scrap-sprites') !== 'off';
+  // Remembered choices; a browser may refuse storage.
+  const recall = k => { try { return localStorage.getItem(k); } catch (_) { return null; } };
+  const remember = (k, v) => { try { localStorage.setItem(k, v); } catch (_) { /* not kept */ } };
+  let sprites = recall('scrap-sprites') !== 'off';
   let unit = 0, spriteView = false, queued = false, tileDirty = new Set(), why = '';
 
   // ---- layout and drawing ------------------------------------------------------------
@@ -119,7 +122,7 @@
       $('game').hidden = true;
       $('join').hidden = false;
       $('why').textContent = why || (opened ? 'Disconnected.' : 'Could not reach the server.');
-      if (/password/i.test(why)) { $('passrow').hidden = false; $('password').focus(); }
+      if (/password/i.test(why)) { $('passrow').hidden = false; $('password').focus(); } else $('join').querySelector('button').focus();
     };
   }
 
@@ -128,12 +131,15 @@
   $('join').addEventListener('submit', e => {
     e.preventDefault();
     if (ws) return;
-    localStorage.setItem('scrap-name', $('name').value);
+    remember('scrap-name', $('name').value);
     join($('name').value, $('password').value);
   });
   addEventListener('keydown', e => {
-    if (!ws || $('game').hidden || e.target.id === 'mode' || e.metaKey || e.altKey) return;
-    const k = e.ctrlKey ? (e.key.toLowerCase() === 'c' && !String(getSelection()) ? '\x03' : null) : KEYS[e.key] || ([...e.key].length === 1 ? e.key : null);
+    if (!ws || $('game').hidden || e.target.id === 'mode' || e.metaKey || (e.key === 'Tab' && e.shiftKey)) return;
+    // AltGr (Ctrl+Alt on Windows) and the Mac's Option type characters such as [ and ]; a plain Alt is the browser's.
+    const types = e.altKey && [...e.key].length === 1 && (e.ctrlKey || e.getModifierState('AltGraph') || /^Mac/.test(navigator.platform));
+    if (e.altKey && !types) return;
+    const k = e.ctrlKey && !types ? (e.key.toLowerCase() === 'c' && !String(getSelection()) ? '\x03' : null) : KEYS[e.key] || ([...e.key].length === 1 ? e.key : null);
     if (k === null) return;
     e.preventDefault();
     send({ k });
@@ -141,11 +147,11 @@
   const label = () => { $('mode').textContent = sprites ? 'Show the map as text' : 'Show the map as sprites'; };
   $('mode').addEventListener('click', () => {
     sprites = !sprites;
-    localStorage.setItem('scrap-sprites', sprites ? 'on' : 'off');
+    remember('scrap-sprites', sprites ? 'on' : 'off');
     label();
     send({ tiles: sprites });
     canvas.focus();
   });
   label();
-  $('name').value = localStorage.getItem('scrap-name') || '';
+  $('name').value = recall('scrap-name') || '';
 })();

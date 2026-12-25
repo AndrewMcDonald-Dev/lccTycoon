@@ -1,7 +1,7 @@
 :root { color-scheme: dark; --ink: #cad0dc; --dim: #788296; --line: #2b3242; --accent: #ffdb4d; }
 * { box-sizing: border-box; }
 html, body { height: 100%; margin: 0; }
-body { background: #11131a; color: var(--ink); font: 16px/1.4 ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; display: grid; place-items: center; overflow: hidden; }
+body { background: #11131a; color: var(--ink); font: 16px/1.4 ui-monospace, "Cascadia Mono", "DejaVu Sans Mono", Menlo, Consolas, monospace; display: grid; place-items: safe center; overflow: auto; }
 [hidden] { display: none !important; }
 #join { display: grid; gap: 14px; width: min(320px, 90vw); }
 h1 { margin: 0; color: var(--accent); font-size: 28px; letter-spacing: .12em; }
@@ -13,4 +13,5 @@ button { cursor: pointer; }
 input:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 #game { display: grid; justify-items: center; gap: 6px; }
 canvas { display: block; outline: none; }
+footer { order: 1; }                       /* below the screen, but Shift+Tab from the screen reaches it */
 footer button { padding: 3px 10px; font-size: 13px; color: var(--dim); }

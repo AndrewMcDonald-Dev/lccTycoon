@@ -81,7 +81,7 @@ test('only the server\'s own page may connect; wrong passwords, full rooms and j
     for (const hello of [{}, { password: 'nope' }, { password: 7 }, { password: ['hunter2', 'x'] }]) {
       const b = browser(s, hello);
       await until(() => b.closed);
-      assert.strictEqual(b.bye, T.badPassword, JSON.stringify(hello));
+      assert.strictEqual(b.bye, hello.password ? T.badPassword : T.needPassword, JSON.stringify(hello));
     }
     for (const junk of ['not json', '[', 'null', '7', '"hi"', 'x'.repeat(5000), Buffer.from('{"name":"b"}')]) {
       const b = browser(s, null);
@@ -103,6 +103,35 @@ test('only the server\'s own page may connect; wrong passwords, full rooms and j
     b.key('q');
     await until(() => b.closed && s.room.members.length === 0);
     assert.strictEqual(b.bye, T.bye.trim());
+  } finally { s.close(); }
+});
+
+test('refused connections let go at once, even when the other side never closes', async () => {
+  const s = await start({ maxPlayers: 1 });                     // 16 WebSockets, 64 connections in all
+  const socks = [];
+  try {
+    for (let i = 0; i < 64; i++) await new Promise(resolve => {
+      const c = net.connect({ port: s.webPort, host: '127.0.0.1', allowHalfOpen: true }, () => c.write(`GET ${i % 2 ? '/nope' : '/ws'} HTTP/1.1\r\nHost: x\r\nOrigin: http://evil\r\nConnection: Upgrade\r\nUpgrade: websocket\r\nSec-WebSocket-Version: 13\r\nSec-WebSocket-Key: AAAAAAAAAAAAAAAAAAAAAA==\r\n\r\n`));
+      c.on('error', () => {}); c.once('data', resolve); c.once('close', resolve);
+      socks.push(c);
+    });
+    await wait(50);
+    assert.strictEqual((await fetch(`http://127.0.0.1:${s.webPort}/`)).status, 200);
+  } finally { for (const c of socks) c.destroy(); s.close(); }
+});
+
+test('with a spectate delay, a browser that turns up mid-race gets the delayed frames as tiles at once', async () => {
+  const s = await start({ spectateDelayMs: 600 });
+  try {
+    const r = s.room.join({ name: 'Ssh', rows: 31, cols: 100, colorMode: 'truecolor', write() {}, close() {} });
+    s.room.input(r, Buffer.from('\r'));
+    await until(() => r.shown);
+    const b = browser(s);
+    await shows(b, 'Web');
+    b.key('s');
+    await until(() => b.layers || b.screen.text().includes('SCRAPCORE  Depth 10'), 3000);
+    await wait(60);
+    assert.ok(b.map, 'tiles with the first frame, not one delay later');
   } finally { s.close(); }
 });
 
@@ -227,7 +256,10 @@ test('a robot, its marks and the cursor are told once the frame draws them; menu
   g.mem[e + D.E_TYPE] = 9; g.mem[e + D.E_X] = x; g.mem[e + D.E_Y] = y; g.mem[e + D.E_FLAGS] = D.EF_ELITE | D.EF_ARMED;
   g.mem[at] = g.mem[S.act_types + 8 * 16 + 1] | D.BG_GREEN;
   let v = tileLayer(g, g.mem, addr).cells[i];
-  assert.deepStrictEqual([(v >> 7) & 7, (v >> 10) & 15, v >> 14 & 1, v >> 15 & 1, v >> 16 & 1, v >> 17 & 1, v >> 18 & 1], [OVER.ROBOT, 9, 1, 0, 1, 1, 0]);
+  assert.deepStrictEqual([(v >> 7) & 7, (v >> 10) & 15, v >> 14 & 1, v >> 15 & 1, v >> 16 & 1, v >> 17 & 1, v >> 18 & 1], [OVER.ROBOT, 9, 1, 0, 0, 1, 0]);
+  const bits = bg => { g.mem[at] = (g.mem[at] & 0xFFF) | bg; const c = tileLayer(g, g.mem, addr).cells[i]; return [c >> 14 & 1, c >> 15 & 1, c >> 16 & 1]; };
+  g.mem[e + D.E_FLAGS] |= D.EF_STUNNED;
+  assert.deepStrictEqual([bits(D.A_ELITE_BG), bits(D.A_STUN_BG), bits(D.A_ARMED_BG), bits(D.A_TARGET_BG), bits(0)], [[1, 0, 0], [0, 1, 0], [0, 0, 1], [0, 0, 0], [0, 0, 0]], 'a mark is told while the frame shows it');
   g.poke('st_mode', D.MODE_TARGET); g.poke('st_target', 5);
   assert.strictEqual(tileLayer(g, g.mem, addr).cells[i] >> 18 & 1, 1);
   g.poke('st_target', 0xFFFF);
@@ -243,6 +275,19 @@ test('a robot, its marks and the cursor are told once the frame draws them; menu
   g.poke('st_mode', D.MODE_MAP);
   assert.strictEqual(tileLayer(g, g.mem, addr).cells.filter(c => c === TEXT).length, D.BANNER_W + 2);
   for (const state of Object.values(GAME)) { g.poke('st_game_state', state); assert.strictEqual(!!tileLayer(g, g.mem, addr), state === GAME.PLAY, `state ${state}`); }
+});
+
+test('a part is told where one lies: not for a tracer or a blast that looks like it, and on any tint', async () => {
+  const g = await solo(), addr = g.lastBlockAddr, S = g.sym, cols = g.mem[addr];
+  g.poke('st_banner', 0);
+  const i = tileLayer(g, g.mem, addr).cells.findIndex((v, k) => v & 64 && !((v >> 7) & 7) && (v & 63) === 2), x = i & (D.MAP_W - 1), y = i >> D.MAP_SHIFT;
+  const over = cell => { g.mem[addr + 4 + (D.VIEW_ROW + y) * cols + D.VIEW_COL + x] = cell; const v = tileLayer(g, g.mem, addr).cells[i]; return [(v >> 7) & 7, (v >> 10) & 15]; };
+  assert.deepStrictEqual(over(47 | D.A_VFX_SHOT), [OVER.GLYPH, 0], 'a diagonal shot');
+  const it = S.st_items + 31 * D.ITEM_SIZE;
+  g.mem[it + D.I_PART] = 9; g.mem[it + D.I_X] = x; g.mem[it + D.I_Y] = y;
+  assert.deepStrictEqual(over(42 | D.FG_WHITE), [OVER.ITEM, 2]);
+  for (const bg of [D.A_THREAT_BG, D.A_LOOK_BG, D.A_STRIKE_BG]) assert.deepStrictEqual(over(42 | D.FG_WHITE | bg), [OVER.ITEM, 2]);
+  assert.deepStrictEqual(over(42 | D.A_VFX_BLAST), [OVER.GLYPH, 0], 'a blast over it');
 });
 
 test('layerDiff sends what changed; every robot, part and named tile has a drawing', () => {

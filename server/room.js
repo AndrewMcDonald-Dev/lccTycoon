@@ -51,6 +51,7 @@ class Room {
     this.build = opts.build;
     this.buildId = buildId(opts.build);
     this.canSprite = usable(opts.build);
+    this.web = false;               // browsers can join (web.js)
     this.store = opts.store || null;
     this.replays = opts.replays || new Replays(null);
     this.ids = 0;
@@ -746,7 +747,8 @@ class Room {
       let snap;
       if (addr + n <= mem.length) snap = mem.slice(addr, addr + n);
       else { snap = new Uint16Array(n); for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF]; }
-      const layer = this.members.some(m => m !== racer && this.wantsSprites(m)) ? tileLayer(racer.game, mem, addr) : null;
+      // Delayed frames keep their tiles whenever a browser could turn up to watch them.
+      const layer = (this.spectateDelayMs && this.web && this.canSprite) || this.members.some(m => m !== racer && this.wantsSprites(m)) ? tileLayer(racer.game, mem, addr) : null;
       if (!this.spectateDelayMs) racer.shown = { at: now, snap, layer };
       else {
         racer.frames.push({ at: now, snap, layer });

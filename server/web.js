@@ -43,8 +43,9 @@ function startWeb(room, opts) {
   server.requestTimeout = 10000;
   server.keepAliveTimeout = 5000;
   server.maxConnections = limit * 4;   // a page load takes a few connections beside its WebSocket
+  room.web = true;
   const wss = new WebSocketServer({ noServer: true, maxPayload: MAX_MESSAGE, perMessageDeflate: false, clientTracking: true });
-  const refuse = (sock, status) => { sock.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`); };
+  const refuse = (sock, status) => { sock.end(`HTTP/1.1 ${status}\r\nConnection: close\r\nContent-Length: 0\r\n\r\n`, () => sock.destroy()); };   // never wait for the other side to close
   server.on('upgrade', (req, sock, head) => {
     sock.on('error', () => sock.destroy());
     if (req.url !== '/ws') return refuse(sock, '404 Not Found');
@@ -77,7 +78,7 @@ function accept(room, ws, opts) {
   };
   const bye = why => { send({ bye: why }); ws.close(1000); setTimeout(() => ws.terminate(), 2000).unref(); };
   const hello = msg => {
-    if (opts.password && !crypto.timingSafeEqual(digest(msg.password || ''), digest(opts.password))) return bye(T.badPassword);
+    if (opts.password && !crypto.timingSafeEqual(digest(msg.password || ''), digest(opts.password))) return bye(msg.password ? T.badPassword : T.needPassword);
     if (room.isFull()) return bye(T.webFull);
     clearTimeout(deadline);
     const conn = {
@@ -96,7 +97,7 @@ function accept(room, ws, opts) {
     if (!binary) try { msg = JSON.parse(data.toString()); } catch (_) { /* not ours */ }
     if (msg === null || typeof msg !== 'object') { ws.terminate(); return; }
     if (!member) { if (ws.readyState === ws.OPEN) hello(msg); return; }
-    if (typeof msg.tiles === 'boolean') { member.conn.spritesOn = msg.tiles; room.spritesChanged(member); }
+    if (typeof msg.tiles === 'boolean' && msg.tiles !== member.conn.spritesOn) { member.conn.spritesOn = msg.tiles; room.spritesChanged(member); }
     if (typeof msg.k === 'string' && msg.k) room.input(member, Buffer.from(msg.k));
   });
   ws.on('close', () => { clearTimeout(deadline); if (member) room.leave(member); });
