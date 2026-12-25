@@ -71,7 +71,7 @@ test('a sprint counts as a race and a win but never sets best depth or fastest w
   const dir = tmpDir();
   const s = new Store(dir);
   s.recordRace([run('fpA', 'ann', 1, 'dead', 6, 9000)], null);
-  s.recordRace([{ ...run('fpA', 'ann', 1, 'won', 0, 20000), sprint: 5 }], null);
+  s.recordRace([{ ...run('fpA', 'ann', 1, 'won', 0, 20000), special: 5 }], null);
   assert.deepStrictEqual(new Store(dir).profile('fpA'), { handle: 'ann', races: 2, wins: 1, bestDepth: 6, fastestWinMs: null });
 });
 

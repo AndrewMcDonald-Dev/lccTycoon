@@ -404,6 +404,12 @@ itm_spawn_floor:
         brnz itm_sf_cnt
         add r0, r0, SUPPLY_LOOT
 itm_sf_cnt:
+        ld r1, st_mods          ; scarce loot: half, rounded up (after the draw, so nothing before it moves)
+        and r1, r1, RMOD_LOOT
+        brz itm_sf_set
+        add r0, r0, 1
+        srl r0, 1
+itm_sf_set:
         str r0, fp, -2          ; count in [LOOT_MIN, LOOT_MAX] (+SUPPLY_LOOT on a Supply Deck)
 
 itm_sf_lp:

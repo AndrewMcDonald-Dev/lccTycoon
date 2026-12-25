@@ -8,7 +8,22 @@ const shortLoc = d => (d === 0 ? 'Surf' : `D${d}`);
 const clock = ms => { const t = Math.floor(ms / 1000); return `${Math.floor(t / 60)}:${String(t % 60).padStart(2, '0')}`; };
 const clockTenths = ms => { const d = Math.floor(Math.max(0, ms || 0) / 100); return `${Math.floor(d / 600)}:${String(Math.floor(d / 10) % 60).padStart(2, '0')}.${d % 10}`; };
 const placeOf = (place, total) => `${place}${place % 100 >= 11 && place % 100 <= 13 ? 'th' : (['th', 'st', 'nd', 'rd'][place % 10] || 'th')}/${total}`;
-const raceLabel = last => `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
+// Race setup, voted on in the lobby. chassis: st_chassis 0-3; rules: st_mods bits 0-4 (names as in the game).
+const chassis = [
+  { name: 'Standard Frame', info: '2 Stub Legs, Cell Pack, Rivet Gun, Spark Prod' },
+  { name: 'Zipper Core', info: '2 Caster Wheels, Cell Pack, Rivet Gun, Optic Mast' },
+  { name: 'Anvil Rig', info: '2 Grip Treads, Cell Pack, Spark Prod, Scrap Plate' },
+  { name: 'Bare Core', info: 'nothing attached (hard mode)' },
+];
+const rules = [
+  { name: 'glass core', info: 'core integrity 20 instead of 40' },
+  { name: 'half loot', info: 'half as many parts on every floor' },
+  { name: 'no recycling', info: 'carried parts cannot be recycled' },
+  { name: '2x alarm', info: 'everything raises the alarm twice as fast' },
+  { name: 'wheels', info: 'everyone starts on Caster Wheels' },
+];
+const setupText = s => [chassis[s.chassis || 0].name, ...rules.filter((_, i) => s.mods >> i & 1).map(r => r.name)].join(', ');
+const raceLabel = last => `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}${last.chassis || last.mods ? `, ${setupText(last)}` : ''}`;
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
 module.exports = {
@@ -49,6 +64,17 @@ module.exports = {
   seedPrompt: buf => `Seed (1-4 hex digits): ${buf}_  [Enter] set (empty for random)  [Esc] cancel`,
   sprintOn: depth => `Sprint: start at ${loc(depth)} (not ranked on daily board; [p] for full climb).`,
   seedRematch: seed => `Next race: rematch on seed ${hex(seed)} (not ranked on daily board; [r] for random).`,
+  chassis,
+  rules,
+  setupLine: s => `Setup: ${setupText(s)}  [v] vote`,
+  setupDaily: 'Setup: the daily race is always Standard Frame with no extra rules.',
+  ballotTitle: 'RACE SETUP VOTE',
+  ballotChassis: 'Chassis (most votes; a tie is Standard Frame)',
+  ballotRules: 'Rules (on with more than half of the votes)',
+  ballotRow: (key, item, votes, mine, on) => `  [${key}] ${item.name.padEnd(15)}${on ? 'ON  ' : '    '}${String(votes).padStart(2)} ${votes === 1 ? 'vote ' : 'votes'} ${mine ? '(yours)' : '       '}  ${item.info}`,
+  ballotVoters: (n, ready) => (ready ? `Counting ${plural(n, 'ready player')}.` : `Nobody is ready yet: counting all ${plural(n, 'player')}.`),
+  ballotResult: s => `Next race: ${setupText(s)}.`,
+  ballotKeys: '[1-4] chassis  [5-9] rules  [v/Enter/Esc] back  [q] leave',
   viewKeys: '[Tab] next view (lobby / board / chronicle)   [q] leave',
   boardTitle: (date, seed) => `DAILY BOARD -- ${date} UTC (seed ${hex(seed)})`,
   boardEmpty: '  No ranked runs yet today.',
@@ -56,7 +82,7 @@ module.exports = {
   guest: 'Guest session -- connect with an SSH key to keep a record and rank on the daily board.',
   noStore: 'This server does not save records or daily boards.',
   profile: p => (p
-    ? `Your record: ${plural(p.races, 'race')}, ${plural(p.wins, 'win')}, best ${loc(p.bestDepth)}${p.fastestWinMs === null ? '' : `, fastest win ${clock(p.fastestWinMs)}`}`
+    ? `Your record: ${plural(p.races, 'race')}, ${plural(p.wins, 'win')}${p.bestDepth === null ? '' : `, best ${loc(p.bestDepth)}`}${p.fastestWinMs === null ? '' : `, fastest win ${clock(p.fastestWinMs)}`}`
     : 'Your record: no races yet.'),
   chronicleTitle: last => (last ? `LAST RACE -- ${raceLabel(last)}` : 'LAST RACE'),
   chronicleEmpty: 'No race has finished since the server started.',

@@ -29,6 +29,8 @@ const CHAT_BURST = 3;                 // lines one member may send per CHAT_WIND
 const CHAT_WINDOW_MS = 5000;
 const BEL = '\x07';
 const SPRINT_DEPTH = 5;                // sprint races start here instead of the game's own Depth 10
+const CHASSIS = T.chassis.length;       // chassis votes: ballot keys 1-4 (st_chassis 0-3)
+const RULES = T.rules.length;           // rule votes: ballot keys 5-9 (st_mods bits 0-4)
 const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/src/defs.ap)
 
 class Room {
@@ -57,7 +59,7 @@ class Room {
     this.phase = 'lobby';             // lobby | countdown | race
     this.race = null;                 // { seed, racers: [member], startedAt (performance.now() clock) }
     this.lastResults = null;
-    this.lastRace = null;             // { seed, daily, custom, sprint } of the race in lastResults
+    this.lastRace = null;             // { seed, daily, custom, sprint, chassis, mods } of the race in lastResults
     this.countdownTimer = null;
     this.countdownEnds = 0;
     this.autoStartAt = 0;             // with 2+ ready but not everyone: when the ready players start without the rest
@@ -88,6 +90,7 @@ class Room {
     const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
       watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
       typing: null, sent: [], seedBuf: null,   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out; seedBuf: custom seed being typed (null: not typing)
+      ballot: false, vote: { chassis: null, mods: 0 },   // ballot: the vote page is open; vote: this member's picks (kept between races)
       keys: SCHEMES[0] };         // movement key scheme (lobby 'm' cycles; this session only)
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
@@ -136,6 +139,7 @@ class Room {
     if (m.typing !== null) { this.chatInput(m, s); return; }   // q, d, r, digits... are letters of the line
     if (m.seedBuf !== null) { this.seedInput(m, s); return; }
     if (/[qQ]/.test(s)) { this.leave(m); return; }
+    if (m.ballot) { this.ballotInput(m, s); return; }
     if (m.watch) {
       // An Esc that ends a chunk is taken as the Esc key. The parser keeps its state, so the
       // rest of a sequence split across packets (F2 = ESC O Q) is still dropped, not read as keys.
@@ -149,6 +153,7 @@ class Room {
     if (/[sS]/.test(s) && this.phase === 'race' && bigEnough(m.conn)) { this.watchNext(m, 1); return; }
     if (/[tT]/.test(s)) { m.typing = ''; this.requestLobbies(); return; }
     if (/[mM]/.test(s)) { m.keys = SCHEMES[(SCHEMES.indexOf(m.keys) + 1) % SCHEMES.length]; this.requestLobbies(); return; }
+    if (/[vV]/.test(s) && this.phase !== 'race') { m.ballot = true; this.requestLobbies(); return; }
     const taunt = s.match(/[1-9]/);
     if (taunt && T.taunts[taunt[0] - 1]) { this.say(m, T.taunts[taunt[0] - 1]); return; }
     if (/[cC]/.test(s) && this.phase !== 'race') { m.seedBuf = ''; this.requestLobbies(); return; }
@@ -169,6 +174,37 @@ class Room {
       this.syncAutoStart();
       this.requestLobbies();
     }
+  }
+
+  // ---- race setup ballot ----------------------------------------------------------
+  // 1-4 vote for a chassis, 5-9 for a rule (the same key again takes the vote back);
+  // v, Enter or Esc goes back to the lobby.
+  ballotInput(m, s) {
+    const outcome = () => { const { chassis, mods } = this.setup(); return chassis << RULES | mods; };
+    const before = outcome();
+    for (const ch of s) {
+      const n = ch >= '1' && ch <= '9' ? ch - 1 : -1;
+      if (n >= 0 && n < CHASSIS) m.vote.chassis = m.vote.chassis === n ? null : n;
+      else if (n >= CHASSIS && n < CHASSIS + RULES) m.vote.mods ^= 1 << (n - CHASSIS);
+      else if (/[vV\r\n]/.test(ch)) { m.ballot = false; break; }
+    }
+    if (m.esc === 1) m.ballot = false;
+    if (outcome() !== before) this.modeChanged();   // a new outcome restarts a running countdown
+    else this.requestLobbies();
+  }
+
+  // The votes of the players who would race now (the ready ones; everyone while nobody is ready)
+  // and what they add up to. Chassis: most votes, a tie or no vote is the Standard Frame. Rules:
+  // on with more than half of the voters. The daily race is always the standard one.
+  setup() {
+    const ready = this.members.filter(m => m.ready);
+    const voters = ready.length ? ready : this.members;
+    const chassisVotes = T.chassis.map((_, i) => voters.filter(m => m.vote.chassis === i).length);
+    const ruleVotes = T.rules.map((_, i) => voters.filter(m => m.vote.mods >> i & 1).length);
+    const top = Math.max(...chassisVotes);
+    const chassis = this.daily || !top || chassisVotes.filter(n => n === top).length > 1 ? 0 : chassisVotes.indexOf(top);
+    const mods = this.daily ? 0 : ruleVotes.reduce((bits, n, i) => (n * 2 > voters.length ? bits | 1 << i : bits), 0);
+    return { chassis, mods, chassisVotes, ruleVotes, voters: voters.length };
   }
 
   // ---- lobby chat ---------------------------------------------------------------
@@ -302,8 +338,10 @@ class Room {
     const rematch = !daily && !custom && this.rematch && !!this.lastRace;
     const seed = daily ? daily.seed : custom ? this.custom : rematch ? this.lastRace.seed : this.nextSeed();
     const sprint = !daily && this.sprint ? SPRINT_DEPTH : 0;
+    const { chassis, mods } = this.setup();
     // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
-    this.race = { seed, daily, rematch, custom, sprint, racers, startedAt: performance.now() };
+    this.race = { seed, daily, rematch, custom, sprint, chassis, mods, racers, startedAt: performance.now() };
+    for (const m of this.members) m.ballot = false;
     for (const m of racers) {
       m.conn.write(BEL);            // go
       m.typing = null;
@@ -313,7 +351,7 @@ class Room {
       m.frames = [];
       m.shown = null;
       m.game = new RaceGame({
-        build: this.build, seed: this.race.seed, race: true, startDepth: sprint, keys: m.keys,
+        build: this.build, seed: this.race.seed, race: true, startDepth: sprint, chassis, mods, keys: m.keys,
         colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
@@ -390,7 +428,8 @@ class Room {
     }
     if (this.race.racers.some(m => m.game)) return;
     this.lastResults = this.standings();
-    this.lastRace = { seed: this.race.seed, daily: this.race.daily, custom: this.race.custom, sprint: this.race.sprint };
+    this.lastRace = { seed: this.race.seed, daily: this.race.daily, custom: this.race.custom, sprint: this.race.sprint,
+      chassis: this.race.chassis, mods: this.race.mods };
     this.save();
     this.race = null;
     this.phase = 'lobby';
@@ -403,11 +442,14 @@ class Room {
   save() {
     if (!this.store) return;
     const runs = this.lastResults.map(r => ({ fp: r.fp, handle: r.name, place: r.place, outcome: r.outcome, best: r.best, ms: r.ms, turns: r.turns, kills: r.kills }));
-    try { this.store.recordRace(runs.map(r => ({ ...r, sprint: !!this.race.sprint })), this.race.daily); } catch (e) { console.error(`[versus] could not save race results: ${e.message}`); }
+    const special = !!(this.race.sprint || this.race.chassis || this.race.mods);   // not a standard full climb
+    try { this.store.recordRace(runs.map(r => ({ ...r, special })), this.race.daily); } catch (e) { console.error(`[versus] could not save race results: ${e.message}`); }
     // History: every racer, guests too, by handle only (no fingerprints).
-    const { seed, daily, rematch, custom, sprint } = this.race;
+    const { seed, daily, rematch, custom, sprint, chassis, mods } = this.race;
     const entry = { at: new Date(this.now()).toISOString(), build: this.buildId, seed, mode: daily ? 'daily' : custom ? 'custom' : rematch ? 'rematch' : 'random',
       ...(sprint ? { sprint } : {}),   // start depth of a sprint race
+      ...(chassis ? { chassis: T.chassis[chassis].name } : {}),
+      ...(mods ? { rules: T.rules.filter((_, i) => mods >> i & 1).map(r => r.name) } : {}),
       racers: runs.map(({ fp, handle, place, ...r }) => ({ place, handle, ...r, ranked: !!fp })) };
     try { this.store.logRace(entry); } catch (e) { console.error(`[versus] could not log the race: ${e.message}`); }
   }
@@ -587,7 +629,7 @@ class Room {
 
   drawLobby(m) {
     const { rows, cols, colorMode } = m.conn;
-    const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : this.lobbyLines(m);
+    const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : m.ballot ? this.ballotLines(m) : this.lobbyLines(m);
     const key = `${rows}x${cols}\n${lines.join('\n')}`;
     if (key === m.lobbyText) return;
     m.lobbyText = key;
@@ -621,6 +663,7 @@ class Room {
     lines.push('');
     if (!inRace) lines.push(this.daily ? T.seedDaily(utcDate(this.now())) : this.custom !== null ? T.seedCustom(this.custom) : this.rematch && this.lastRace ? T.seedRematch(this.lastRace.seed) : T.seedRandom);
     if (!inRace && this.sprint) lines.push(T.sprintOn(SPRINT_DEPTH));
+    if (!inRace) lines.push(this.daily ? T.setupDaily : T.setupLine(this.setup()));
     if (this.phase === 'countdown') lines.push(T.countdown(Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000))));
     else if (!inRace && this.autoStartAt) lines.push(T.autoStart(Math.max(1, Math.ceil((this.autoStartAt - Date.now()) / 1000))));
     else if (!inRace) lines.push(T.needAll);
@@ -629,14 +672,29 @@ class Room {
     const keys = ['', T.keyScheme[m.keys]];
     const chat = this.chat.length ? ['', ...this.chat.map(c => `  ${T.chatLine(c.name, c.text)}`)] : [];
     const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : m.seedBuf !== null ? T.seedPrompt(m.seedBuf) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
-    // Too tall for the window: the key map goes first (the viewer's row still names the scheme),
+    // Too tall for the window: the key map goes first (the viewer's row still names the scheme), then a blank line,
     // then the last race's lower places (the chronicle has them all), then old chat.
     const fits = () => lines.length + keys.length + last.length + chat.length + tail.length <= Math.max(1, rows - 1);
     if (!fits()) keys.length = 0;
+    if (!fits()) lines.splice(1 + T.pitch.length + 1, 1);   // the blank line under the pitch (no key map: keysAt no longer matters)
     while (!fits() && last.length > 4) last.pop();
     while (!fits() && chat.length > 2) chat.splice(1, 1);
     lines.splice(keysAt, 0, ...keys);
     return [...lines, ...last, ...chat, ...tail];
+  }
+
+  // The race setup vote page.
+  ballotLines(m) {
+    const s = this.setup();
+    const lines = [T.ballotTitle, '', T.ballotChassis];
+    T.chassis.forEach((c, i) => lines.push(T.ballotRow(i + 1, c, s.chassisVotes[i], m.vote.chassis === i, !this.daily && s.chassis === i)));
+    lines.push('', T.ballotRules);
+    T.rules.forEach((r, i) => lines.push(T.ballotRow(i + 1 + CHASSIS, r, s.ruleVotes[i], !!(m.vote.mods >> i & 1), !!(s.mods >> i & 1))));
+    lines.push('', T.ballotVoters(s.voters, this.members.some(p => p.ready)), this.daily ? T.setupDaily : T.ballotResult(s));
+    if (this.phase === 'countdown') lines.push(T.countdown(Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000))));
+    else if (this.autoStartAt) lines.push(T.autoStart(Math.max(1, Math.ceil((this.autoStartAt - Date.now()) / 1000))));
+    lines.push('', T.ballotKeys);
+    return lines;
   }
 
   // Today's daily board for this build, and the viewer's own profile.

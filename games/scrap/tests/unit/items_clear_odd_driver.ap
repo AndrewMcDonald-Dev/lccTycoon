@@ -49,6 +49,7 @@
         .define SCRAP_PARTS_MAX 3
         .define SCRAP_HP_MIN    25
         .define SCRAP_HP_MAX    50
+        .define RMOD_LOOT 2
 
 drv_main:
         ; Dirty all MAX_ITEMS*ITEM_SIZE (40) words of st_items
@@ -101,6 +102,7 @@ prt_random_part:
 prt_random_tier:
 prt_mod_info:
 prt_mod_roll:
+st_mods: .word 0
 dun_random_floor:
         mov r0, 0
         ret

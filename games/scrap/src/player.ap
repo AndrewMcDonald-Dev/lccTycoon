@@ -1189,7 +1189,13 @@ ply_auto_check_hostile:
         br ply_auto_stop_msg
 ply_auto_rest_alarm:
         ld r0, st_alarm         ; rest never sleeps into a reinforcement wave
-        mov r1, ALARM_MAX-REST_WAVE_TURNS
+        mov r1, REST_WAVE_TURNS ; points per turn: st_alarm_mult
+        push r2
+        ld r2, st_alarm_mult
+        mul r1, r2
+        mov r2, ALARM_MAX
+        sub r1, r2, r1
+        pop r2
         cmp r0, r1
         brlt ply_auto_valid
         lea r0, ply_s_wave_due
@@ -1417,7 +1423,7 @@ ply_rest_done:
         cmp r0, 0
         brz ply_rest_full
         ld r0, st_core_hp
-        mov r1, CORE_MAX
+        ld r1, st_core_max
         cmp r0, r1
         brlt ply_rest_pending
         lea r2, st_slots
@@ -2047,6 +2053,9 @@ ply_recycle:
         pop r0                  ; modifier word
         cmp r2, 0
         brz ply_ry_empty
+        cmp r2, -2
+        brz ply_ry_off
+        cmp r2, 0
         brn ply_ry_full
         push r0
         lea r0, ply_s_recycled
@@ -2066,6 +2075,9 @@ ply_recycle:
         br ply_ry_ret
 ply_ry_empty:
         lea r0, ply_s_noinv
+        br ply_ry_fail
+ply_ry_off:
+        lea r0, ply_s_ry_off
         br ply_ry_fail
 ply_ry_full:
         lea r0, ply_s_core_full
@@ -2499,6 +2511,7 @@ ply_s_removed:  .pstring "Removed "
 ply_s_dropped:  .pstring "Dropped "
 ply_s_recycled: .pstring "Recycled "
 ply_s_core_gain: .pstring ". Core +"
+ply_s_ry_off:    .pstring "Recycling is off in this race."
 ply_s_core_full: .pstring "Core integrity is full."
 ply_s_dot:      .pstring "."
 ply_s_noitem:   .pstring "Nothing here to pick up."

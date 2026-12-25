@@ -20,6 +20,7 @@
 ;
 ;; ui_init        ()                -> -       new game: clear the message ring
 ;; ui_title       ()                -> r0=1 start, 0 quit, 2 new seed (r1 = seed)   title screen with its own frames (draw, video_present, drain pending input when st_frame != 0, sleep FRAME_MS, nbain): "SCRAPCORE", short pitch, "any key to start, Q to quit";
+;;                                             keys 1-4 set st_chassis and redraw its rows (not in a versus race);
 ;;                   shows st_seed as 4 hex digits; unless st_race, KEY_SEED opens seed entry (up to 4 hex digits, Backspace, Enter accepts -> r0=2, Esc / empty Enter cancels);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
 ;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
@@ -40,8 +41,9 @@
 ;; ui_pmsg_add    r0=pstr           -> -       same as ui_msg_add for a packed .pstring
 ;; ui_msg_addn    r0=n              -> -       append signed decimal n to the newest message
 ;; ui_msg_attr    r0=attr           -> -       set the color of the newest message (e.g. A_BAD for damage)
+;; ui_rules_msg   ()                -> -       new game: "Rules: <names>" (A_WARN) when st_mods is set
 ;; ui_bar         r0=row r1=col r2=value r3=max r4=width -> -   bar of width cells on the bound display: filled G_BLOCK part = value×width/max (A_GOOD > 60%, A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM
-;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < CORE_MAX*3, the [LOW] threshold)
+;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < st_core_max*3, the [LOW] threshold)
 ;;                   it blinks A_TEXT / FG_BWHITE on BG_RED, switching every 8 frames (st_frame bit 3); otherwise A_TEXT
 ;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + min(st_kills, SCORE_KILL_CAP)×SCORE_KILL + st_quiet_floors×SCORE_QUIET
 ;;                                                 (+ SCORE_WIN + max(0, SCORE_FAST - st_turn) + st_con_bonus with the contract part held, if GAME_WON); worst case 32760, never wraps
@@ -50,6 +52,7 @@
 ; Offsets from st_game_state (see src/state.ap)
         .define UI_ST_GAME_STATE    0
         .define UI_SEED_ROW         23  ; title screen row for the seed / seed entry
+        .define UI_CHASSIS_ROW      24  ; title screen row of the chassis picker; its parts two rows below
         .define UI_ST_FRAME         1
         .define UI_ST_MODE          2
         .define UI_ST_DEPTH         3
@@ -265,7 +268,10 @@ ui_core_warn:
         ldr r0, r1, UI_ST_CORE_HP
         mov r2, 10
         mul r0, r2
-        mov r2, CORE_MAX*3
+        ld r2, st_core_max
+        mov r3, 3
+        mul r2, r3
+        mov r3, A_TEXT>>8
         cmp r0, r2
         brlt ui_cw_low
         br ui_cw_set            ; >= 30%: plain label
@@ -565,6 +571,7 @@ ui_draw_div:
         bl ui_draw_deck_tag
         bl ui_draw_alarm
         bl ui_draw_stairs
+        bl ui_draw_rules
 
         ; 2. Row PR_TITLE (0): Depth N / Surface, Turn N
         ldr r4, fp, -2          ; st_game_state
@@ -602,7 +609,7 @@ ui_draw_turn:
         add r0, r0, r1
         ldr r2, r4, UI_ST_CORE_HP
         push r3                 ; save A_TEXT
-        mov r3, CORE_MAX
+        ld r3, st_core_max
         mov r4, BAR_W
         bl ui_bar_ptr
         pop r3                  ; restore A_TEXT
@@ -613,7 +620,7 @@ ui_draw_turn:
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
-        mov r2, CORE_MAX
+        ld r2, st_core_max
         bl ui_put_num
 
         ; 4. Row PR_ENERGY (2): bar + energy/energy_max
@@ -835,6 +842,12 @@ ui_da_pts:
         add r0, r0, 1
         mov r2, ALARM_MAX
         sub r2, r2, r1
+        push r3                 ; turns left, rounded up: points / st_alarm_mult
+        ld r3, st_alarm_mult
+        add r2, r2, r3
+        sub r2, r2, 1
+        div r2, r3
+        pop r3
         bl ui_put_num
         mov r1, 't'
         or r1, r3
@@ -842,6 +855,156 @@ ui_da_pts:
         pop lr
         ret
 
+; ---- race modifiers (st_mods) -----------------------------------------
+; ui_draw_rules () -> -  one yellow letter per active RMOD_* (G L N A W) after the Target header;
+; clobbers r0-r4 like its neighbours
+ui_draw_rules:
+        push lr
+        ld r4, st_mods
+        cmp r4, 0
+        brz ui_dru_ret
+        mov r0, PR_TGT_HDR
+        mov r1, PANEL_COL+15
+        bl ui_cell_addr
+        lea r1, ui_rule_letters
+        mov r3, RMOD_COUNT
+ui_dru_lp:
+        and r2, r4, 1
+        brz ui_dru_next
+        ldr r2, r1, 0
+        str r2, r0, 0
+        add r0, r0, 1
+ui_dru_next:
+        add r1, r1, 1
+        srl r4, 1
+        sub r3, r3, 1
+        brp ui_dru_lp
+ui_dru_ret:
+        pop lr
+        ret
+ui_rule_letters:                  ; by RMOD_* bit
+        .word 'G'|A_WARN
+        .word 'L'|A_WARN
+        .word 'N'|A_WARN
+        .word 'A'|A_WARN
+        .word 'W'|A_WARN
+ui_rule_names:
+        .word ui_s_rm_glass
+        .word ui_s_rm_loot
+        .word ui_s_rm_norec
+        .word ui_s_rm_alarm
+        .word ui_s_rm_wheels
+ui_s_rules:       .pstring "Rules: "
+ui_s_rm_glass:    .pstring "glass core"
+ui_s_rm_loot:     .pstring "half loot"
+ui_s_rm_norec:    .pstring "no recycling"
+ui_s_rm_alarm:    .pstring "2x alarm"
+ui_s_rm_wheels:   .pstring "wheels"
+ui_s_comma:       .pstring ", "
+ui_s_bar:         .pstring "  |  "
+
+; ui_rules_msg () -> -  "Rules: <names>" message when st_mods is set (new game). Preserves all registers.
+ui_rules_msg:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        ld r2, st_mods
+        cmp r2, 0
+        brz ui_rmg_ret
+        lea r0, ui_s_rules
+        bl ui_pmsg
+        lea r1, ui_rule_names
+        mov r3, 0               ; names so far
+ui_rmg_lp:
+        and r0, r2, 1
+        brz ui_rmg_next
+        cmp r3, 0
+        brz ui_rmg_name
+        lea r0, ui_s_comma
+        bl ui_pmsg_add
+ui_rmg_name:
+        add r3, r3, 1
+        ldr r0, r1, 0
+        bl ui_pmsg_add
+ui_rmg_next:
+        add r1, r1, 1
+        srl r2, 1
+        cmp r2, 0
+        brnz ui_rmg_lp
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+ui_rmg_ret:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; ui_put_rules (r0=dst ptr) -> -  the same line on the end screen, nothing when st_mods is 0. Preserves all registers.
+ui_put_rules:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        ld r4, st_mods
+        cmp r4, 0
+        brz ui_prl_ret
+        mov r3, A_WARN>>8
+        sll r3, 8
+        lea r2, ui_s_rules
+        bl ui_put_pstr
+        lea r1, ui_rule_names
+ui_prl_lp:
+        and r2, r4, 1
+        brz ui_prl_next
+        ldr r2, r1, 0
+        bl ui_put_pstr
+        srl r4, 1
+        cmp r4, 0
+        brz ui_prl_ret          ; the last name: no comma
+        lea r2, ui_s_comma
+        bl ui_put_pstr
+        br ui_prl_step
+ui_prl_next:
+        srl r4, 1
+ui_prl_step:
+        add r1, r1, 1
+        cmp r4, 0
+        brnz ui_prl_lp
+ui_prl_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
+
+ui_chassis_names:                 ; by CHASSIS_*
+        .word ui_s_ch_std
+        .word ui_s_ch_zip
+        .word ui_s_ch_anvil
+        .word ui_s_ch_bare
+ui_chassis_parts:
+        .word ui_s_cp_std
+        .word ui_s_cp_zip
+        .word ui_s_cp_anvil
+        .word ui_s_cp_bare
+ui_s_ch_std:      .pstring "Standard Frame"
+ui_s_ch_zip:      .pstring "Zipper Core"
+ui_s_ch_anvil:    .pstring "Anvil Rig"
+ui_s_ch_bare:     .pstring "Bare Core"
+ui_s_cp_std:      .pstring "2 Stub Legs, Cell Pack, Rivet Gun, Spark Prod"
+ui_s_cp_zip:      .pstring "2 Caster Wheels, Cell Pack, Rivet Gun, Optic Mast"
+ui_s_cp_anvil:    .pstring "2 Grip Treads, Cell Pack, Spark Prod, Scrap Plate"
+ui_s_cp_bare:     .pstring "Nothing attached: ram robots and scavenge. Hard mode."
 ; ---- stairs bearing at the right of the Carried header ---------------
 ; Once the '<' tile is FOV_KNOWN: "Stairs <N|S><E|W> <dist>" (A_STAIRS), dist =
 ; Chebyshev moves; a letter is shown when its axis is more than half the other
@@ -3896,6 +4059,7 @@ ui_title:
         lea r4, ui_title_cells
         bl ui_draw_ctbl
         bl ui_title_seed_row
+        bl ui_title_chassis
 
         bl video_present
         lea r1, st_game_state
@@ -3917,8 +4081,23 @@ ui_title_lp:
         brz ui_title_quit
         mov r1, KEY_SEED
         cmp r0, r1
+        brz ui_title_seed
+        mov r1, '1'             ; 1-4: pick the chassis (versus race: the server's pick stands)
+        sub r1, r0, r1
+        brn ui_title_start
+        cmp r1, CHASSIS_COUNT
+        brlt ui_title_pick
+        br ui_title_start
+ui_title_pick:
+        ld r0, st_race
+        cmp r0, 0
         brnz ui_title_start
-        ld r1, st_race          ; versus race: the server's seed, no entry ('s' starts)
+        st r1, st_chassis
+        bl ui_title_chassis
+        bl video_present
+        br ui_title_lp
+ui_title_seed:
+        ld r1, st_race
         cmp r1, 0
         brnz ui_title_start
         mov r2, 0               ; r2 = typed value, r4 = digits typed
@@ -4071,6 +4250,65 @@ ui_title_seed_edit:
         pop r0
         ret
 
+; ui_title_chassis () -> -  title rows UI_CHASSIS_ROW ("1 Standard Frame  2 Zipper Core ...", the picked
+; one highlighted) and UI_CHASSIS_ROW+2 (its parts). Preserves all registers.
+ui_title_chassis:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r0, UI_CHASSIS_ROW
+        mov r1, 21
+        bl ui_cell_addr
+        mov r4, 0
+ui_tch_lp:
+        mov r3, A_TEXT>>8
+        ld r2, st_chassis
+        cmp r4, r2
+        brnz ui_tch_put
+        mov r3, A_SELECT>>8
+ui_tch_put:
+        sll r3, 8
+        mov r2, '1'
+        add r2, r2, r4
+        or r2, r3
+        str r2, r0, 0
+        mov r2, ' '
+        or r2, r3
+        str r2, r0, 1
+        add r0, r0, 2
+        lea r2, ui_chassis_names
+        add r2, r2, r4
+        ldr r2, r2, 0
+        bl ui_put_pstr
+        add r0, r0, 3
+        add r4, r4, 1
+        cmp r4, CHASSIS_COUNT
+        brlt ui_tch_lp
+        mov r0, UI_CHASSIS_ROW+2
+        mov r1, 6
+        mov r2, 1
+        mov r3, 88
+        mov r4, G_SPACE
+        bl ui_fast_fill
+        mov r1, 24
+        bl ui_cell_addr
+        ld r1, st_chassis
+        lea r2, ui_chassis_parts
+        add r2, r2, r1
+        ldr r2, r2, 0
+        mov r3, A_DIM>>8
+        sll r3, 8
+        bl ui_put_pstr
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
 ; ui_seed_row_clear () -> -  blank the title's seed row inside the frame
 ui_seed_row_clear:
         push r0
@@ -4364,10 +4602,14 @@ ui_end_kills:
         mov r1, 20
         bl ui_cell_addr
         bl ui_con_line
+        mov r0, 22
+        mov r1, 20
+        bl ui_cell_addr
+        bl ui_put_rules
 
 ui_end_drawn:
         mov r0, 24
-        mov r1, 45
+        mov r1, 36
         bl ui_cell_addr
         mov r3, A_DIM>>8
         sll r3, 8
@@ -4378,6 +4620,17 @@ ui_end_drawn:
         mov r3, A_TEXT>>8
         sll r3, 8
         bl ui_put_hexn
+        mov r3, A_DIM>>8
+        sll r3, 8
+        lea r2, ui_s_bar
+        bl ui_put_pstr
+        ld r1, st_chassis
+        lea r2, ui_chassis_names
+        add r2, r2, r1
+        ldr r2, r2, 0
+        mov r3, A_TEXT>>8
+        sll r3, 8
+        bl ui_put_pstr
 
         bl video_present
         pop lr

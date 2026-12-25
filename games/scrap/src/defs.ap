@@ -229,7 +229,7 @@
         .define RUBBLE_WHEELS   60      ; extra TU entering T_RUBBLE on wheels
 
 ; ---- core & derived stats ------------------------------------------------
-        .define CORE_MAX        40      ; core integrity; 0 = game over
+        .define CORE_MAX        40      ; core integrity; 0 = game over (st_core_max: half of it with RMOD_GLASS)
         .define CLIMB_CORE_HEAL 10      ; core HP restored on climbing a floor (capped at CORE_MAX)
         .define CORE_ECAP       20      ; energy capacity with no power part
         .define CORE_REGEN      1       ; energy per TIME_TURN with no power part
@@ -559,6 +559,21 @@
         .define SUPPLY_FOES     2
         .define RELAY_WATCHERS  2
 
+; ---- starting chassis (st_chassis: title keys 1-4, or the versus server's lobby vote) ----
+        .define CHASSIS_STANDARD 0      ; Standard Frame: the starting loadout every test assumes
+        .define CHASSIS_ZIPPER  1       ; Zipper Core: wheels and long sight, no melee
+        .define CHASSIS_ANVIL   2       ; Anvil Rig: treads and armor, melee only
+        .define CHASSIS_BARE    3       ; Bare Core: nothing attached
+        .define CHASSIS_COUNT   4
+
+; ---- race modifiers (st_mods bitmask, poked by the versus server; 0 = the plain game) ----
+; None of them draws from the RNG before the floor's loot, so floors and robots stay the same.
+        .define RMOD_GLASS      1       ; glass core: st_core_max = CORE_MAX/2
+        .define RMOD_LOOT       2       ; scarce loot: half the random parts per floor (rounded up)
+        .define RMOD_NORECYCLE  4       ; no recycling (service bays still work)
+        .define RMOD_ALARM      8       ; double alarm: st_alarm_mult = 2
+        .define RMOD_WHEELS     16      ; all wheels: propulsion slots start with 2x PT_CASTER
+        .define RMOD_COUNT      5
 ; ---- game state / modes -------------------------------------------------------------
         .define GAME_TITLE      0
         .define GAME_PLAY       1

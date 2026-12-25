@@ -103,7 +103,7 @@ class Store {
   profile(fp) { return this.profiles[fp] || null; }
 
   // Record a finished race. runs: the race standings [{ fp, handle, place, outcome,
-  // best, ms, turns, kills }]; only racers with a verified key (fp) are recorded.
+  // best, ms, turns, kills, special }]; only racers with a verified key (fp) are recorded.
   // A win is first place on the Surface. daily: { date, build, seed } or null.
   // One key racing in two seats counts once on its profile (its better-placed
   // run) and keeps its better run on the board. Each file is written before
@@ -119,7 +119,7 @@ class Store {
       p.handle = r.handle;
       p.races++;
       if (won) p.wins++;
-      if (r.sprint) continue;   // a sprint starts partway up: it counts as a race (and a win), not toward best depth or fastest win
+      if (r.special) continue;  // a sprint, another chassis or a rule modifier: it counts as a race (and a win), not toward best depth or fastest win
       if (p.bestDepth === null || r.best < p.bestDepth) p.bestDepth = r.best;
       if (won && (p.fastestWinMs === null || r.ms < p.fastestWinMs)) p.fastestWinMs = r.ms;
     }

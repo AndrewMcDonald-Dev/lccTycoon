@@ -213,7 +213,7 @@ class Bot {
       if (!s.free && b - a > 1) this.pending.push(String(s.slot + 1));
       return 'e' + (c.i + 1);
     }
-    const missing = d.CORE_MAX - v.get('st_core_hp');
+    const missing = v.get('st_core_max') - v.get('st_core_hp');
     for (const c of inv) {
       if (!c.id || (c.mod & d.MOD_CONTRACT)) continue;
       const tier = c.id > d.PART_COUNT ? 0 : v.part(c.id)[d.P_TIER];

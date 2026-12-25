@@ -1014,6 +1014,8 @@ cbt_bl_msg_do:
         ; 2. Floor alarm += ALARM_BLAST
         ld r0, st_alarm
         mov r1, ALARM_BLAST
+        ld r2, st_alarm_mult
+        mul r1, r2
         add r0, r0, r1
         st r0, st_alarm
 

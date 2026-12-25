@@ -835,3 +835,28 @@ surfacing with it attached or carried pays 100 score per target depth (+400 to +
 - The part may be attached and used; losing it in combat fails the contract.
 - Shown as a yellow `[C]` on panel rows and in the part's full name, in yellow on the map, as a
   line on help page 3 and on the end screen (delivered or not delivered).
+
+### Starting chassis
+
+`st_chassis` (`CHASSIS_*`) picks one of four starting loadouts from `prt_chassis`: Standard Frame,
+Zipper Core (wheels and an Optic Mast, no Spark Prod), Anvil Rig (treads and a Scrap Plate, no
+Rivet Gun) and Bare Core (nothing attached). Keys 1-4 on the title pick it and stay on the title;
+any other key starts. The pick survives play again and is shown on the end screen's seed row.
+Versus races poke it from the lobby vote and ignore the title digits. It draws no RNG, so every
+chassis gets the same floors.
+
+### Race modifiers
+
+`st_mods` holds five flags, voted on in the versus lobby and poked before the game starts. The
+game never writes it; 0 is the normal game.
+
+| Flag | Letter | Effect |
+|---|---|---|
+| `RMOD_GLASS` | G | `st_core_max` is 20 instead of 40 (healing, repair and the climb bonus stop there) |
+| `RMOD_LOOT` | L | half the floor items, rounded up; the count is halved after its draw |
+| `RMOD_NORECYCLE` | N | `R` is refused at no cost |
+| `RMOD_ALARM` | A | `st_alarm_mult` is 2: every alarm gain is doubled and the panel's turns to the next wave halve |
+| `RMOD_WHEELS` | W | the propulsion slots start with Caster Wheels, whatever the chassis |
+
+Maps and robots do not change with the flags. The active letters show after the Target header;
+the names show in a message at the start and on the end screen.

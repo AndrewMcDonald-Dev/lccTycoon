@@ -74,6 +74,15 @@ main_ng_depth:
         bl prt_init
         bl act_init
         bl ply_init
+        mov r0, 1               ; double alarm: every gain counts twice
+        ld r1, st_mods
+        and r1, r1, RMOD_ALARM
+        brz main_ng_alarm
+        add r0, r0, 1
+main_ng_alarm:
+        st r0, st_alarm_mult
+        lea r1, st_auto
+        bl ui_rules_msg
         mov r0, 0
         st r0, st_con_found
         bl con_roll
@@ -209,14 +218,14 @@ main_turn_gen:
 main_turn_deck:
         bl ui_pmsg_add
 main_turn_reinf:
-        ; Reinforce core by +CLIMB_CORE_HEAL (+10), capped at CORE_MAX
+        ; Reinforce core by +CLIMB_CORE_HEAL (+10), capped at st_core_max
         ld r0, st_core_hp
-        mov r1, CORE_MAX
+        ld r1, st_core_max
         cmp r0, r1
         brlt main_turn_heal
         br main_turn_climb_cnt
 main_turn_heal:
-        sub r2, r1, r0          ; missing = CORE_MAX - st_core_hp
+        sub r2, r1, r0          ; missing = st_core_max - st_core_hp
         mov r1, CLIMB_CORE_HEAL
         cmp r2, r1
         brlt main_turn_heal_do

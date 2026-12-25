@@ -10,8 +10,8 @@
 ; INV_FLOOR (the hidden entry after the carried ones); prt_inv_add never fills it.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
-;; prt_init         ()               -> -        new game: starting loadout (2× PT_STUB_LEGS, PT_CELL_PACK, PT_RIVET_GUN, PT_SPARK_PROD, all at full integrity), empty
-;;                   inventory, st_core_hp=CORE_MAX, prt_recalc, st_energy=st_energy_max, accumulators 0
+;; prt_init         ()               -> -        new game: starting loadout of st_chassis (prt_chassis; 2x PT_CASTER with RMOD_WHEELS) at full integrity, empty
+;;                   inventory, st_core_max (half with RMOD_GLASS), st_core_hp full, prt_recalc, st_energy=st_energy_max, accumulators 0
 ;; prt_recalc       ()               -> -        recompute st_move_cost (avg P_M_COST of attached propulsion, +LIMP_EXTRA if only one, CRAWL_COST if none), st_evade (best
 ;;                   P_M_EVADE), st_mtype (shared MT_* of all attached propulsion, 0 if none or mixed), st_regen (CORE_REGEN + P_E_REGEN), st_energy_max (CORE_ECAP + P_E_CAP;
 ;;                   clamps st_energy), st_sight (SIGHT_BASE + sensors, <= SIGHT_MAX), st_acc_bonus (targeting), st_repair_turns (best repair part), st_shield and st_salvage
@@ -91,25 +91,46 @@ prt_init_z:
         add r0, r0, 1
         sub r2, r2, 1
         brp prt_init_z
-        ; starting loadout at full integrity
+        ; starting loadout at full integrity: the row of prt_chassis for st_chassis
+        ld r0, st_chassis
+        mov r1, CHASSIS_COUNT
+        cmp r0, 0
+        brn prt_init_std
+        cmp r0, r1
+        brlt prt_init_row
+prt_init_std:
+        mov r0, CHASSIS_STANDARD
+prt_init_row:
+        sll r0, 3               ; NUM_SLOTS words per row
+        lea r2, prt_chassis
+        add r2, r2, r0
+        mov r0, 0
+prt_init_slot:
+        ldr r1, r2, 0
+        bl prt_set_full
+        add r2, r2, 1
+        add r0, r0, 1
+        cmp r0, NUM_SLOTS
+        brlt prt_init_slot
+        ld r0, st_mods          ; all wheels: every racer rolls
+        mov r1, RMOD_WHEELS
+        and r0, r0, r1
+        brz prt_init_core
+        mov r1, PT_CASTER
         mov r0, SLOT_PROP0
-        mov r1, PT_STUB_LEGS
         bl prt_set_full
-        mov r0, SLOT_PROP0+1
-        mov r1, PT_STUB_LEGS
+        add r0, r0, 1
         bl prt_set_full
-        mov r0, SLOT_POWER
-        mov r1, PT_CELL_PACK
-        bl prt_set_full
-        mov r0, SLOT_WEAP0
-        mov r1, PT_RIVET_GUN
-        bl prt_set_full
-        mov r0, SLOT_WEAP0+1
-        mov r1, PT_SPARK_PROD
-        bl prt_set_full
+prt_init_core:
         ; core, accumulators, derived stats, full energy
         lea r2, st_game_state
         mov r0, CORE_MAX
+        ld r1, st_mods
+        and r1, r1, RMOD_GLASS
+        brz prt_init_max
+        mov r0, CORE_MAX/2
+prt_init_max:
+        st r0, st_core_max
         str r0, r2, PRT_ST_CORE_HP
         mov r0, 0
         str r0, r2, PRT_ST_REGEN_ACC
@@ -124,6 +145,32 @@ prt_init_z:
         ret
         .pool
 
+prt_chassis:                      ; NUM_SLOTS part ids per CHASSIS_*
+        .word PT_STUB_LEGS      ; Standard Frame
+        .word PT_STUB_LEGS
+        .word PT_CELL_PACK
+        .word PT_RIVET_GUN
+        .word PT_SPARK_PROD
+        .word PART_NONE
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_CASTER         ; Zipper Core
+        .word PT_CASTER
+        .word PT_CELL_PACK
+        .word PT_RIVET_GUN
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_OPTIC_MAST
+        .word PART_NONE
+        .word PT_GRIP_TREADS    ; Anvil Rig
+        .word PT_GRIP_TREADS
+        .word PT_CELL_PACK
+        .word PT_SPARK_PROD
+        .word PART_NONE
+        .word PART_NONE
+        .word PT_SCRAP_PLATE
+        .word PART_NONE
+        .zero NUM_SLOTS         ; Bare Core
 ; internal: r0=slot, r1=part id -> writes S_PART and full P_MAXHP into st_slots[slot]
 prt_set_full:
         push r0
@@ -1378,11 +1425,17 @@ prt_recycle:
         bl prt_inv_value
         mov r3, r0
         brz prt_recycle_out     ; empty entry -> 0
+        ld r1, st_mods
+        and r1, r1, RMOD_NORECYCLE
+        brz prt_recycle_on
+        mov r0, -2              ; recycling is off this race
+        br prt_recycle_out
+prt_recycle_on:
         ld r1, st_core_hp
-        mov r2, CORE_MAX
-        sub r2, r2, r1          ; HP missing
+        ld r2, st_core_max
+        sub r2, r2, r1
         brp prt_recycle_cap
-        mov r0, -1              ; core at or above CORE_MAX
+        mov r0, -1              ; core at or above st_core_max
         br prt_recycle_out
 prt_recycle_cap:
         cmp r3, r2
@@ -1413,7 +1466,7 @@ prt_recycle_heal:
         bl prt_inv_value
         brz prt_rh_out
         ld r2, st_core_hp
-        mov r1, CORE_MAX
+        ld r1, st_core_max
         sub r1, r1, r2          ; HP missing
         cmp r1, r0
         brgt prt_rh_out
@@ -1848,7 +1901,10 @@ prt_oc_turn:
         sub r0, r0, OC_UPKEEP
         st r0, st_energy
         ld r0, st_alarm
-        add r0, r0, OC_ALARM
+        mov r1, OC_ALARM
+        ld r2, st_alarm_mult
+        mul r1, r2
+        add r0, r0, r1
         st r0, st_alarm
         mov r0, 0
         mov r1, NUM_SLOTS-1
@@ -1907,15 +1963,15 @@ prt_do_repair:
         sub sp, sp, 5
 
         ; Start with core as initial candidate
-        mov r0, CORE_MAX
+        ld r0, st_core_max
         ld r1, st_core_hp
         sub r0, r0, r1          ; core missing = CORE_MAX - st_core_hp
         brp prt_dr_core_init
         mov r0, 0
 prt_dr_core_init:
         str r0, fp, -1          ; best_miss
-        mov r0, CORE_MAX
-        str r0, fp, -2          ; best_max
+        ld r0, st_core_max
+        str r0, fp, -2
         mov r0, 0
         str r0, fp, -3          ; best_ptr = 0 (core)
 
