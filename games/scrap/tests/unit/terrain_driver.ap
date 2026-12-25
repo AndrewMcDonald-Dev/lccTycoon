@@ -82,9 +82,10 @@ drv_main:
         mov r1, 12
         bl prt_inv_add          ; inv 0
         lea r1, drv_pv_buf
-        bl prt_preview
+        mov r2, -1              ; the slot prt_attach would pick
+        bl prt_preview_slot
         ld r0, st_mtype
-        str r0, r4, 9           ; [9] still MT_TREADS (3) after prt_preview
+        str r0, r4, 9           ; [9] still MT_TREADS (3) after prt_preview_slot
         mov r0, 0
         bl prt_inv_clear
 

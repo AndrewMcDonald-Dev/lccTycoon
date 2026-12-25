@@ -94,13 +94,13 @@ ply_msg_part:
         push r0
         push r1
         push lr
-        bl ui_pmsg
+        bl ui_msg
         mov r0, r1
         mov r1, r2
         bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_dot
-        bl ui_pmsg_add
+        bl ui_msg_add
         pop lr
         pop r1
         pop r0
@@ -110,7 +110,7 @@ ply_msg_part:
 ; ply_fail_msg (r0=pstr) -> posts message and returns r0=PR_NONE
 ply_fail_msg:
         push lr
-        bl ui_pmsg
+        bl ui_msg
         mov r0, PR_NONE
         pop lr
         ret
@@ -611,7 +611,7 @@ ply_km_ap_on:
 ply_km_ap_set:
         st r0, st_autopick
         mov r0, r1
-        bl ui_pmsg
+        bl ui_msg
         br ply_k_none
         ; 'T': toggle the threat overlay (free, no time)
 ply_km_threat:
@@ -630,7 +630,7 @@ ply_km_th_on:
 ply_km_th_set:
         st r0, st_threat_on
         mov r0, r1
-        bl ui_pmsg
+        bl ui_msg
         br ply_k_none
         ; 'O': toggle overclock (no time)
 ply_km_oc:
@@ -658,7 +658,7 @@ ply_km_mset:
         and r0, r0, RMOD_NORECYCLE
         brz ply_km_mgo
         lea r0, ply_s_ry_off
-        bl ui_pmsg
+        bl ui_msg
         br ply_k_none
 ply_km_mgo:
         str r1, r4, PLY_ST_MODE
@@ -873,7 +873,7 @@ ply_toggle:
         brz ply_toggle_message
         lea r0, ply_s_fire_held
 ply_toggle_message:
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, PR_NONE
         br ply_toggle_ret
 ply_toggle_empty:
@@ -1032,7 +1032,7 @@ ply_close_shut:
         mov r0, NOISE_DOOR
         bl act_make_noise
         lea r0, ply_s_door_closed
-        bl ui_pmsg
+        bl ui_msg
         mov r0, TIME_CLOSE
         bl ply_act
         br ply_close_ret
@@ -1058,8 +1058,6 @@ ply_auto_start:
         mov r0, 0
         str r0, r1, ST2_AUTO_STEPS
         pop r1
-        br ply_auto_step
-
 ply_auto_step:
         push r1
         push r2
@@ -1169,7 +1167,7 @@ ply_auto_path_move:
 ply_auto_explored:
         lea r0, ply_s_explored
 ply_auto_step_msg:
-        bl ui_pmsg
+        bl ui_msg
         br ply_auto_step_stop
 
 ply_auto_result:
@@ -1318,7 +1316,7 @@ ply_auto_finish_rest:
         cmp r0, 0
         brz ply_auto_finish_ret
         lea r0, ply_s_rest_done
-        bl ui_pmsg
+        bl ui_msg
         br ply_auto_finish_stop
 ply_auto_finish_done:
         cmp r0, 0
@@ -1540,7 +1538,7 @@ ply_mv_walk:
         cmp r1, AUTO_NONE
         brz ply_mv_step
         lea r0, ply_s_conduit
-        bl ui_pmsg
+        bl ui_msg
         br ply_mv_blocked
 ply_mv_step:
         ldr r1, r4, PLY_ST_PX
@@ -1568,7 +1566,7 @@ ply_mv_smash_door:
         mov r2, T_RUBBLE
         bl dun_set              ; smashes door to rubble and bumps st_map_ver
         lea r0, ply_s_door_smash
-        bl ui_pmsg
+        bl ui_msg
         ; Travel/explore/goto open doors without stopping; only a run stops in a doorway.
         ld r0, st_auto
         cmp r0, AUTO_RUN
@@ -1620,7 +1618,7 @@ ply_mv_item:
         brz ply_mv_fixmsg
         lea r0, ply_s_brk_here
 ply_mv_fixmsg:
-        bl ui_pmsg
+        bl ui_msg
         br ply_mv_spend
 ply_mv_item2:
         ; If there is an item on the new tile, post a message naming it
@@ -1700,7 +1698,7 @@ ply_hz_moved:
         cmp r0, 0
         brz ply_hz_pull
         lea r0, ply_s_grate
-        bl ui_pmsg
+        bl ui_msg
 ply_hz_pull:
         ld r0, st_px
         ld r1, st_py
@@ -1719,7 +1717,7 @@ ply_hz_drag:
         st r2, st_px
         st r3, st_py
         lea r0, ply_s_magnet
-        bl ui_pmsg
+        bl ui_msg
 ply_hz_tile:
         ld r0, st_px
         ld r1, st_py
@@ -1744,7 +1742,7 @@ ply_hz_drain:
         cmp r0, T_COOLANT
         bre ply_hz_cost
         lea r0, ply_s_coolant
-        bl ui_pmsg
+        bl ui_msg
 ply_hz_cost:
         mov r0, COOLANT_TU
         br ply_hz_ret
@@ -1810,7 +1808,7 @@ ply_brk_flip:
         brz ply_brk_msg
         lea r0, ply_s_brk_b
 ply_brk_msg:
-        bl ui_pmsg
+        bl ui_msg
         mov r3, 0
         lea r4, st_enemies
 ply_brk_rob:
@@ -1990,7 +1988,7 @@ ply_hk_vault:
         bl ply_hk_open
         lea r0, ply_s_hk_vault
 ply_hk_won:
-        bl ui_pmsg
+        bl ui_msg
         mov r0, A_GOOD>>8
         br ply_hk_done
 ply_hk_lost:
@@ -2001,7 +1999,7 @@ ply_hk_lost:
         add r0, r0, r1
         st r0, st_alarm
         lea r0, ply_s_hk_lost
-        bl ui_pmsg
+        bl ui_msg
         mov r0, A_BAD>>8
 ply_hk_done:
         sll r0, 8
@@ -2549,17 +2547,17 @@ ply_recycle:
         brn ply_ry_full
         push r0
         lea r0, ply_s_recycled
-        bl ui_pmsg
+        bl ui_msg
         mov r0, r1
         pop r1
         bl prt_full_name
         bl ui_msg_add
         lea r0, ply_s_core_gain
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, TIME_RECYCLE
         bl ply_act
         br ply_ry_ret
@@ -2622,7 +2620,7 @@ ply_tgt_none:
         mov r0, MODE_MAP
         str r0, r2, PLY_ST_MODE
         lea r0, ply_s_notgt
-        bl ui_pmsg
+        bl ui_msg
 ply_tgt_ret:
         pop lr
         pop r2
@@ -2798,18 +2796,18 @@ ply_bs_switch:
         mov r2, T_FIXTURE
         bl dun_set              ; refresh its render kind (thrown look)
         lea r0, ply_s_sw_thrown
-        bl ui_pmsg
+        bl ui_msg
         mov r0, 0
         bl act_hatch_open
         ld r0, st_hatch         ; still sealed: say how many are left
         cmp r0, 0
         brz ply_bs_sw_act
         lea r0, ply_s_sw_left1
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, st_hatch
         bl ui_msg_addn
         lea r0, ply_s_sw_left2
-        bl ui_pmsg_add
+        bl ui_msg_add
 ply_bs_sw_act:
         mov r0, TIME_WAIT
         bl ply_act
@@ -2821,11 +2819,11 @@ ply_bs_term:
         mov r1, MODE_TERMINAL
         st r1, st_mode
         lea r0, ply_s_term_odds
-        bl ui_pmsg
+        bl ui_msg
         bl ply_hack_odds
         bl ui_msg_addn
         lea r0, ply_s_term_odds2
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, PR_NONE
         br ply_bs_ret
 ply_bs_term_off:
@@ -2913,7 +2911,7 @@ ply_bay_part:
         pop r2
 ply_bp_msg:
         lea r0, ply_s_bay_done
-        bl ui_pmsg
+        bl ui_msg
         ld r0, st_bay_slot
         sll r0, SLOT_SHIFT
         lea r1, st_slots
@@ -2922,11 +2920,11 @@ ply_bp_msg:
         bl prt_name
         bl ui_msg_add
         lea r0, ply_s_bay_gain
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, r2
         bl ui_msg_addn
         lea r0, ply_s_dot
-        bl ui_pmsg_add
+        bl ui_msg_add
         mov r0, TIME_BAY
         bl ply_act
         br ply_bp_ret
@@ -3055,13 +3053,13 @@ ply_s_th_on:        .pstring "Threat overlay on."
 ply_s_th_off:       .pstring "Threat overlay off."
 ply_s_oc_on:        .pstring "Overclock on: +2 damage; each turn -4 energy, part wear, alarm."
 ply_s_oc_off:       .pstring "Overclock off."
-ply_s_oc_rest:      .string "Can't rest while overclocked (O turns it off)."
+ply_s_oc_rest:      .pstring "Can't rest while overclocked (O turns it off)."
 ply_s_door_smash:   .pstring "Treads smash the door."
 ply_s_no_door:      .pstring "No open door there."
 ply_s_door_blocked: .pstring "Doorway blocked."
-ply_s_auto_hostile: .string "Hostile in view."
-ply_s_auto_limit:   .string "Auto-move step limit reached."
-ply_s_wave_due:     .string "Reinforcements due soon; can't rest."
+ply_s_auto_hostile: .string "Hostile in view."   ; not packed: compared with the message ring
+ply_s_auto_limit:   .pstring "Auto-move step limit reached."
+ply_s_wave_due:     .pstring "Reinforcements due soon; can't rest."
 ply_s_rest_done:    .pstring "Rest complete."
 ply_s_rested:       .pstring "Nothing to restore."
 ply_s_stairs_unknown: .pstring "Stairs not found yet."
@@ -3095,7 +3093,7 @@ ply_s_hk_vault:     .pstring "Hacked: vault unlocked, its Watcher spoofed."
 ply_s_hk_spoof:     .pstring "Hacked: nearest Watcher spoofed."
 ply_s_hk_lost:      .pstring "Hack failed: terminal locked, alarm raised."
 ply_s_conduit:      .pstring "Live conduit ahead."
-ply_s_conduit_n:    .string "Live conduit"
+ply_s_conduit_n:    .pstring "Live conduit"
 ply_s_grate:        .pstring "The grating collapses behind you."
 ply_s_magnet:       .pstring "A magnet plate drags you in."
 ply_s_coolant:      .pstring "Coolant slows you and drains energy."

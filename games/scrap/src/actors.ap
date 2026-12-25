@@ -1384,7 +1384,6 @@ act_bs_e:
 act_bs_cw:
         mov r2, MAP_XMASK
         and r0, r4, r2
-        cmp r0, 0
         brp act_bs_w
         br act_bs_cs
 act_bs_w:
@@ -1688,7 +1687,6 @@ act_aw_dok:
         st r0, act_aw_depth
 
         ; Sum ET_WEIGHT of depth-eligible mobile hostiles (no AI_WORKER, no AI_TURRET)
-        ld r0, act_aw_depth
         mov r1, 1               ; skip turrets
         mov r2, 0               ; sum weights
         bl act_pick_weighted
@@ -2195,7 +2193,6 @@ act_th_u_flee:
 act_th_decay:
         ldr r1, r4, E_ALERT
         sub r1, r1, 1
-        cmp r1, 0
         brp act_th_al_keep
         mov r1, 0
         str r1, r4, E_ALERT
@@ -2425,8 +2422,7 @@ act_th_idle:
         brz act_th_apply_cost
         bl act_step_random
         cmp r0, 0
-        brnz act_th_moved
-        br act_th_apply_cost
+        brz act_th_apply_cost
 
 act_th_moved:
         ld r4, act_th_eptr
@@ -3553,7 +3549,6 @@ act_nv_cyc_go:
         ld r0, act_nv_cur
         ld r1, act_nv_step
         add r0, r0, r1
-        cmp r0, 0
         brn act_nv_wrap_hi
         mov r2, MAX_ENEMIES-1
         cmp r0, r2
@@ -4114,29 +4109,29 @@ act_types:
         .word 9
         .word 0
 
-act_n_flit:      .string "Flit"
-act_n_scuttler:  .string "Scuttler"
-act_n_rifler:    .string "Rifler"
-act_n_watcher:   .string "Watcher"
-act_n_bulwark:   .string "Bulwark"
-act_n_stalker:   .string "Stalker"
-act_n_tinker:    .string "Tinker"
-act_n_leech:     .string "Leech"
-act_n_sapper:    .string "Sapper"
-act_n_kiln:      .string "Kiln Warden"
-act_n_hatch:     .string "Hatch Warden"
-act_s_phase:     .string " redlines! Faster strikes!"
-act_s_mark:      .string " locks a strike! Get off the red tiles!"
-act_s_adds:      .string "Hatch Warden deploys Flits!"
-act_s_unseal:    .string "Surface hatch unsealed! Climb < to escape!"
-act_s_none:      .string "?"
-act_s_spotted:   .string " spotted."
-act_s_unspoof:   .string " comes back online."
-act_s_repairs:   .string " repairs "
-act_s_dot:       .string "."
-act_s_zap:       .string " is shocked for "
-act_s_arm:       .string "Sapper arms its charge!"
-act_s_alarm:     .string "Floor alarm! Reinforcements incoming!"
+act_n_flit:      .pstring "Flit"
+act_n_scuttler:  .pstring "Scuttler"
+act_n_rifler:    .pstring "Rifler"
+act_n_watcher:   .pstring "Watcher"
+act_n_bulwark:   .pstring "Bulwark"
+act_n_stalker:   .pstring "Stalker"
+act_n_tinker:    .pstring "Tinker"
+act_n_leech:     .pstring "Leech"
+act_n_sapper:    .pstring "Sapper"
+act_n_kiln:      .pstring "Kiln Warden"
+act_n_hatch:     .pstring "Hatch Warden"
+act_s_phase:     .pstring " redlines! Faster strikes!"
+act_s_mark:      .pstring " locks a strike! Get off the red tiles!"
+act_s_adds:      .pstring "Hatch Warden deploys Flits!"
+act_s_unseal:    .pstring "Surface hatch unsealed! Climb < to escape!"
+act_s_none:      .pstring "?"
+act_s_spotted:   .pstring " spotted."
+act_s_unspoof:   .pstring " comes back online."
+act_s_repairs:   .pstring " repairs "
+act_s_dot:       .pstring "."
+act_s_zap:       .pstring " is shocked for "
+act_s_arm:       .pstring "Sapper arms its charge!"
+act_s_alarm:     .pstring "Floor alarm! Reinforcements incoming!"
 
 act_drop_flit:
         .word 4

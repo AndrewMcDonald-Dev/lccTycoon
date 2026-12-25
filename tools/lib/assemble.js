@@ -395,7 +395,10 @@ function build(entryFile, options = {}) {
   const inputName = path.basename(entryFile).replace(/\.[^.]*$/, '') + '.ap';
   const lines = pre.lines.slice();
   const map = pre.map.slice();
-  if (relaxOn) far.packStack(lines, i => map[i].isPool);
+  if (relaxOn) {
+    far.dropUnused(lines, i => path.dirname(map[i].file) === LIB_DIR);
+    far.packStack(lines, i => map[i].isPool);
+  }
   const diagnostics = [];
   const relaxed = [];
   const poolLabelTarget = new Map(); // __farlp_N -> target expression

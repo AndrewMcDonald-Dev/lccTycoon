@@ -502,7 +502,6 @@ fov_sc_rd_ok:
         brnz fov_sc_ew_row
         ld r1, fov_py
         add r2, r1, r2
-        cmp r2, 0
         brn fov_sc_ret_early
         mov r1, MAP_H-1
         cmp r2, r1
@@ -511,7 +510,6 @@ fov_sc_rd_ok:
 fov_sc_ew_row:
         ld r1, fov_px
         add r2, r1, r2
-        cmp r2, 0
         brn fov_sc_ret_early
         mov r1, MAP_W-1
         cmp r2, r1
@@ -618,7 +616,6 @@ fov_sc_coords:
         add r2, r2, r1          ; maxCoord
         str r2, fp, -7
 
-        cmp r2, 0
         brn fov_sc_ret_early
         ld r0, fov_coord_lim
         cmp r3, r0

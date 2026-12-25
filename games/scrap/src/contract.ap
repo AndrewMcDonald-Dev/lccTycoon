@@ -66,18 +66,18 @@ con_ro_hash:
         mov r0, CON_OPEN
         st r0, st_con_state
         lea r0, con_s_offer
-        bl ui_pmsg
+        bl ui_msg
         bl con_add_name
         lea r0, con_s_depth
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, st_con_depth
         bl ui_msg_addn
         lea r0, con_s_worth
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, st_con_bonus
         bl ui_msg_addn
         lea r0, con_s_dot
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, con_a_note
         bl ui_msg_attr
 con_ro_out:
@@ -155,10 +155,10 @@ con_sp_out:
 con_add_new:
         push lr
         lea r0, con_s_none
-        bl ui_pmsg
+        bl ui_msg
         bl con_add_name
         lea r0, con_s_here
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, con_a_note
         bl ui_msg_attr
         pop lr
@@ -206,10 +206,10 @@ con_up_fnext:
         mov r0, CON_LOST
         st r0, st_con_state
         lea r0, con_s_failed
-        bl ui_pmsg
+        bl ui_msg
         bl con_add_name
         lea r0, con_s_lost
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, con_a_bad
         br con_up_attr
 con_up_floor:
@@ -225,11 +225,11 @@ con_up_held:
         mov r0, 1
         st r0, st_con_found
         lea r0, con_s_secured
-        bl ui_pmsg
+        bl ui_msg
         ld r0, st_con_bonus
         bl ui_msg_addn
         lea r0, con_s_dot
-        bl ui_pmsg_add
+        bl ui_msg_add
         ld r0, con_a_good
 con_up_attr:
         bl ui_msg_attr

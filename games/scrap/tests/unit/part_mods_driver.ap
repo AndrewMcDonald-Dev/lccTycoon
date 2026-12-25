@@ -55,8 +55,9 @@ drv_names:
         mov r0, PT_RIVET_GUN
         mov r1, 32
         bl prt_full_name
-        lea r1, drv_name2
-        bl drv_copy
+        mov r2, r0              ; the catalog name is packed
+        lea r3, drv_name2
+        bl prt_fn_copy
 
         ; prt_mod_roll over 1000 tiles of every part: count modifiers per part kind
         ld r0, drv_seed

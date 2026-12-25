@@ -127,14 +127,17 @@ drv_go:
         bl prt_recalc
         pop r0
         st r0, st_repair_acc
-        ; every entry's preview once, straight from prt_preview
+        ; every entry's preview once, straight from prt_preview_slot
         lea r3, drv_pv
         lea r4, drv_slot
         mov r2, 0
 drv_pv_lp:
         mov r0, r2
         mov r1, r3
-        bl prt_preview
+        push r2
+        mov r2, -1              ; the slot prt_attach would pick
+        bl prt_preview_slot
+        pop r2
         str r0, r4, 0
         add r4, r4, 1
         mov r1, PV_COUNT

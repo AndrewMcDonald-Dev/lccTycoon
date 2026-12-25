@@ -1128,8 +1128,7 @@ dun_try_door_h:
         add r4, r2, r3
         ldr r0, r4, 0
         cmp r0, T_FLOOR
-        brnz dun_tdh_no
-        br dun_td_roll
+        brz dun_td_roll
 dun_tdh_no:
         pop lr
         ret

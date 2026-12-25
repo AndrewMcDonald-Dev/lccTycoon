@@ -168,7 +168,6 @@ video_num_digits:
         str r1, r4, 0
         mov r2, 10
         div r0, r2
-        cmp r0, 0
         brnz video_num_digits
         cmp r3, 0
         brz video_num_out

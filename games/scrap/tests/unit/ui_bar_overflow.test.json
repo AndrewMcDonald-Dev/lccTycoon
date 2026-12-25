@@ -2,7 +2,7 @@
   "game": "ui_bar_overflow_driver.ap",
   "scenarios": [
     {
-      "name": "ui_bar with 16-bit overflowing value*width writes only within its bar cells",
+      "name": "ui_bar_ptr with 16-bit overflowing value*width writes only within its bar cells",
       "expect": {
         "status": "halted",
         "memory": {

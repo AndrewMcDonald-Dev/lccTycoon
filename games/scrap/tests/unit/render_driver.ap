@@ -2,7 +2,7 @@
 ; Isolated from parts/actors/items/fov/dungeon via minimal contract-faithful
 ; stubs for prt_info and act_type_info below.
 ; Dispatches on the first key token:
-;   'c'  ren_tile_cell direct API + register preservation checks
+;   'c'  drv_tile_cell direct API + register preservation checks
 ;   'm'  MODE_MAP scene: all 7 tile kinds (visible / remembered / unknown),
 ;        items visible vs hidden, enemies visible vs hidden, layer order
 ;        (enemy over item, player over item), viewport clipping / sentinel
@@ -89,7 +89,7 @@ drv_case_seen:
         st r0, drv_reg_seen
         halt
 
-; ---- 'c': ren_tile_cell direct checks + register preservation -------
+; ---- 'c': drv_tile_cell direct checks + register preservation -------
 drv_case_cell:
         ; Check visible cells for kinds 0..6
         lea r3, drv_tc_vis
@@ -97,7 +97,7 @@ drv_case_cell:
 drv_cc_vlp:
         mov r0, r2
         mov r1, 1
-        bl ren_tile_cell
+        bl drv_tile_cell
         str r0, r3, 0
         add r3, r3, 1
         add r2, r2, 1
@@ -110,7 +110,7 @@ drv_cc_vlp:
 drv_cc_mlp:
         mov r0, r2
         mov r1, 0
-        bl ren_tile_cell
+        bl drv_tile_cell
         str r0, r3, 0
         add r3, r3, 1
         add r2, r2, 1
@@ -120,20 +120,20 @@ drv_cc_mlp:
         ; Out-of-bounds kinds -> G_SPACE
         mov r0, T_OUT
         mov r1, 1
-        bl ren_tile_cell
+        bl drv_tile_cell
         st r0, drv_tc_neg
         mov r0, T_KIND_COUNT
         mov r1, 1
-        bl ren_tile_cell
+        bl drv_tile_cell
         st r0, drv_tc_oob
 
-        ; Register preservation across ren_tile_cell and ren_draw
+        ; Register preservation across drv_tile_cell and ren_draw
         mov r1, 1
         mov r2, 22
         mov r3, 33
         mov r4, 44
         mov r0, T_WALL
-        bl ren_tile_cell
+        bl drv_tile_cell
         add r1, r1, r2
         add r1, r1, r3
         add r1, r1, r4          ; 1 + 22 + 33 + 44 = 100
@@ -752,4 +752,5 @@ drv_guard_row:  .word 0
         .include "../../src/state.ap"
         .include "../../src/fov.ap"
         .include "../../src/render.ap"
+        .include "drv_tile_cell.ap"
         .include "video.ap"

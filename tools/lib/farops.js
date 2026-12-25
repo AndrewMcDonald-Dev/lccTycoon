@@ -119,6 +119,34 @@ function relaxLine(line, id, poolLabel = null, poolIsAddr = false) {
   return null;
 }
 
+const SOURCE_LINE = /^\s*(?:([A-Za-z_$@][\w$@]*:))?\s*(?:([A-Za-z.]\S*)\s*([^;]*?))?\s*(?:;.*)?$/;   // label:, operation, operands
+
+// Comment out the library routines (isLib(line)) nothing refers to, so a game pays only for the ones it uses. A routine is
+// the code from a label after a ret / br / jmp / halt up to the next such label; it stays when a kept line names one of
+// its labels. Data and the game's own code always stay (an error in new code must show before anything calls it).
+function dropUnused(lines, isLib) {
+  const parts = [], owner = new Map();
+  let part = null, open = false;      // open: the next instruction can be reached from the one before it
+  let labels = [], at = [];           // labels waiting for the line they name
+  lines.forEach((line, i) => {
+    const m = line.match(SOURCE_LINE);
+    if (m && !m[1] && (!m[2] || m[2] === '.pool')) return;
+    at.push(i);
+    if (m && m[1]) labels.push(m[1].slice(0, -1));
+    if (m && !m[2]) return;
+    const mn = m ? m[2].toLowerCase() : '', code = !!m && !mn.startsWith('.');
+    if (!part || part.code !== code || part.lib !== isLib(i) || (code && labels.length && !open)) parts.push(part = { code, lib: isLib(i), lines: [], names: [] });
+    for (const name of labels) owner.set(name, part);
+    part.lines.push(...at);
+    part.names.push(...((m ? m[3] : line) || '').match(/[A-Za-z_$@][\w$@]*/g) || []);
+    open = code && !['ret', 'br', 'jmp', 'halt'].includes(mn);
+    labels = []; at = [];
+  });
+  const keep = new Set(parts.filter(x => !x.code || !x.lib));
+  for (const x of keep) for (const name of x.names) if (owner.has(name)) keep.add(owner.get(name));
+  for (const x of parts) if (!keep.has(x)) for (const i of x.lines) lines[i] = `;${lines[i]}`;
+}
+
 // Replace runs of push / pop lines (see the top) in place: the first line of a run becomes the list, the others
 // comments. A label or anything but a comment ends a run, so jumps into the middle still work.
 function packStack(lines, isBarrier) {
@@ -134,7 +162,7 @@ function packStack(lines, isBarrier) {
   };
   for (let i = 0; i < lines.length; i++) {
     if (isBarrier(i)) { flush(); continue; }
-    const m = lines[i].match(/^\s*(?:([A-Za-z_$@][\w$@]*:))?\s*(?:([A-Za-z.]\S*)\s*([^;]*?))?\s*(?:;.*)?$/);
+    const m = lines[i].match(SOURCE_LINE);
     if (m && !m[1] && !m[2]) continue;   // blank or comment
     const mn = m && m[2] ? m[2].toLowerCase() : '', arg = m && m[3] ? m[3] : '';
     if (mn === 'ret' && !arg && !m[1] && run && run.mn === 'pop') { flush(i); continue; }
@@ -146,4 +174,4 @@ function packStack(lines, isBarrier) {
   flush();
 }
 
-module.exports = { TRAP_FARCALL, TRAP_FARJUMP, TRAP_FARLD, TRAP_FARST, PUSHM, RETM, isStack, isInserted, listOf, stackOp, assemblerExtension, stackExtension, execInserted, parseFarLine, relaxLine, packStack };
+module.exports = { TRAP_FARCALL, TRAP_FARJUMP, TRAP_FARLD, TRAP_FARST, PUSHM, RETM, isStack, isInserted, listOf, stackOp, assemblerExtension, stackExtension, execInserted, parseFarLine, relaxLine, dropUnused, packStack };

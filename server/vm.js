@@ -127,14 +127,17 @@ class RaceGame extends InterpreterPlus {
     this.mem[this.sym[name]] = value & 0xFFFF;
     if (this.sym.st_dirty !== undefined) this.mem[this.sym.st_dirty] = 1;
   }
+  // A string in memory: .string (a char per word) or .pstring (two, the first in the high byte).
   str(addr, max = 40) {
     let s = '';
     for (let a = addr & 0xFFFF; s.length < max; a = (a + 1) & 0xFFFF) {
-      const c = this.mem[a] & 0xFF;
-      if (!c) break;
-      s += c >= 32 && c < 127 ? String.fromCharCode(c) : '?';
+      const word = this.mem[a], codes = word > 0xFF ? [word >> 8, word & 0xFF] : [word];
+      for (const c of codes) {
+        if (!c) return s;
+        s += c >= 32 && c < 127 ? String.fromCharCode(c) : '?';
+      }
     }
-    return s;
+    return s.slice(0, max);
   }
   partName(id) { return id >= 1 && id <= this.opts.build.defines.PART_COUNT ? this.str(this.mem[this.sym.prt_catalog + (id - 1) * RECORD + P_NAME]) : null; }
   killerName(cause) {

@@ -38,7 +38,7 @@
       }
     },
     {
-      "name": "ui_bar fills and colors at 100%, 50%, 10%, 0% (w=10) and 10% (w=8)",
+      "name": "ui_bar_ptr fills and colors at 100%, 50%, 10%, 0% (w=10) and 10% (w=8)",
       "keys": "b",
       "expect": {
         "status": "halted",

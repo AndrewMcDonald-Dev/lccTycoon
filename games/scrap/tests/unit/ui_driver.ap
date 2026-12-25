@@ -2,7 +2,7 @@
 ; Isolated from parts/actors/items/combat via minimal contract-faithful stubs below.
 ; Dispatches on the first key token:
 ;   'p'  panel layout (loadout, empty slots, carried, target, here, messages, score)
-;   'b'  ui_bar at 100%, 50%, 10%, 0% (width 10) and 10% (width 8)
+;   'b'  ui_bar_ptr at 100%, 50%, 10%, 0% (width 10) and 10% (width 8)
 ;   'm'  message ring: 63-char truncation, ui_msg_add/addn, wrap after 10 msgs, A_BAD attr
 ;   '0'..'9'  ui_draw with st_mode = 0..9 (MODE_MAP..MODE_TOGGLE)
 ;   'c'  ui_draw with st_mode = MODE_CLOSE (10)
@@ -184,7 +184,7 @@ drv_case_panel:
         sleep r0
         halt
 
-; ---- 'b': ui_bar 100%, 50%, 10%, 0% (w=10) + 10% (w=8) --------------
+; ---- 'b': ui_bar_ptr 100%, 50%, 10%, 0% (w=10) + 10% (w=8) --------------
 drv_case_bars:
         mov r0, G_SPACE
         bl video_clear
@@ -194,35 +194,35 @@ drv_case_bars:
         mov r2, 40
         mov r3, 40
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         ; row 1: 50% (20/40, w=10) -> 5 blocks A_WARN + 5 light A_DIM
         mov r0, 1
         mov r1, 0
         mov r2, 20
         mov r3, 40
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         ; row 2: 10% (4/40, w=10) -> 1 block A_BAD + 9 light A_DIM
         mov r0, 2
         mov r1, 0
         mov r2, 4
         mov r3, 40
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         ; row 3: 0% (0/40, w=10) -> 10 light A_DIM
         mov r0, 3
         mov r1, 0
         mov r2, 0
         mov r3, 40
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         ; row 4: 10% (2/20, w=8) -> 1 block A_BAD + 7 light A_DIM
         mov r0, 4
         mov r1, 0
         mov r2, 2
         mov r3, 20
         mov r4, 8
-        bl ui_bar
+        bl drv_bar
         bl video_present
         mov r0, FRAME_MS
         sleep r0
@@ -1294,5 +1294,6 @@ drv_s_mtag:     .string ": hit "
         .include "stubs_ui.ap"
         .include "../../src/state.ap"
         .include "../../src/ui.ap"
+        .include "drv_bar.ap"
         .include "video.ap"
         .include "util.ap"

@@ -292,7 +292,6 @@ itm_drop:
         add r3, r3, r0
         mov r0, 100
         div r3, r0
-        cmp r3, 0
         brp itm_dp_place
         mov r3, 1
 itm_dp_place:
