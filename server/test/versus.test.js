@@ -3,13 +3,13 @@
 const test = require('node:test');
 const assert = require('node:assert');
 const { Client, utils } = require('ssh2');
-const { startServer, buildGame } = require('../server');
+const { startServer, buildGame, newKeyPair } = require('../server');
 const { RaceGame, GAME } = require('../vm');
 const { Room } = require('../room');
 const T = require('../text');
 
 const game = buildGame();
-const hostKey = utils.generateKeyPairSync('ed25519').private;
+const hostKey = newKeyPair().private;
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
   const end = Date.now() + ms;

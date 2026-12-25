@@ -6,15 +6,15 @@ const fs = require('fs');
 const os = require('os');
 const path = require('path');
 const { Client, utils } = require('ssh2');
-const { startServer, buildGame } = require('../server');
+const { startServer, buildGame, newKeyPair } = require('../server');
 const { GAME } = require('../vm');
 const { spawn, spawnSync } = require('child_process');
 const { Store, utcDate, dailySeed, buildId, fingerprint, better } = require('../store');
 const { Room } = require('../room');
 
 const game = buildGame();
-const hostKey = utils.generateKeyPairSync('ed25519').private;
-const userKey = utils.generateKeyPairSync('ed25519');
+const hostKey = newKeyPair().private;
+const userKey = newKeyPair();
 const userFp = fingerprint(utils.parseKey(userKey.public).getPublicSSH());
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
@@ -260,7 +260,7 @@ test('unreadable keys (security keys, certificates) are skipped without locking 
     const blob = Buffer.concat([Buffer.from([0, 0, 0, 26]), Buffer.from('sk-ssh-ed25519@openssh.com'), Buffer.alloc(40, 1)]);
     // A real key object dressed up as a FIDO key: ssh2 on the server cannot parse its blob.
     const keys = Array.from({ length: 6 }, () => {
-      const sk = utils.parseKey(utils.generateKeyPairSync('ed25519').private);
+      const sk = utils.parseKey(newKeyPair().private);
       sk.type = 'sk-ssh-ed25519@openssh.com'; sk.getPublicSSH = () => blob; sk.sign = () => Buffer.alloc(64, 1);
       return { type: 'publickey', username: 'fido', key: sk };
     });

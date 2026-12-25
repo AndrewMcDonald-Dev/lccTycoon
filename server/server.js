@@ -52,11 +52,20 @@ function parseArgs(argv) {
   return o;
 }
 
+// A new Ed25519 key pair. ssh2 1.17 writes about 1 in 250 of them in a form it cannot read back
+// ("Malformed OpenSSH private key"); a host key like that would keep the server from ever starting.
+function newKeyPair() {
+  for (;;) {
+    const pair = utils.generateKeyPairSync('ed25519');
+    if (!(utils.parseKey(pair.private) instanceof Error)) return pair;
+  }
+}
+
 function hostKey(dataDir) {
   const file = path.join(dataDir, 'host_ed25519');
   if (!fs.existsSync(file)) {
     fs.mkdirSync(dataDir, { recursive: true, mode: 0o700 });
-    const { private: priv } = utils.generateKeyPairSync('ed25519');
+    const { private: priv } = newKeyPair();
     fs.writeFileSync(file, priv, { mode: 0o600 });
   }
   return fs.readFileSync(file);
@@ -213,4 +222,4 @@ if (require.main === module) {
   }).catch(e => { console.error(`[versus] ${e.message}`); process.exit(1); });
 }
 
-module.exports = { startServer, buildGame, parseArgs };
+module.exports = { startServer, buildGame, parseArgs, newKeyPair };
