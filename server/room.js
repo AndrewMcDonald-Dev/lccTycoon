@@ -1,7 +1,9 @@
 'use strict';
 // The versus room: one lobby, one race at a time, any number of racers.
 // A "conn" is anything with { name, rows, cols, colorMode, write(str), close() };
-// server.js adapts SSH channels to it and tests use plain objects.
+// server.js adapts SSH channels to it, web.js browsers, and tests use plain objects. A conn with
+// sprites(msg) also gets the map as tiles while its spritesOn is true: { b: depth band, d: layerDiff() }, or
+// null when the screen shows no map (see layer.js).
 
 const crypto = require('crypto');
 const path = require('path');
@@ -9,6 +11,7 @@ const display = require(path.join(__dirname, '..', 'tools/lib/display'));
 const { RaceGame, GAME, SCHEMES } = require('./vm');
 const { utcDate, dailySeed, buildId } = require('./store');
 const { Replays } = require('./replays');
+const { tileLayer, layerDiff, usable } = require('./layer');
 const T = require('./text');
 
 const NEED_ROWS = 31;
@@ -47,6 +50,7 @@ class Room {
   constructor(opts) {
     this.build = opts.build;
     this.buildId = buildId(opts.build);
+    this.canSprite = usable(opts.build);
     this.store = opts.store || null;
     this.replays = opts.replays || new Replays(null);
     this.ids = 0;
@@ -101,6 +105,7 @@ class Room {
       typing: null, sent: [], seedBuf: null,   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out; seedBuf: custom seed being typed (null: not typing)
       ballot: false, vote: { chassis: null, mods: 0 },   // ballot: the vote page is open; vote: this member's picks (kept between races)
       keys: SCHEMES[0],           // movement key scheme (lobby 'm' cycles; this session only)
+      layer: null,                // the map tiles this member's browser shows (layer.js cells), or null
       show: null, page: 0,        // show: the replay being watched ({ game, entry, speed, paused }); page of the replay list
       glyphs: GLYPHS[0], palette: PALETTES[0] };   // lobby 'g' and 'o' cycle them; this session only
     this.members.push(m);
@@ -196,6 +201,31 @@ class Room {
     }
   }
 
+  // ---- map tiles for browsers ------------------------------------------------------
+  wantsSprites(m) { return this.canSprite && !!m.conn.sprites && m.conn.spritesOn; }
+
+  // Bring m's browser from the tiles it shows to `layer` (null: none).
+  sendLayer(m, layer) {
+    if (!m.conn.sprites) return;
+    if (!layer || !this.wantsSprites(m)) { if (m.layer) { m.layer = null; m.conn.sprites(null); } return; }
+    const d = layerDiff(m.layer && m.layer.band === layer.band ? m.layer.cells : null, layer.cells);
+    if (d.length) m.conn.sprites({ b: layer.band, d });
+    m.layer = layer;
+  }
+
+  // The tiles of the frame `game` just sent to m. An error only costs the tiles.
+  gameLayer(m, game, addr) {
+    if (!this.wantsSprites(m)) { this.sendLayer(m, null); return; }
+    try { const g = game.ghostCopy; this.sendLayer(m, tileLayer(game, g || game.mem, g ? 0 : addr)); }
+    catch (e) { console.error(`[versus] map tiles for ${m.name}: ${e.message}`); this.sendLayer(m, null); }
+  }
+
+  // The browser switched between tiles and text: a paused replay sends no frame of its own.
+  spritesChanged(m) {
+    if (m.show && m.show.game.lastBlockAddr != null && (m.show.paused || m.show.done)) this.gameLayer(m, m.show.game, m.show.game.lastBlockAddr);
+    else if (m.watch) this.drawSpectatorFrame(m);
+  }
+
   // ---- replays --------------------------------------------------------------------
   // Runs saved on this build, newest first (another build would play out differently).
   playable() { return this.replays.list.filter(e => e.build === this.buildId); }
@@ -224,6 +254,7 @@ class Room {
         if (reason === 'error') { console.error(`[versus] replay ${entry.file}: ${detail}`); this.closeReplay(m); return; }
         if (m.show) { m.show.done = true; this.drawReplayHud(m); }   // the run ended by quitting
       },
+      onPresent: addr => this.gameLayer(m, game, addr),
       onReplayEnd: () => { if (m.show) { m.show.done = true; this.drawReplayHud(m); } },
     });
     m.show = { game, entry, speed: 1, paused: false, done: false };
@@ -696,6 +727,7 @@ class Room {
 
   // Never lets an error reach the racer's own game.
   framePresented(racer, addr) {
+    this.gameLayer(racer, racer.game, addr);
     if (racer.result) return;       // already out: its spectators were moved on when the result was recorded
     // A racer who just finished presents its end screen (a win, before any sleep): record the
     // finish now and move spectators on, so they never see the end screen.
@@ -710,9 +742,10 @@ class Room {
       let snap;
       if (addr + n <= mem.length) snap = mem.slice(addr, addr + n);
       else { snap = new Uint16Array(n); for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF]; }
-      if (!this.spectateDelayMs) racer.shown = { at: now, snap };
+      const layer = this.members.some(m => m !== racer && this.wantsSprites(m)) ? tileLayer(racer.game, mem, addr) : null;
+      if (!this.spectateDelayMs) racer.shown = { at: now, snap, layer };
       else {
-        racer.frames.push({ at: now, snap });
+        racer.frames.push({ at: now, snap, layer });
         let due = null;
         while (racer.frames.length && racer.frames[0].at <= now - this.spectateDelayMs) due = racer.frames.shift();
         if (!due) return;
@@ -735,10 +768,12 @@ class Room {
   drawSpectatorFrame(m) {
     if (!m.watch || !m.watch.shown) return;
     this.spectatorWrite(m, () => display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, styleOf(m)));
+    this.sendLayer(m, m.watch.shown.layer);
   }
 
   paintSpectator(m) {
     m.specPrev.clear();
+    this.sendLayer(m, null);
     this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, styleOf(m)));
     this.drawSpectatorFrame(m);
     this.drawSpectatorHud(m);
@@ -767,6 +802,7 @@ class Room {
   drawLobbies() { for (const m of this.members) if (!m.game && !m.watch && !m.show) this.drawLobby(m); }
 
   drawLobby(m) {
+    this.sendLayer(m, null);
     const { rows, cols } = m.conn, style = styleOf(m);
     const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : m.view === 'replays' ? this.replayLines(m) : m.ballot ? this.ballotLines(m) : this.lobbyLines(m);
     const key = `${rows}x${cols} ${m.glyphs} ${m.palette}\n${lines.join('\n')}`;

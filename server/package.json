@@ -1,13 +1,14 @@
 {
   "name": "scrapcore-versus-server",
   "private": true,
-  "description": "SSH server for SCRAPCORE versus races: guests ssh in and get only the game.",
+  "description": "SSH and browser server for SCRAPCORE versus races: guests get only the game.",
   "engines": { "node": ">=18" },
   "scripts": {
     "start": "node server.js",
     "test": "node --test test/"
   },
   "dependencies": {
-    "ssh2": "1.17.0"
+    "ssh2": "1.17.0",
+    "ws": "8.23.4"
   }
 }

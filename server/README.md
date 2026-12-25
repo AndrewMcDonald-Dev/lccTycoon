@@ -1,6 +1,6 @@
 # SCRAPCORE Versus Server
 
-A multiplayer SSH server for **SCRAPCORE** (`games/scrap`) versus races. Multiple players (default cap: 8) connect with a plain SSH client and race simultaneously through the same seeded complex.
+A multiplayer SSH server for **SCRAPCORE** (`games/scrap`) versus races. Multiple players (default cap: 8) connect with a plain SSH client, or a [browser](#play-in-a-browser) if you turn that on, and race simultaneously through the same seeded complex.
 
 ## Start the server
 
@@ -15,7 +15,7 @@ npm start
 Or run directly from the repo root with options:
 
 ```bash
-node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500]
+node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500] [--http-port 8080]
 ```
 
 On first run, an ed25519 SSH host key is generated at `server/data/host_ed25519` (gitignored). Keep this file between restarts so returning guests do not get SSH host-key-changed warnings.
@@ -30,11 +30,20 @@ ssh -p 2222 <name>@<host>
 
 The SSH username becomes the player's name (letters, digits, `_`, and `-`; max 12 characters; duplicate names get a number suffix).
 
+## Play in a browser
+
+`--http-port 8080` also serves a small web page at `http://<host>:8080/`. Browser players type a name, land in the same lobby and race the same seeds as everyone on SSH, with the same keys, chat, spectating and replays. Nothing to install and no outside services: the page, its script and its artwork all come from `server/web/`.
+
+The map is drawn with 16x16 sprites; the button under the screen switches to the plain terminal text and back at any time. Sprites are only another way to draw the screen: the server sends a browser nothing about a tile you have not seen or a robot that is out of sight, so neither view knows more than the other. The lobby's `g` and `o` choices apply to the text; sprites keep their own colors, apart from parts and ghosts.
+
+- **Browser players are guests.** A browser has no SSH key, so runs are not saved to a profile or the daily board.
+- **The page is plain HTTP**, so a password typed into it can be read on the way. On anything but a trusted network, put the port behind a reverse proxy with HTTPS that passes WebSockets and the original `Host` header on (the server refuses a WebSocket whose `Origin` does not match its `Host`), and let `--host` or a firewall keep the plain port private. `--host` applies to both ports.
+
 ## Reaching it over the internet
 
 By default the server binds to `0.0.0.0:2222` (reachable on your local network). To accept connections from outside your LAN, expose the port yourself via router port-forwarding or a VPN/tunnel such as Tailscale — the server does not configure port forwarding or tunnels on its own.
 
-**Set `SCRAP_PASSWORD` whenever the port is reachable from the internet.**
+**Set `SCRAP_PASSWORD` whenever a port is reachable from the internet.**
 
 ## Password
 
@@ -56,7 +65,8 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), daily boards (`daily/`), race history (`races.jsonl`), and replays (`replays/`) |
 | `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time. Frames are buffered per racer from race start, so starting to watch or switching racers mid-race immediately shows that racer's screen as it was `n` ms ago; the screen is blank only during the first `n` ms of a race, before any frame is old enough. Buffering uses roughly 6 KB per frame at 20 fps per racer (about 7 MB per racer at the `60000` ms maximum) and is freed when the racer finishes. The spectator bar's depth and the lobby's live standings are not delayed. |
 | `--replay-keep <n>` | `500` | Replay files kept under `replays/` (`0`–`10000`); the oldest are deleted, and `0` turns replays off |
-| `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
+| `--http-port <n>` | _(off)_ | Also serve the browser client on this port |
+| `SCRAP_PASSWORD` | _(none)_ | Shared password required to join, over SSH or in the browser |
 
 ## Lobby & controls
 
@@ -167,6 +177,7 @@ This server is its own SSH implementation using `ssh2`, not a system login shell
 
 - **Allowed:** lobby input and keystrokes sent to the player's emulated SCRAPCORE instance.
 - **Denied:** no OS shell, `exec`, `sftp`, X11, agent forwarding, or TCP/local port forwarding. All non-game SSH requests are rejected.
+- **Browser client (`--http-port`):** five fixed files and one WebSocket at `/ws`, which takes a name, the password, keystrokes (4 KB a message at most) and the sprite switch. Everything else is a 404 or closes the connection.
 
 ## Tests
 

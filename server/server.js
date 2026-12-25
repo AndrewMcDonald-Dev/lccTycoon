@@ -4,13 +4,14 @@
 // and get the lobby and the game, nothing else: there is no shell, exec, sftp or
 // port forwarding behind this server, only keystrokes into the LCC+ emulator.
 //
-//   node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500]
+//   node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500] [--http-port 8080]
 //   SCRAP_PASSWORD=secret node server/server.js      # require a shared password
 //
 // The host key is created on first run in --data-dir, default server/data/ (keep it so returning
 // guests are not warned that the host key changed). Profiles and daily boards
 // are saved there too, keyed by each player's SSH public-key fingerprint, and
 // races.jsonl gets one line per finished race; replays/ keeps the newest --replay-keep runs.
+// --http-port also serves a browser client (web.js) into the same lobby.
 
 const fs = require('fs');
 const path = require('path');
@@ -22,6 +23,7 @@ const display = require(path.join(ROOT, 'tools/lib/display'));
 const { Room } = require('./room');
 const { Store, fingerprint } = require('./store');
 const { Replays, KEEP } = require('./replays');
+const { startWeb } = require('./web');
 const T = require('./text');
 
 const ADMIT_MS = 30000;          // connect → in the lobby, or the connection is dropped
@@ -37,7 +39,7 @@ function intArg(name, v, min, max) {
 }
 
 function parseArgs(argv) {
-  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data'), spectateDelayMs: 0, replayKeep: KEEP };
+  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data'), spectateDelayMs: 0, replayKeep: KEEP, httpPort: null };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
     if (a === '--port') { o.port = intArg(a, v, 0, 65535); i++; }
@@ -45,6 +47,7 @@ function parseArgs(argv) {
     else if (a === '--max-players') { o.maxPlayers = intArg(a, v, 1, 8); i++; }   // the rival line fits 7 rivals
     else if (a === '--spectate-delay-ms') { o.spectateDelayMs = intArg(a, v, 0, 60000); i++; }
     else if (a === '--replay-keep') { o.replayKeep = intArg(a, v, 0, 10000); i++; }
+    else if (a === '--http-port') { o.httpPort = intArg(a, v, 0, 65535); i++; }
     else if (a === '--data-dir') { if (!v || v.startsWith('-')) throw new Error('--data-dir needs a directory'); o.dataDir = path.resolve(v); i++; }
     else if (a === '--help' || a === '-h') { o.help = true; }
     else throw new Error(`unknown option ${a}`);
@@ -204,10 +207,13 @@ function startServer(opts) {
   });
   return new Promise((resolve, reject) => {
     server.once('error', reject);
-    server.listen(opts.port, opts.host, () => {
+    server.listen(opts.port, opts.host, async () => {
       server.removeListener('error', reject);
       server.on('error', e => console.error(`[versus] server error: ${e.message}`));
-      resolve({ server, room, port: server.address().port, close: () => { room.close(); server.close(); } });
+      let web = null;
+      try { if (opts.httpPort != null) web = await startWeb(room, { port: opts.httpPort, host: opts.host, password: opts.password, maxPlayers: opts.maxPlayers }); }
+      catch (e) { room.close(); server.close(); reject(e); return; }
+      resolve({ server, room, port: server.address().port, webPort: web && web.port, close: () => { room.close(); server.close(); if (web) web.close(); } });
     });
   });
 }
@@ -215,10 +221,11 @@ function startServer(opts) {
 if (require.main === module) {
   let opts;
   try { opts = parseArgs(process.argv.slice(2)); } catch (e) { console.error(e.message); process.exit(2); }
-  if (opts.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 13).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
-  startServer(opts).then(({ port }) => {
+  if (opts.help) { console.log(fs.readFileSync(__filename, 'utf8').split('\n').slice(2, 14).map(l => l.replace(/^\/\/ ?/, '')).join('\n')); process.exit(0); }
+  startServer(opts).then(({ port, webPort }) => {
     console.log(`[versus] SCRAPCORE versus listening on ${opts.host}:${port}${opts.password ? ' (password required)' : ''}`);
     console.log(`[versus] players join with: ssh -p ${port} <name>@<this machine>`);
+    if (webPort) console.log(`[versus] or in a browser: http://<this machine>:${webPort}/`);
   }).catch(e => { console.error(`[versus] ${e.message}`); process.exit(1); });
 }
 
