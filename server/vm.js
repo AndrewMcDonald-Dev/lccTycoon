@@ -57,7 +57,8 @@ class RaceGame extends InterpreterPlus {
     this.termCols = opts.cols || 100;
     this.translator = display.createAnsiTranslator(this.style);
     this._write = m => { if (!this.draining) this.opts.onOutput(this.translator.translate(String(m))); };
-    this.prevCells = new Map();
+    this.prevCells = new display.DrawnCells();
+    this.repaints = 0;                // times the whole terminal was redrawn (whatever else was on it is gone)
     this.nonBlockingInput = true;
     this.seedServed = false;
     this.stopped = false;
@@ -268,6 +269,7 @@ class RaceGame extends InterpreterPlus {
     if (rows) this.termRows = rows;
     if (cols) this.termCols = cols;
     this.prevCells.clear();
+    this.repaints++;
     let out = display.fillCanvasAnsi(this.termRows, this.termCols, this.style);
     if (this.lastBlockAddr != null) {
       // Between frames the game may be mid-update (even mid-climb, with the old floor's st_fov), so
@@ -379,13 +381,15 @@ class RaceGame extends InterpreterPlus {
   executeTRAP() {
     switch (this.trapvec) {
       case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
-      case display.TRAP_PRESENT:
+      case display.TRAP_PRESENT: {
         if (this.draining) return;
         this.lastBlockAddr = this.r[this.sr];
-        this.opts.onOutput(this.presentFrame(this.lastBlockAddr));
+        const out = this.presentFrame(this.lastBlockAddr);
+        if (out) this.opts.onOutput(out);
         this.translator.reset();
         if (this.opts.onPresent) this.opts.onPresent(this.lastBlockAddr);
         return;
+      }
       case TRAP_HALT:
         this.finish('halt');
         return;
@@ -410,10 +414,20 @@ class RaceGame extends InterpreterPlus {
     this.wake();
   }
 
-  // End of the sleep: the next frame starts.
+  // End of the sleep: the next frame starts. Sleeps end on multiples of their length on the clock every VM
+  // shares, so all racers' frames run in one wake-up of the process instead of one each.
   wake() {
     if (!this.speed) return;          // paused: setSpeed wakes it
-    this.timer = setTimeout(() => { this.timer = null; this.sleepMs = null; this.frame++; this.deliver(); this.resume(); }, this.sleepMs / this.speed);
+    const ms = this.sleepMs / this.speed, now = performance.now();
+    const wait = ms ? Math.round(now / ms + 1) * ms - now : 0;   // half to one and a half sleeps; one, when frames keep up
+    this.timer = setTimeout(() => {
+      this.timer = null;
+      this.sleepMs = null;
+      this.frame++;
+      this.deliver();
+      this.running = true;
+      this.runBatch();
+    }, Math.ceil(wait));
   }
 
   // Playback speed: 1, 2, 4..., 0 pauses at the next frame boundary.

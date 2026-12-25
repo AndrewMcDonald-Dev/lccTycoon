@@ -44,14 +44,15 @@ function usable(build) {
     && ['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake', 'st_fov', 'st_rmap', 'st_enemies', 'act_types', 'st_banner', 'st_look_x', 'st_look_y', 'st_target', 'st_items'].every(k => build.symbols[k] != null);
 }
 
-// g: a RaceGame; mem/addr: the display block as sent to this viewer (with ghosts, if it has any).
-function tileLayer(g, mem, addr) {
+// g: a RaceGame; mem/addr: the display block as sent to this viewer (with ghosts, if it has any);
+// into: an earlier layer's cells to overwrite, or none.
+function tileLayer(g, mem, addr, into) {
   const D = g.opts.build.defines, S = g.sym, live = g.mem;
   if (!D || g.peek('st_game_state') !== D.GAME_PLAY) return null;
   const cols = mem[addr], W = D.MAP_W, H = D.MAP_H;
   const depth = g.peek('st_depth'), band = depth >= D.BAND_SLAG_MIN ? 0 : depth >= D.BAND_CONDUIT_MIN ? 1 : 2;
   const tbl = S[['ren_tbl_slag', 'ren_tbl_conduit', 'ren_tbl_intake'][band]], look = sameLook(g, tbl);
-  const cells = new Int32Array(W * H);
+  const cells = into ? into.fill(0) : new Int32Array(W * H);
   const mode = g.peek('st_mode'), player = (g.peek('st_py') << D.MAP_SHIFT) | g.peek('st_px');
   const help = mode === D.MODE_HELP || mode === D.MODE_HELP2 || mode === D.MODE_HELP3;
   const box = help ? [D.OVL_HELP_ROW, D.OVL_HELP_COL, D.OVL_HELP_ROWS, D.OVL_HELP_COLS] : mode === D.MODE_LOG ? [D.OVL_LOG_ROW, D.OVL_LOG_COL, D.OVL_LOG_ROWS, D.OVL_LOG_COLS]

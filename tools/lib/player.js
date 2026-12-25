@@ -24,7 +24,7 @@ class Player extends InterpreterPlus {
       this.outBuf += this.ansiTranslator.translate(String(m));
       if (this.outBuf.length > 65536) this.flush();
     };
-    this.prevCells = new Map();
+    this.prevCells = new display.DrawnCells();
     this.lastBlockAddr = null;
     this.inAltScreen = false;
     this._onResize = () => this.handleResize();

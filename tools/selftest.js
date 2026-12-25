@@ -20,16 +20,16 @@ const display = require('./lib/display');
   mem[4] = 32;                     // attr=0 (must still get explicit opaque RGB bg, never bare \x1b[0m)
   mem[5] = 65 | 0x0200;            // FG_GREEN on BG_BLACK
   mem[6] = 64 | 0xB000;            // FG_BLACK on BG_BYELLOW
-  const prev = new Map();
+  const prev = new display.DrawnCells();
   const out = display.presentToAnsi(mem, 0, prev, { colorMode: 'truecolor' });
   assert(!out.includes('\x1b[0m'), 'presentToAnsi must not emit bare SGR reset (see-through default bg)');
   assert(out.includes('48;2;17;19;26m'), 'attr=0 and BG_BLACK must use explicit opaque canvas RGB');
-  assert(out.includes('38;2;68;179;96;48;2;17;19;26mA'), 'FG_GREEN cell uses built-in RGB palette');
+  assert(out.includes('38;2;68;179;96mA'), 'FG_GREEN cell uses built-in RGB palette');
   assert(out.includes('38;2;17;19;26;48;2;245;204;66m@'), 'cursor cell uses dark ink on bright yellow RGB');
   assert.strictEqual(display.presentToAnsi(mem, 0, prev, { colorMode: 'truecolor' }), '', 'unchanged frame diffs to empty');
 
   // 256-color fallback uses fixed 16..255 indices (never terminal 0..15 theme colors).
-  const out256 = display.presentToAnsi(mem, 0, new Map(), { colorMode: '256' });
+  const out256 = display.presentToAnsi(mem, 0, new display.DrawnCells(), { colorMode: '256' });
   assert(out256.includes('48;5;233m'), '256-color mode uses fixed opaque background index 233');
 
   // Canvas fill covers every row with explicit opaque background and disables/restores autowrap.
@@ -72,7 +72,7 @@ const display = require('./lib/display');
 
   // A style picks the pack and the palette; unknown names fall back to the defaults.
   const mem = new Uint16Array([2, 1, 0, 0, 0xC9 | 0x0200, 247 | 0x0E00]);   // green double corner, bright-cyan coolant
-  const draw = style => display.presentToAnsi(mem, 0, new Map(), style);
+  const draw = style => display.presentToAnsi(mem, 0, new display.DrawnCells(), style);
   assert(draw({}).includes('╔') && draw({}).includes('≈'));
   assert(/#.*}/.test(draw({ glyphs: 'ascii' })) && !/[^\x00-\x7f]/.test(draw({ glyphs: 'ascii' })));
   assert(draw({ glyphs: 'unicode' }).includes('≋'));
