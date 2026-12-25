@@ -15,7 +15,7 @@ npm start
 Or run directly from the repo root with options:
 
 ```bash
-node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0]
+node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500]
 ```
 
 On first run, an ed25519 SSH host key is generated at `server/data/host_ed25519` (gitignored). Keep this file between restarts so returning guests do not get SSH host-key-changed warnings.
@@ -53,8 +53,9 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 | `--port <n>` | `2222` | TCP port to listen on |
 | `--host <addr>` | `0.0.0.0` | Address to bind |
 | `--max-players <n>` | `8` | Maximum concurrent players |
-| `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), daily boards (`daily/`), and race history (`races.jsonl`) |
+| `--data-dir <dir>` | `server/data` | Directory for the SSH host key (`host_ed25519`), player profiles (`profiles.json`), daily boards (`daily/`), race history (`races.jsonl`), and replays (`replays/`) |
 | `--spectate-delay-ms <n>` | `0` | Spectator screen delay in milliseconds (`0`–`60000`): spectators see only frames older than the delay so a spectator on voice chat cannot scout same-seed floors ahead in real time. Frames are buffered per racer from race start, so starting to watch or switching racers mid-race immediately shows that racer's screen as it was `n` ms ago; the screen is blank only during the first `n` ms of a race, before any frame is old enough. Buffering uses roughly 6 KB per frame at 20 fps per racer (about 7 MB per racer at the `60000` ms maximum) and is freed when the racer finishes. The spectator bar's depth and the lobby's live standings are not delayed. |
+| `--replay-keep <n>` | `500` | Replay files kept under `replays/` (`0`–`10000`); the oldest are deleted, and `0` turns replays off |
 | `SCRAP_PASSWORD` | _(none)_ | Shared password required for SSH login |
 
 ## Lobby & controls
@@ -66,7 +67,7 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`p`** — toggle a room-wide sprint: the next race starts at Depth 5 instead of Depth 10 with the same starting parts (combinable with rematch or a custom seed); clears daily (pressing **`d`** clears sprint), restarts an active countdown, is never ranked on the daily board, and counts toward a player's total races and wins in their profile without updating best depth or fastest win
 - **`v`** — open the race setup vote (not during a race). **`1`–`4`** vote for the starting chassis everyone gets: Standard Frame, Zipper Core, Anvil Rig, or Bare Core. **`5`–`9`** vote for a rule: glass core (core integrity 20), half loot, no recycling, 2x alarm, wheels (everyone starts on Caster Wheels). The same key again takes a vote back; **`v`**, **`Enter`**, or **`Esc`** goes back. The chassis with the most votes wins (a tie, or no votes, is Standard Frame); a rule is on with more than half of the voters. Only ready players count once someone is ready. The outcome shows in the lobby and restarts an active countdown when it changes. Votes stay for the next race. The daily race ignores them. A race with another chassis or any rule counts toward total races and wins without updating best depth or fastest win
 - **`s`** — during a race, players not in the current race (late joiners, plus racers who finished, died, or gave up) can spectate any racer still in the race (requires at least a **100x31** window)
-- **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → lobby
+- **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → replays → lobby
 - **`t`** — type a chat line to everyone in the lobby (**`Enter`** sends, **`Esc`** cancels; up to 60 printable ASCII characters, capped at 3 lines per 5 seconds per player, with the last 5 lines shown)
 - **`1`–`4`** — send one of four preset quick taunts to the lobby chat (lobby view only, sharing the same rate limit; unavailable while racing or spectating)
 - **`m`** — cycle your movement keys for this session (lobby view only; not saved to your profile, and `m` types normally in chat): vi (default) → WASD → numpad. The server translates keys as the game reads them, leaving the game itself unchanged, so vi-keys and arrow keys keep working in every scheme (the in-game `?` help still lists vi keys). **WASD** moves with `w a s d` and `q e z c`, runs with Shift+`W A S D` (diagonal runs stay on `Y U B N`), and moves displaced map commands to `i` (equip), `v` (use service bay), `p` (hold fire), `Z` (rest), and `C` (close door), while `Q` still quits. **Numpad** moves with `1`–`9` (`5` waits) in map, look, and close-door modes, while menus still take digits as typed (uses NumLock digits; application-keypad escape sequences are not translated).
@@ -77,6 +78,22 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
 - Players who connect mid-race wait in the lobby with live standings and join the next race.
 - In-game **`Ctrl-C`** forfeits the run and returns to the lobby. Reaching the Surface or being destroyed shows the normal end screen; press `l`/`L` to toggle the final loadout, or any other key to return to the lobby.
+
+### Replays
+
+Every racer's run is saved when the race ends, however it ended (a crash of the game itself is the exception). The **replays** view (**`Tab`** from the lobby) lists them, newest first:
+
+- **`1`–`9`** — watch that run from the start (needs a **100x31** window); **`n`** / **`p`** turn the page
+- **`Space`** — pause and go on; **`1`**, **`2`**, **`4`** — playback speed
+- **`b` or `Esc`** — back to the list; **`q` or `Ctrl-C`** — disconnect
+
+You see the racer's whole screen, drawn with your own symbols and colors. If you are ready and your race starts, the replay closes and the race begins (row 31 counts down). A run on the seed being raced cannot be opened until that race is over. Runs from another version of the game are kept but not listed, because their keys would play out differently.
+
+A replay holds no video: only the seed, the race setup and which key the game read in which frame (`tools/lib/replay.js` describes the file). The game does the rest exactly as it did in the race, so anyone with the same version can check a file:
+
+```bash
+node tools/lccgame.js replay server/data/replays/*.json     # same stats, path and memory? --track prints the path
+```
 
 ### Spectator controls
 
@@ -125,6 +142,7 @@ Everything persisted lives under `--data-dir` (default `server/data`). Profiles 
 - `host_ed25519` — SSH server host key
 - `profiles.json` — player records keyed by SSH public-key fingerprint
 - `daily/<date>_<buildId>_<seed>.json` — daily leaderboards
+- `replays/<time>-<place>-<handle>.json` — one replay per racer per race, guests too (mode `0600`, usually under 50 KB), oldest deleted beyond `--replay-keep`
 - `races.jsonl` — race history in JSON Lines format (created with mode `0600`; an existing file keeps its permissions), one line appended per finished race; includes every racer (guests too) by display handle only
 
 Each `races.jsonl` line has `at` (ISO-8601 UTC time the race ended and the room returned to the lobby after every racer is done and their end screens closed — up to ~20 s after the last finish, so a race finished just before UTC midnight can carry the next day's date), `build` (12-char game build ID), `seed` (16-bit race seed), `mode` (`"random"`, `"daily"`, `"rematch"`, or `"custom"`), optional `sprint` (start depth, present only on sprint races), optional `chassis` (name, when not Standard Frame), optional `rules` (names of the active rule modifiers), and `racers` in place order (the race standings: Surface finishers by time first, then shallowest depth, etc.) — each with `place`, `handle`, `outcome` (`won`, `dead`, `quit`, `left`, or `crashed`), `best` (shallowest depth reached; `0` = Surface), `ms` (race time in ms), `turns`, `kills`, and `ranked` (`true` if joined with a verified SSH key):
@@ -135,7 +153,7 @@ Each `races.jsonl` line has `at` (ISO-8601 UTC time the race ended and the room 
 
 If appending fails, the server logs `[versus] could not log the race: <reason>` to stderr and ends the race normally; profiles and daily boards are saved independently. If a previous append was cut off mid-line (e.g., disk full or a crash), the next append first ends that broken line with a newline so the new race still gets its own valid line (the broken fragment stays and is not valid JSON).
 
-**Privacy:** Only SSH public-key fingerprints (`SHA256:...`) and display handles are stored — never SSH keys themselves, passwords, or IP addresses. `races.jsonl` stores display handles only (no fingerprints).
+**Privacy:** Only SSH public-key fingerprints (`SHA256:...`) and display handles are stored — never SSH keys themselves, passwords, or IP addresses. `races.jsonl` stores display handles only (no fingerprints); replays store the handle and, for ranked players, a one-way hash of the fingerprint.
 
 ## Isolation (what guests can and cannot do)
 

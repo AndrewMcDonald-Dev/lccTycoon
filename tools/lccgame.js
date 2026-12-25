@@ -9,6 +9,7 @@ const { build, resolveTarget, BuildError, formatDiagnostics, rel, hex4, ROOT } =
 const { runHeadless, parseWatch, readSymbol, toSigned, IDLE_POLLS } = require('./lib/headless');
 const { parseKeys } = require('./lib/keys');
 const { GLYPH_PACKS, PALETTES } = require('./lib/display');
+const { verifyReplay, replayProblem } = require('./lib/replay');
 
 const USAGE = `lccgame — LCC+ game toolchain (headless + interactive)
 
@@ -42,6 +43,10 @@ COMMANDS
 
   test [targets or dirs...]   Run scenario files (*.test.json). Default: games/, lib/, tools/tests/.
   check                       Build every game + run every test (the integration gate).
+  replay <file.json...> [--track]
+                              Run saved race replays (server/data/replays/) headless and check that each
+                              ends as recorded: same stats, path and memory. --track prints the path,
+                              one 'frame ms depth route x y' line per move. Needs the build it was recorded on.
   play <target> [--term-colors] [--glyphs PACK] [--palette NAME]
                               Interactive, real terminal (for humans, not agents).
                               Uses a built-in opaque 24-bit palette by default; --term-colors uses terminal ANSI colors.
@@ -66,7 +71,7 @@ FRAMES
 function parseArgs(argv) {
   const pos = [];
   const opt = {};
-  const flagOnly = ['lib', 'listing', 'symbols', 'json', 'colors', 'term-colors', 'quiet', 'verbose', 'map', 'profile', 'modular', 'no-relax'];
+  const flagOnly = ['lib', 'listing', 'symbols', 'json', 'colors', 'term-colors', 'quiet', 'verbose', 'map', 'profile', 'modular', 'no-relax', 'track'];
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i];
     if (a.startsWith('--')) {
@@ -459,6 +464,27 @@ function cmdCheck(pos, opt) {
   process.exit(bad || fail ? 1 : 0);
 }
 
+// ---------------------------------------------------------------- replay
+
+function cmdReplay(files, opt) {
+  if (!files.length) die('replay needs at least one saved replay file.');
+  const builds = new Map();
+  let bad = 0;
+  for (const f of files) {
+    let r;
+    try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { bad++; console.log(`FAIL ${f}\n  ${e.message}`); continue; }
+    const problem = replayProblem(r);
+    if (problem) { bad++; console.log(`FAIL ${f}\n  ${problem}`); continue; }
+    if (!builds.has(r.game)) builds.set(r.game, buildTarget(path.join(ROOT, 'games', r.game)));
+    const v = verifyReplay(builds.get(r.game), r);
+    if (!v.ok) { bad++; console.log(`FAIL ${f}\n${v.problems.map(p => `  ${p}`).join('\n')}`); continue; }
+    const { state, ...stats } = v.final;
+    console.log(`ok   ${f}: ${r.player.handle}, seed ${r.seed}, ${r.result.outcome}, ${r.frames} frames (${Object.entries(stats).map(([k, n]) => `${k} ${n}`).join(', ')})`);
+    if (opt.track) for (const t of r.track) console.log(t.join(' '));
+  }
+  process.exit(bad ? 1 : 0);
+}
+
 // ---------------------------------------------------------------- play / new / glyphs
 
 // --glyphs / --palette: one of the names in `table`, or undefined when not given.
@@ -546,6 +572,7 @@ function main() {
     case 'run': return cmdRun(pos, opt);
     case 'test': return cmdTest(pos, opt);
     case 'check': return cmdCheck(pos, opt);
+    case 'replay': return cmdReplay(pos, opt);
     case 'play': return cmdPlay(pos, opt);
     case 'new': return cmdNew(pos, opt);
     case 'glyphs': return cmdGlyphs(opt);

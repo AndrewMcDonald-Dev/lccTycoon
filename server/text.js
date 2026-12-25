@@ -24,7 +24,8 @@ const rules = [
 ];
 // Rule letters as on the game's panel, for lines where the names do not fit.
 const RULE_LETTERS = 'GLNAW';
-const setupShort = s => `${chassis[s.chassis || 0].name}${s.mods ? ` +${[...RULE_LETTERS].filter((_, i) => s.mods >> i & 1).join('')}` : ''}`;
+const ruleLetters = mods => [...RULE_LETTERS].filter((_, i) => mods >> i & 1).join('');
+const setupShort = s => `${chassis[s.chassis || 0].name}${s.mods ? ` +${ruleLetters(s.mods)}` : ''}`;
 const setupText = s => [chassis[s.chassis || 0].name, ...rules.filter((_, i) => s.mods >> i & 1).map(r => r.name)].join(', ');
 const raceLabel = last => {
   const seed = `${last.daily ? `daily seed ${hex(last.seed)} (${last.daily.date} UTC)` : `${last.custom ? 'custom ' : ''}seed ${hex(last.seed)}`}${last.sprint ? `, sprint from ${loc(last.sprint)}` : ''}`;
@@ -49,8 +50,9 @@ module.exports = {
   notReady: 'not ready',
   racing: 'RACING',
   watching: 'WATCHING',
+  replaying: 'IN A REPLAY',
   you: '(you)',
-  lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/chronicle  [q] leave',
+  lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/replays  [q] leave',
   lobbyKeysRematch: '[Enter] ready  [d] daily  [r] rematch  [c] seed  [p] sprint  [t/1-4] chat  [Tab] view  [q] leave',
   waitingKeys: 'Race in progress -- you join next.  [s] spectate  [t] chat  [1-4] taunt  [Tab] views  [q] leave',
   // lobby chat: quick taunts on keys 1-4, chat lines, and the line being typed (text is at most 60 chars)
@@ -94,7 +96,26 @@ module.exports = {
   ballotVoters: (n, ready) => (ready ? `Counting ${plural(n, 'ready player')}.` : `Nobody is ready yet: counting all ${plural(n, 'player')}.`),
   ballotResult: s => `Next race: ${setupText(s)}.`,
   ballotKeys: '[1-4] chassis  [5-9] rules  [v/Enter/Esc] back  [q] leave',
-  viewKeys: '[Tab] next view (lobby / board / chronicle)   [q] leave',
+  viewKeys: '[Tab] next view (lobby / board / chronicle / replays)   [q] leave',
+  // saved runs (Tab view): e = { at, seed, player: { handle }, race: { mode, startDepth, chassis, mods }, result: { place, outcome, best, ms, turns, kills } }
+  replaysTitle: (n, page, pages) => `REPLAYS -- ${plural(n, 'saved run')}${pages > 1 ? ` (page ${page} of ${pages})` : ''}`,
+  replaysEmpty: '  No replays yet. Every race you finish here is saved.',
+  replaysHead: '       Date (UTC)   Racer          #  Result           Time  Turns  Seed   Setup',
+  replayRow: (key, e, locked) => {
+    const r = e.result, end = r.outcome === 'won' ? 'Surface' : `${{ dead: 'dead', quit: 'quit', left: 'left' }[r.outcome] || r.outcome} ${shortLoc(r.best)}`;
+    const { chassis: c, mods, startDepth, mode } = e.race;
+    const setup = [mode === 'daily' ? 'daily' : '', startDepth ? 'sprint' : '', c ? chassis[c].name.split(' ')[0] : '', mods ? `+${ruleLetters(mods)}` : ''].filter(Boolean).join(' ');
+    return `  ${locked ? ' - ' : `[${key}]`}  ${e.at.slice(5, 16).replace('T', ' ')}  ${e.player.handle.padEnd(12)}  ${String(r.place).padStart(2)}  ${end.padEnd(11)}  ${clockTenths(r.ms).padStart(8)}  ${String(r.turns).padStart(5)}  ${hex(e.seed)}  ${setup}`.trimEnd();
+  },
+  replaysOther: n => `  ${plural(n, 'run')} from other game versions not shown.`,
+  replayListKeys: paged => `[1-9] watch  ${paged ? '[n/p] page  ' : ''}[Tab] next view  [q] leave`,
+  // row 31 while a replay plays; countdown: seconds until the viewer's own race starts, or 0
+  replayHud: (e, v, countdown) => {
+    const where = v.state === 3 ? 'Surface' : loc(v.depth);
+    const status = v.done ? 'END' : v.paused ? 'PAUSED' : `${v.speed}x`;
+    if (countdown) return ` REPLAY ${e.player.handle} | YOUR RACE STARTS IN ${countdown}`;
+    return ` REPLAY ${e.player.handle} (${where}, ${clock(v.ms)}) ${status} | Space pause | 1 / 2 / 4 speed | b / Esc back | q leave`;
+  },
   boardTitle: (date, seed) => `DAILY BOARD -- ${date} UTC (seed ${hex(seed)})`,
   boardEmpty: '  No ranked runs yet today.',
   boardEntry: e => `${e.handle.padEnd(14)}${e.outcome === 'won' ? `Surface in ${clock(e.ms)}` : `${loc(e.best)}, ${clock(e.ms)}`}, ${plural(e.turns, 'turn')}`,

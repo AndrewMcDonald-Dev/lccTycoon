@@ -8,6 +8,7 @@ const path = require('path');
 const display = require(path.join(__dirname, '..', 'tools/lib/display'));
 const { RaceGame, GAME, SCHEMES } = require('./vm');
 const { utcDate, dailySeed, buildId } = require('./store');
+const { Replays } = require('./replays');
 const T = require('./text');
 
 const NEED_ROWS = 31;
@@ -23,7 +24,9 @@ const clamp = (v, lo, hi, dflt) => (Number.isInteger(v) && v >= lo ? Math.min(v,
 const bigEnough = c => c.rows >= NEED_ROWS && c.cols >= NEED_COLS;
 // Shortened names keep their last character so robot, robot2, robot3 stay apart.
 const shorten = (name, n) => (name.length <= n ? name : name.slice(0, n - 1) + name.slice(-1));
-const VIEWS = ['lobby', 'board', 'chronicle'];
+const VIEWS = ['lobby', 'board', 'chronicle', 'replays'];
+const REPLAY_ROWS = 9;                 // replays per page: keys 1-9 play one
+const SPEEDS = [1, 2, 4];              // playback speeds, picked with the same digits
 const BOARD_ROWS = 10;
 const TICKER_MS = 4000;               // a rival's climb or finish stays on the rival line this long
 const TICKER_KEEP = 8;                // recent events kept, so each racer still has one about a rival
@@ -40,11 +43,13 @@ const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/sr
 class Room {
   // opts: { build, countdownMs = 3000, autoStartMs = 30000 (0: off), endScreenMs = 20000, pollMs = 250, maxPlayers = 8, seed(),
   //         spectateDelayMs = 0 (spectators see each racer's screen this long after the racer does),
-  //         store (a Store, or none: nothing is saved), now() = Date.now (picks the UTC day) }
+  //         store (a Store, or none: nothing is saved), replays (a Replays; default: in memory only), now() = Date.now (picks the UTC day) }
   constructor(opts) {
     this.build = opts.build;
     this.buildId = buildId(opts.build);
     this.store = opts.store || null;
+    this.replays = opts.replays || new Replays(null);
+    this.ids = 0;
     this.now = opts.now || Date.now;
     this.daily = false;               // next race runs on the daily seed (lobby 'd' toggles)
     this.rematch = false;             // next race reuses the last race's seed, off the daily board (lobby 'r' toggles)
@@ -91,11 +96,12 @@ class Room {
   join(conn) {
     conn.rows = clamp(conn.rows, 1, MAX_ROWS, 24);
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
-    const m = { conn, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
+    const m = { conn, id: ++this.ids, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
       watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
       typing: null, sent: [], seedBuf: null,   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out; seedBuf: custom seed being typed (null: not typing)
       ballot: false, vote: { chassis: null, mods: 0 },   // ballot: the vote page is open; vote: this member's picks (kept between races)
       keys: SCHEMES[0],           // movement key scheme (lobby 'm' cycles; this session only)
+      show: null, page: 0,        // show: the replay being watched ({ game, entry, speed, paused }); page of the replay list
       glyphs: GLYPHS[0], palette: PALETTES[0] };   // lobby 'g' and 'o' cycle them; this session only
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
@@ -108,6 +114,8 @@ class Room {
     if (!this.members.includes(m)) return;
     console.log(`[versus] ${m.name} left (${this.members.length - 1} online)`);
     this.stopGame(m, 'left');
+    if (m.show) m.show.game.stop();
+    m.show = null;
     m.watch = null;
     m.specPrev.clear();
     const before = this.outcome();
@@ -127,6 +135,7 @@ class Room {
     m.conn.rows = rows;
     m.conn.cols = cols;
     if (m.game) { m.game.repaint(rows, cols); this.drawHud(m); return; }
+    if (m.show) { if (bigEnough(m.conn)) { m.show.game.repaint(rows, cols); this.drawReplayHud(m); } else this.closeReplay(m); return; }
     if (m.watch) { if (bigEnough(m.conn)) this.paintSpectator(m); else this.unwatch(m); return; }
     if (m.ready && !bigEnough(m.conn)) { m.ready = false; this.cancelCountdown(); this.syncAutoStart(); }
     this.requestLobbies();          // lobbyText includes the size, so this member redraws
@@ -147,6 +156,7 @@ class Room {
     if (m.seedBuf !== null) { this.seedInput(m, s); return; }
     if (/[qQ]/.test(s)) { this.leave(m); return; }
     if (m.ballot) { this.ballotInput(m, s); return; }
+    if (m.show) { this.replayInput(m, s); return; }
     if (m.watch) {
       // An Esc that ends a chunk is taken as the Esc key. The parser keeps its state, so the
       // rest of a sequence split across packets (F2 = ESC O Q) is still dropped, not read as keys.
@@ -156,6 +166,7 @@ class Room {
       return;
     }
     if (s.includes('\t')) { m.view = VIEWS[(VIEWS.indexOf(m.view) + 1) % VIEWS.length]; this.requestLobbies(); return; }
+    if (m.view === 'replays') { this.replayListInput(m, s); return; }
     if (m.view !== 'lobby') return;             // board / chronicle: only Tab and q do anything
     if (/[sS]/.test(s) && this.phase === 'race' && bigEnough(m.conn)) { this.watchNext(m, 1); return; }
     if (/[tT]/.test(s)) { m.typing = ''; this.requestLobbies(); return; }
@@ -183,6 +194,80 @@ class Room {
       this.syncAutoStart();
       this.requestLobbies();
     }
+  }
+
+  // ---- replays --------------------------------------------------------------------
+  // Runs saved on this build, newest first (another build would play out differently).
+  playable() { return this.replays.list.filter(e => e.build === this.buildId); }
+
+  replayListInput(m, s) {
+    const all = this.playable(), pages = Math.max(1, Math.ceil(all.length / REPLAY_ROWS));
+    m.page = Math.min(m.page, pages - 1);
+    const pick = s.match(/[1-9]/);
+    if (pick) { const e = all[m.page * REPLAY_ROWS + Number(pick[0]) - 1]; if (e) this.openReplay(m, e); return; }
+    if (/[nN]/.test(s)) m.page = (m.page + 1) % pages;
+    else if (/[pP]/.test(s)) m.page = (m.page + pages - 1) % pages;
+    this.requestLobbies();
+  }
+
+  // Not while a race on the same seed is running: it would show that race's floors to whoever tells the racers.
+  locked(e) { return this.phase === 'race' && this.race.seed === e.seed; }
+
+  openReplay(m, entry) {
+    if (!bigEnough(m.conn) || this.locked(entry)) return;
+    const replay = this.replays.load(entry);
+    if (!replay || replay.build !== this.buildId) { this.requestLobbies(); return; }
+    const game = new RaceGame({
+      build: this.build, seed: replay.seed, replay, ...styleOf(m), rows: m.conn.rows, cols: m.conn.cols,
+      onOutput: out => m.conn.write(out),
+      onExit: (reason, detail) => {
+        if (reason === 'error') { console.error(`[versus] replay ${entry.file}: ${detail}`); this.closeReplay(m); return; }
+        if (m.show) { m.show.done = true; this.drawReplayHud(m); }   // the run ended by quitting
+      },
+      onReplayEnd: () => { if (m.show) { m.show.done = true; this.drawReplayHud(m); } },
+    });
+    m.show = { game, entry, speed: 1, paused: false, done: false };
+    game.start();
+    this.drawReplayHud(m);
+    this.requestLobbies();
+  }
+
+  closeReplay(m) {
+    if (!m.show) return;
+    m.show.game.stop();
+    m.show = null;
+    m.lobbyText = null;
+    this.requestLobbies();
+  }
+
+  // Space pauses, 1 / 2 / 4 set the speed, b or Esc goes back to the list.
+  replayInput(m, s) {
+    if (m.esc === 1 || /[bB]/.test(s)) { this.closeReplay(m); return; }
+    const v = m.show, pick = SPEEDS.find(n => s.includes(String(n)));
+    if (pick) { v.speed = pick; v.paused = false; } else if (s.includes(' ')) v.paused = !v.paused; else return;
+    v.game.setSpeed(v.paused ? 0 : v.speed);
+    this.drawReplayHud(m);
+  }
+
+  drawReplayHud(m) {
+    const { rows, cols } = m.conn, style = styleOf(m), width = Math.min(cols, NEED_COLS), v = m.show;
+    if (rows < HUD_ROW) return;
+    const left = this.phase === 'countdown' && m.ready ? Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000)) : 0;
+    const text = T.replayHud(v.entry, { depth: v.game.peek('st_depth'), state: v.game.peek('st_game_state'), speed: v.speed, paused: v.paused, done: v.done, ms: v.game.frame * 50 }, left);
+    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${text.slice(0, width).padEnd(width)}${display.canvasSgr(style)}\x1b8`);
+  }
+
+  replayLines(m) {
+    const all = this.playable(), pages = Math.max(1, Math.ceil(all.length / REPLAY_ROWS));
+    const page = Math.min(m.page, pages - 1), others = this.replays.list.length - all.length;
+    const lines = [T.replaysTitle(all.length, page + 1, pages), ''];
+    if (!bigEnough(m.conn)) lines.push(T.tooSmall(m.conn.cols, m.conn.rows), '');
+    if (!all.length) lines.push(T.replaysEmpty);
+    else lines.push(T.replaysHead);
+    all.slice(page * REPLAY_ROWS, (page + 1) * REPLAY_ROWS).forEach((e, i) => lines.push(T.replayRow(i + 1, e, this.locked(e))));
+    if (others) lines.push('', T.replaysOther(others));
+    lines.push('', T.replayListKeys(pages > 1));
+    return lines;
   }
 
   // ---- race setup ballot ----------------------------------------------------------
@@ -351,9 +436,10 @@ class Room {
     const sprint = !daily && this.sprint ? SPRINT_DEPTH : 0;
     const { chassis, mods } = this.setup();
     // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
-    this.race = { seed, daily, rematch, custom, sprint, chassis, mods, racers, startedAt: performance.now() };
+    this.race = { seed, daily, rematch, custom, sprint, chassis, mods, racers, startedAt: performance.now(), runs: new Map() };
     for (const m of this.members) m.ballot = false;
     for (const m of racers) {
+      if (m.show) this.closeReplay(m);
       m.conn.write(BEL);            // go
       m.typing = null;
       m.seedBuf = null;
@@ -381,10 +467,29 @@ class Room {
     this.recordResult(m, fallback);
     if (!m.game) return;
     m.game.stop();
+    if (this.race && m.result && !this.race.runs.has(m)) this.keepRun(m);
     m.game = null;
     m.frames = [];
     m.shown = null;
     this.syncSpectators();
+  }
+
+  // Take the racer's replay now; it is saved with the others when the race ends.
+  keepRun(m) {
+    try { this.race.runs.set(m, { run: m.game.takeReplay(), who: { handle: m.name, fp: m.fp, id: m.id }, result: m.result }); }
+    catch (e) { console.error(`[versus] no replay of ${m.name}: ${e.message}`); }
+  }
+
+  saveReplays() {
+    const { daily, rematch, custom, sprint, chassis, mods } = this.race, at = new Date(this.now()).toISOString();
+    const race = { mode: daily ? 'daily' : custom ? 'custom' : rematch ? 'rematch' : 'random', startDepth: sprint, chassis, mods };
+    const runs = [...this.race.runs.values()].map(r => ({ ...r, place: this.lastResults.find(x => x.name === r.who.handle).place }));
+    for (const { run, who, result, place } of runs.sort((a, b) => b.place - a.place)) {   // the winner's last, so it lists first
+      if (!run) continue;
+      const { outcome, best, ms, turns, kills } = result;
+      try { this.replays.add(run, { at, build: this.buildId, race, who, result: { place, outcome, best, ms, turns, kills } }); }
+      catch (e) { console.error(`[versus] could not save the replay of ${who.handle}: ${e.message}`); }
+    }
   }
 
   recordResult(m, fallback) {
@@ -442,6 +547,7 @@ class Room {
     this.lastRace = { seed: this.race.seed, daily: this.race.daily, custom: this.race.custom, sprint: this.race.sprint,
       chassis: this.race.chassis, mods: this.race.mods };
     this.save();
+    this.saveReplays();
     this.race = null;
     this.phase = 'lobby';
     for (const m of this.members) m.result = null;
@@ -470,6 +576,7 @@ class Room {
     const day = utcDate(this.now());
     if (day !== this.shownDay) { this.shownDay = day; this.requestLobbies(); }   // idle lobbies show the new day's seed and board
     this.autoStart();
+    for (const m of this.members) if (m.show) this.drawReplayHud(m);
     if (this.phase !== 'race') return;
     for (const m of this.race.racers) this.recordResult(m);
     this.syncSpectators();          // a racer who just finished is no longer watched
@@ -636,11 +743,11 @@ class Room {
     this.redrawTimer = setTimeout(() => { this.redrawTimer = null; this.drawLobbies(); }, 30);
   }
 
-  drawLobbies() { for (const m of this.members) if (!m.game && !m.watch) this.drawLobby(m); }
+  drawLobbies() { for (const m of this.members) if (!m.game && !m.watch && !m.show) this.drawLobby(m); }
 
   drawLobby(m) {
     const { rows, cols } = m.conn, style = styleOf(m);
-    const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : m.ballot ? this.ballotLines(m) : this.lobbyLines(m);
+    const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : m.view === 'replays' ? this.replayLines(m) : m.ballot ? this.ballotLines(m) : this.lobbyLines(m);
     const key = `${rows}x${cols} ${m.glyphs} ${m.palette}\n${lines.join('\n')}`;
     if (key === m.lobbyText) return;
     m.lobbyText = key;
@@ -678,7 +785,7 @@ class Room {
     }
     lines.push(T.playersHeader(this.members.length));
     for (const p of this.members) {
-      const tag = p.game ? T.racing : p.watch ? T.watching : (p.ready ? T.ready : T.notReady);
+      const tag = p.game ? T.racing : p.watch ? T.watching : p.show ? T.replaying : (p.ready ? T.ready : T.notReady);
       lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ` ${T.you}  ${T.keyTag(m.keys)}  ${T.lookTag(m.glyphs, m.palette)}` : ''}`);
     }
     const keysAt = lines.length;    // the viewer's key map goes under the player list, room permitting

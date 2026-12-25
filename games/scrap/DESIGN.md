@@ -513,6 +513,12 @@ ranges gave only two values per game. `rng_range` takes the full 16-bit state
 (`rand` with min 0, max 0xFFFF) and scales its high byte: lo + (state>>8)×range>>8
 (ranges up to 256). A run is reproducible in the headless harness for a given `--clock`.
 
+In a versus race nothing else reads `millis` (only a play-again does), so the seed, the cells the
+server pokes before the first instruction (`st_race`, `st_race_depth`, `st_chassis`, `st_mods`,
+`st_dirty`) and the keys read in each frame decide the whole run, down to the last word of memory.
+Race replays rely on this (`tools/lib/replay.js`, `lccgame.js replay`): keep new code free of other
+outside input, and bring anything new the server pokes into the replay's `pokes`.
+
 Title screen row 23 (`UI_SEED_ROW`) and both death and win end screens (row 22) display
 `st_seed` as four uppercase hex digits (`Seed XXXX`). On the single-player title screen,
 row 23 appends `|  s to set seed`; pressing `s` (`KEY_SEED`) opens inline entry

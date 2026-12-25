@@ -4,13 +4,13 @@
 // and get the lobby and the game, nothing else: there is no shell, exec, sftp or
 // port forwarding behind this server, only keystrokes into the LCC+ emulator.
 //
-//   node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0]
+//   node server/server.js [--port 2222] [--host 0.0.0.0] [--max-players 8] [--data-dir DIR] [--spectate-delay-ms 0] [--replay-keep 500]
 //   SCRAP_PASSWORD=secret node server/server.js      # require a shared password
 //
 // The host key is created on first run in --data-dir, default server/data/ (keep it so returning
 // guests are not warned that the host key changed). Profiles and daily boards
 // are saved there too, keyed by each player's SSH public-key fingerprint, and
-// races.jsonl gets one line per finished race.
+// races.jsonl gets one line per finished race; replays/ keeps the newest --replay-keep runs.
 
 const fs = require('fs');
 const path = require('path');
@@ -21,6 +21,7 @@ const { build, resolveTarget } = require(path.join(ROOT, 'tools/lib/assemble'));
 const display = require(path.join(ROOT, 'tools/lib/display'));
 const { Room } = require('./room');
 const { Store, fingerprint } = require('./store');
+const { Replays, KEEP } = require('./replays');
 const T = require('./text');
 
 const ADMIT_MS = 30000;          // connect → in the lobby, or the connection is dropped
@@ -36,13 +37,14 @@ function intArg(name, v, min, max) {
 }
 
 function parseArgs(argv) {
-  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data'), spectateDelayMs: 0 };
+  const o = { port: 2222, host: '0.0.0.0', maxPlayers: 8, password: process.env.SCRAP_PASSWORD || '', dataDir: path.join(__dirname, 'data'), spectateDelayMs: 0, replayKeep: KEEP };
   for (let i = 0; i < argv.length; i++) {
     const a = argv[i], v = argv[i + 1];
     if (a === '--port') { o.port = intArg(a, v, 0, 65535); i++; }
     else if (a === '--host') { o.host = v; i++; }
     else if (a === '--max-players') { o.maxPlayers = intArg(a, v, 1, 8); i++; }   // the rival line fits 7 rivals
     else if (a === '--spectate-delay-ms') { o.spectateDelayMs = intArg(a, v, 0, 60000); i++; }
+    else if (a === '--replay-keep') { o.replayKeep = intArg(a, v, 0, 10000); i++; }
     else if (a === '--data-dir') { if (!v || v.startsWith('-')) throw new Error('--data-dir needs a directory'); o.dataDir = path.resolve(v); i++; }
     else if (a === '--help' || a === '-h') { o.help = true; }
     else throw new Error(`unknown option ${a}`);
@@ -92,7 +94,8 @@ function samePassword(given, want) {
 function startServer(opts) {
   const game = opts.build || buildGame();
   const store = opts.store !== undefined ? opts.store : (opts.dataDir ? new Store(opts.dataDir) : null);
-  const room = new Room({ build: game, store, now: opts.now, maxPlayers: opts.maxPlayers || 8, countdownMs: opts.countdownMs, autoStartMs: opts.autoStartMs, endScreenMs: opts.endScreenMs, seed: opts.seed, spectateDelayMs: opts.spectateDelayMs });
+  const replays = opts.replays || new Replays(opts.dataDir ? path.join(opts.dataDir, 'replays') : null, opts.replayKeep);
+  const room = new Room({ build: game, store, replays, now: opts.now, maxPlayers: opts.maxPlayers || 8, countdownMs: opts.countdownMs, autoStartMs: opts.autoStartMs, endScreenMs: opts.endScreenMs, seed: opts.seed, spectateDelayMs: opts.spectateDelayMs });
   const server = new Server({ hostKeys: [opts.hostKey || hostKey(opts.dataDir)], keepaliveInterval: 15000, keepaliveCountMax: 4 }, client => {
     let user = 'robot';
     let fp = null;                   // fingerprint of a key the client proved it holds

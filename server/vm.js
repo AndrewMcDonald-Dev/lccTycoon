@@ -11,12 +11,15 @@ const { TRAP_HALT } = require(path.join(VENDOR, 'src', 'core', 'constants.js'));
 const { fastRun } = require(path.join(ROOT, 'tools/lib/fastcore'));
 const display = require(path.join(ROOT, 'tools/lib/display'));
 const far = require(path.join(ROOT, 'tools/lib/farops'));
+const { memHash } = require(path.join(ROOT, 'tools/lib/replay'));
 
 const BATCH = 20000;
 const RECORD = 16;                    // PART_SIZE and ETYPE_SIZE words (games/scrap/src/defs.ap)
 const P_NAME = 1, ET_NAME = 0;
 const NUM_SLOTS = 8, SLOT_SIZE = 4;
 const ETYPE_COUNT = 11;
+const MAX_KEYS = 64;                  // typed keys waiting for the game; older ones are dropped
+const MAX_LOG = 100000;               // recorded keys or path steps; a longer run is not saved
 const GAME = { TITLE: 0, PLAY: 1, DEAD: 2, WON: 3 };
 
 // Movement key schemes a player picks in the lobby. The game only knows vi-keys, so a
@@ -42,7 +45,8 @@ class RaceGame extends InterpreterPlus {
   // opts: { build, seed, race, startDepth (sprint: start shallower; 0/none: the game's own), chassis (st_chassis 0-3), mods (st_mods bits), colorMode, glyphs, palette, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
   //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         keys ('vi' | 'wasd' | 'numpad': the player's movement keys, default vi),
-  //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
+  //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen),
+  //         replay (a saved replay: its keys instead of the player's, at `speed`; see setSpeed) }
   constructor(opts) {
     super();
     this.opts = opts;
@@ -51,7 +55,7 @@ class RaceGame extends InterpreterPlus {
     this.termRows = opts.rows || 31;
     this.termCols = opts.cols || 100;
     this.translator = display.createAnsiTranslator(this.style);
-    this._write = m => this.opts.onOutput(this.translator.translate(String(m)));
+    this._write = m => { if (!this.draining) this.opts.onOutput(this.translator.translate(String(m))); };
     this.prevCells = new Map();
     this.nonBlockingInput = true;
     this.seedServed = false;
@@ -75,6 +79,15 @@ class RaceGame extends InterpreterPlus {
     this.keyScheme = KEY_SCHEMES[opts.keys] || null;
     this.keyModes = d && ['MODE_MAP', 'MODE_LOOK', 'MODE_CLOSE'].every(k => Number.isInteger(d[k])) && this.sym.st_mode != null
       ? { map: d.MODE_MAP, dir: [d.MODE_MAP, d.MODE_LOOK, d.MODE_CLOSE] } : null;
+    this.inbox = [];                  // keys typed since the frame began: the game gets them at the next frame boundary
+    this.frame = 0;                   // frame boundaries (sleeps) so far, counted as tools/lib/headless.js does
+    this.log = opts.replay ? null : { events: [], track: [], size: 0, end: null };   // what takeReplay() saves
+    this.replayKeys = opts.replay ? new Map(opts.replay.events) : null;
+    this.speed = 1;                   // playback speed, 0: paused
+    this.replayDone = false;
+    this.sleepMs = null;              // the sleep under way, or null while a frame runs
+    this.crashed = false;
+    this.draining = false;            // finishing the current frame after the run was stopped (see takeReplay)
     this.keyEsc = 0;                  // where the last key read sits in an escape sequence (see mapKey)
   }
 
@@ -84,12 +97,22 @@ class RaceGame extends InterpreterPlus {
     // Splits, the finish (endAt) and race times are all on the one monotonic performance.now() clock,
     // from the race's own start, so one racer's VM loading after another's never shifts its times.
     this.startedAt = this.opts.startedAt ?? performance.now();
-    if (this.opts.race) this.poke('st_race', 1);
-    if (this.opts.startDepth && this.sym.st_race_depth != null) this.poke('st_race_depth', this.opts.startDepth);   // sprint
-    if (this.opts.chassis) this.poke('st_chassis', this.opts.chassis);
-    if (this.opts.mods) this.poke('st_mods', this.opts.mods);
-    this.keyQueue.push(' ');          // skip the title screen: everyone starts together
+    this.pokes = this.opts.replay ? this.opts.replay.pokes : this.startPokes();
+    for (const [name, value] of Object.entries(this.pokes)) this.mem[this.sym[name]] = value;
+    if (this.replayKeys) this.deliver();
+    else this.keyQueue.push(' ');     // skip the title screen: everyone starts together
     this.resume();
+  }
+
+  // The cells set before the first instruction (a replay sets the same ones).
+  startPokes() {
+    const { race, startDepth, chassis, mods } = this.opts, out = {};
+    if (race) out.st_race = 1;
+    if (startDepth && this.sym.st_race_depth != null) out.st_race_depth = startDepth;   // sprint
+    if (chassis) out.st_chassis = chassis;
+    if (mods) out.st_mods = mods;
+    if (Object.keys(out).length && this.sym.st_dirty != null) out.st_dirty = 1;
+    return out;
   }
 
   // ---- memory ---------------------------------------------------------------
@@ -148,15 +171,74 @@ class RaceGame extends InterpreterPlus {
   }
 
   // ---- input / screen -------------------------------------------------------
+  // Typed keys wait for the next frame boundary, so which frame the game reads a key in never
+  // depends on how the host paced the instructions, and a replay can hand it over in the same frame.
   pushKeys(chunk) {
-    for (const ch of chunk) this.keyQueue.push(ch === '\r' || ch === '\n' ? '\n' : ch);
-    if (this.keyQueue.length > 64) this.keyQueue.splice(0, this.keyQueue.length - 64);
+    if (this.replayKeys) return;
+    for (const ch of chunk) this.inbox.push(ch === '\r' || ch === '\n' ? '\n' : ch);
+    const over = this.keyQueue.length + this.inbox.length - MAX_KEYS;
+    if (over > 0) this.inbox.unshift(...this.keyQueue.splice(0).concat(this.inbox.splice(0)).slice(over));
+  }
+
+  // The start of a frame: hand over the keys that came in during the last one (or the replay's).
+  deliver() {
+    if (this.replayKeys) { for (const ch of this.replayKeys.get(this.frame) || '') this.keyQueue.push(ch); return; }
+    if (this.inbox.length) this.keyQueue.push(...this.inbox.splice(0));
   }
 
   // nbain: the next key, translated for this player's key scheme.
   executeNonBlockingAsciiInput() {
     if (!this.keyQueue.length) { this.keyEsc = 0; this.r[this.dr] = 0; return; }
-    this.r[this.dr] = this.mapKey(this.keyQueue.shift()).charCodeAt(0);
+    const code = this.mapKey(this.keyQueue.shift()).charCodeAt(0);
+    this.r[this.dr] = code;
+    this.logKey(String.fromCharCode(code));
+  }
+
+  // ---- replay log -------------------------------------------------------------
+  // Keys as the game read them, by frame, and every change of place at a frame boundary.
+  logKey(ch) {
+    const log = this.log;
+    if (!log || log.end || ++log.size > MAX_LOG) return;
+    const last = log.events[log.events.length - 1];
+    if (last && last[0] === this.frame) last[1] += ch;
+    else log.events.push([this.frame, ch]);
+  }
+
+  logFrame() {
+    const log = this.log;
+    if (!log || log.end) return;
+    const state = this.peek('st_game_state');
+    if (state === GAME.DEAD || state === GAME.WON) { this.logEnd('frame'); return; }
+    if (state !== GAME.PLAY) return;
+    const at = [this.peek('st_depth'), this.peek('st_route'), this.peek('st_px'), this.peek('st_py')];
+    const last = log.track[log.track.length - 1];
+    if (last && at.every((v, i) => v === last[i + 2])) return;
+    if (++log.size <= MAX_LOG) log.track.push([this.frame, Math.max(0, Math.round(performance.now() - this.startedAt)), ...at]);
+  }
+
+  // The run ends here for the replay: at a frame boundary, or where the game halted.
+  logEnd(end) {
+    this.log.end = { end, frames: this.frame, final: this.stats(), hash: memHash(this.mem) };
+  }
+
+  // What this run did, as tools/lib/replay.js describes it (the room adds who, when and the result), or null
+  // when it cannot be replayed (a crash, or a run too long to keep). Called once the run is over; a run
+  // stopped in the middle of a frame first finishes that frame, unseen, so it ends on a boundary.
+  takeReplay() {
+    const log = this.log;
+    if (!log) return null;
+    if (!log.end && !this.crashed) {
+      if (this.sleepMs !== null) this.logEnd('frame');
+      else {
+        this.draining = true;
+        this.stopped = false;
+        this.running = true;
+        try { for (let n = 0; n < 200 && this.running; n++) fastRun(this, BATCH); } catch (_) { /* a crash: no end, no replay */ }
+        this.stop();
+      }
+    }
+    if (!log.end || log.size > MAX_LOG) return null;
+    return { seed: this.opts.seed & 0xFFFF, pokes: this.pokes, ...log.end, splits: this.splits.map(s => ({ ...s })), events: log.events, track: log.track };
   }
 
   // Bytes of an escape sequence (ESC [ params final: arrows, Shift+arrows) are never translated;
@@ -271,6 +353,8 @@ class RaceGame extends InterpreterPlus {
 
   finish(reason, detail) {
     if (this.stopped) return;
+    if (reason === 'halt') { if (this.log && !this.log.end) this.logEnd('halt'); } else this.crashed = true;
+    if (this.draining) { this.stop(); return; }
     this.stop();
     this.opts.onExit(reason, detail);
   }
@@ -280,6 +364,7 @@ class RaceGame extends InterpreterPlus {
     switch (this.trapvec) {
       case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT:
+        if (this.draining) return;
         this.lastBlockAddr = this.r[this.sr];
         this.opts.onOutput(this.presentFrame(this.lastBlockAddr));
         this.translator.reset();
@@ -301,9 +386,29 @@ class RaceGame extends InterpreterPlus {
       if (st === GAME.DEAD || st === GAME.WON) this.markEnd();
       else if (st === GAME.PLAY) this.noteDepth();
     }
+    this.logFrame();
     this.running = false;
-    this.timer = setTimeout(() => { this.timer = null; this.resume(); }, this.r[this.sr]);
+    if (this.draining) { if (!this.log.end) this.logEnd('frame'); return; }
+    if (this.replayKeys && this.frame >= this.opts.replay.frames) { this.replayDone = true; if (this.opts.onReplayEnd) this.opts.onReplayEnd(); return; }
+    this.sleepMs = this.r[this.sr];
+    this.wake();
   }
+
+  // End of the sleep: the next frame starts.
+  wake() {
+    if (!this.speed) return;          // paused: setSpeed wakes it
+    this.timer = setTimeout(() => { this.timer = null; this.sleepMs = null; this.frame++; this.deliver(); this.resume(); }, this.sleepMs / this.speed);
+  }
+
+  // Playback speed: 1, 2, 4..., 0 pauses at the next frame boundary.
+  setSpeed(speed) {
+    this.speed = speed;
+    if (this.sleepMs == null || this.stopped) return;   // mid-frame: the next sleep uses it
+    if (this.timer) clearTimeout(this.timer);
+    this.timer = null;
+    this.wake();
+  }
+
   // Floor splits: the race time at which each new (shallower) depth was reached.
   noteDepth(now = performance.now()) {
     const d = this.peek('st_depth');
@@ -326,9 +431,9 @@ class RaceGame extends InterpreterPlus {
     if (!this.seedServed) { this.seedServed = true; this.r[this.dr] = this.opts.seed & 0xFFFF; return; }
     this.r[this.dr] = Date.now() % 1000;
   }
-  executeClear() { this.repaint(); }
-  executeResetCursor() { this.opts.onOutput('\x1b[H'); }
-  executeToggleCursor() { this.opts.onOutput(this.r[this.dr] === 0 ? '\x1b[?25l' : '\x1b[?25h'); }
+  executeClear() { if (!this.draining) this.repaint(); }
+  executeResetCursor() { if (!this.draining) this.opts.onOutput('\x1b[H'); }
+  executeToggleCursor() { if (!this.draining) this.opts.onOutput(this.r[this.dr] === 0 ? '\x1b[?25l' : '\x1b[?25h'); }
   executeSound() { /* no sound over SSH */ }
   executeBoop() { /* no sound over SSH */ }
   executeWho() { /* no name.nnn */ }

@@ -9,6 +9,7 @@
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const { buildId } = require(path.join(__dirname, '..', 'tools/lib/replay'));
 
 const BOARD_KEEP = 100;                    // ranked entries kept per daily board
 
@@ -16,8 +17,6 @@ const BOARD_KEEP = 100;                    // ranked entries kept per daily boar
 const utcDate = (ms = Date.now()) => new Date(ms).toISOString().slice(0, 10);
 // The day's seed: the same 16-bit seed for everyone, all day, on every server.
 const dailySeed = date => crypto.createHash('sha256').update(`scrapcore-daily:${date}`).digest().readUInt16BE(0);
-// Identifies the game build, so different builds never share a board.
-const buildId = build => crypto.createHash('sha256').update(Buffer.from(build.bytes)).digest('hex').slice(0, 12);
 // OpenSSH-style fingerprint of a public key blob: SHA256:<base64, no padding>.
 const fingerprint = keyData => 'SHA256:' + crypto.createHash('sha256').update(keyData).digest('base64').replace(/=+$/, '');
 

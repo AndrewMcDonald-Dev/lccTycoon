@@ -322,6 +322,7 @@ test('a rematch of a daily race replays the daily seed but stays off the daily b
     room.input(m, Buffer.from('r'));
     assert.deepStrictEqual([room.daily, room.rematch], [true, false]);
     room.input(m, Buffer.from('\t'));            // chronicle
+    room.input(m, Buffer.from('\t'));            // replays
     room.input(m, Buffer.from('\t'));            // back to the lobby
     room.input(m, Buffer.from('r'));
     assert.deepStrictEqual([room.daily, room.rematch], [false, true]);
