@@ -653,6 +653,7 @@ drv_vis_lp:
         bl main_turn
         bl ply_auto_finish
 drv_vis_draw:
+        bl vfx_tick
         bl ren_draw
         bl ui_draw
         bl video_present

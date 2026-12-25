@@ -143,6 +143,7 @@ drv_c_item_words: .word MAX_ITEMS*ITEM_SIZE
         .include "../../src/dungeon.ap"
         .include "../../src/fov.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/render.ap"
         .include "../../src/ui.ap"
         .include "video.ap"

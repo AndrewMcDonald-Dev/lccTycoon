@@ -1,0 +1,104 @@
+; ---------------------------------------------------------------------
+; Module: vfx (prefix vfx_) — combat effects on the map (DESIGN.md "Combat effects").
+; A queue of up to VFX_MAX events that ren_draw paints over the finished map (ren_vfx) for
+; VFX_FRAMES frames, or until the next action. Purely visual: no RNG, no extra frame, no time.
+;
+;; vfx_add     r0=VFX_* r1=tile r2=tile -> -   queue an effect (map indices; r2 is the far end of a shot, else ignored). Effects already shown are dropped
+;;                      first, an identical event is queued once, and a full queue ignores more
+;; vfx_ptile   ()                -> r0=map index of the player's tile
+;; vfx_new_act ()                -> -   a player action begins its turn: drop effects already shown
+;; vfx_clear   ()                -> -   empty the queue
+;; vfx_tick    ()                -> -   once per frame before drawing: after VFX_FRAMES frames clear the queue and set st_dirty
+; ---------------------------------------------------------------------
+
+vfx_add:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        bl vfx_new_act
+        ld r3, st_vfx_count
+        lea r4, st_vfx
+vfx_ad_lp:
+        cmp r3, 0
+        brz vfx_ad_put
+        ldr lr, r4, V_KIND
+        cmp lr, r0
+        brnz vfx_ad_next
+        ldr lr, r4, V_A
+        cmp lr, r1
+        brnz vfx_ad_next
+        ldr lr, r4, V_B
+        cmp lr, r2
+        brz vfx_ad_ret          ; already queued
+vfx_ad_next:
+        add r4, r4, VFX_SIZE
+        sub r3, r3, 1
+        br vfx_ad_lp
+vfx_ad_put:
+        ld r3, st_vfx_count
+        cmp r3, VFX_MAX
+        brz vfx_ad_ret
+        str r0, r4, V_KIND
+        str r1, r4, V_A
+        str r2, r4, V_B
+        add r3, r3, 1
+        st r3, st_vfx_count
+        mov r0, VFX_FRAMES
+        st r0, st_vfx_ttl
+vfx_ad_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+vfx_ptile:
+        push r1
+        ld r0, st_py
+        sll r0, MAP_SHIFT
+        ld r1, st_px
+        or r0, r1
+        pop r1
+        ret
+
+vfx_new_act:
+        push r0
+        ld r0, st_vfx_ttl
+        cmp r0, VFX_FRAMES
+        brz vfx_na_ret          ; queued since the last frame
+        mov r0, 0
+        st r0, st_vfx_count
+vfx_na_ret:
+        pop r0
+        ret
+
+vfx_clear:
+        push r0
+        mov r0, 0
+        st r0, st_vfx_count
+        pop r0
+        ret
+
+vfx_tick:
+        push r0
+        ld r0, st_vfx_count
+        cmp r0, 0
+        brz vfx_tk_ret
+        ld r0, st_vfx_ttl
+        sub r0, r0, 1
+        st r0, st_vfx_ttl
+        brn vfx_tk_end
+        br vfx_tk_ret
+vfx_tk_end:
+        mov r0, 0
+        st r0, st_vfx_count
+        mov r0, 1
+        st r0, st_dirty
+vfx_tk_ret:
+        pop r0
+        ret

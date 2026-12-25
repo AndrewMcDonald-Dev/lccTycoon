@@ -3872,17 +3872,7 @@ ui_dh2_next:
         brlt ui_dh2_robot
         brz ui_dh2_robot
         lea r4, ui_help2_cells  ; part glyphs: (screen offset, cell) pairs, ended by -1
-ui_dh2_cell:
-        ldr r0, r4, 0
-        cmp r0, 0
-        brn ui_dh2_done
-        lea r1, st_cells
-        add r0, r0, r1
-        ldr r1, r4, 1
-        str r1, r0, 0
-        add r4, r4, 2
-        br ui_dh2_cell
-ui_dh2_done:
+        bl ui_put_cells
         pop lr
         pop r4
         pop r3
@@ -3891,6 +3881,20 @@ ui_dh2_done:
         pop r0
         ret
         .pool
+
+; internal: ui_put_cells r4=table of (screen offset, cell) pairs, ended by -1. Clobbers r0, r1, r4.
+ui_put_cells:
+        ldr r0, r4, 0
+        cmp r0, 0
+        brn ui_pc_ret
+        lea r1, st_cells
+        add r0, r0, r1
+        ldr r1, r4, 1
+        str r1, r0, 0
+        add r4, r4, 2
+        br ui_put_cells
+ui_pc_ret:
+        ret
 
 ; ---- help overlay page 3 (MODE_HELP3): part modifiers and floor systems ----
 ; Same box as page 1. The modifier letters come from ui_mod_tag, so page and panel agree.
@@ -3922,6 +3926,8 @@ ui_dh3_mod:
         add r2, r2, 1
         cmp r2, MOD_COUNT
         brlt ui_dh3_mod
+        lea r4, ui_help3_cells
+        bl ui_put_cells
         mov r0, 9
         mov r1, 5
         bl ui_cell_addr
@@ -5427,8 +5433,55 @@ ui_help3_lines:
         .word ui_sh3_m5
         .word (UIA_TEXT<<12)|(7*SCR_COLS+9)
         .word ui_sh3_m6
+        .word (UIA_LABEL<<12)|(10*SCR_COLS+5)
+        .word ui_sh3_fx
+        .word (UIA_TEXT<<12)|(11*SCR_COLS+7)
+        .word ui_sh3_fx1
+        .word (UIA_LABEL<<12)|(12*SCR_COLS+5)
+        .word ui_sh3_fl
+        .word (UIA_TEXT<<12)|(13*SCR_COLS+9)
+        .word ui_sh3_f1
+        .word (UIA_TEXT<<12)|(13*SCR_COLS+35)
+        .word ui_sh3_f2
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+9)
+        .word ui_sh3_f3
+        .word (UIA_TEXT<<12)|(14*SCR_COLS+35)
+        .word ui_sh3_f4
+        .word (UIA_TEXT<<12)|(15*SCR_COLS+9)
+        .word ui_sh3_f5
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+9)
+        .word ui_sh3_f6
+        .word (UIA_TEXT<<12)|(16*SCR_COLS+35)
+        .word ui_sh3_f7
+        .word (UIA_LABEL<<12)|(17*SCR_COLS+5)
+        .word ui_sh3_ht
+        .word (UIA_TEXT<<12)|(18*SCR_COLS+7)
+        .word ui_sh3_h1
+        .word (UIA_TEXT<<12)|(19*SCR_COLS+7)
+        .word ui_sh3_h2
+        .word (UIA_TEXT<<12)|(20*SCR_COLS+7)
+        .word ui_sh3_h3
+        .word (UIA_LABEL<<12)|(21*SCR_COLS+5)
+        .word ui_sh3_rules
         .word (UIA_TITLE<<12)|(22*SCR_COLS+5)
         .word ui_sh3_close
+        .word -1
+; Help page 3 floor glyphs, same layout as ui_help2_cells
+ui_help3_cells:
+        .word 13*SCR_COLS+7
+        .word GL_COOLANT|A_COOLANT
+        .word 13*SCR_COLS+33
+        .word GL_CONDUIT|A_CONDUIT
+        .word 14*SCR_COLS+7
+        .word GL_GLASS|A_GLASS
+        .word 14*SCR_COLS+33
+        .word GL_MAGNET|A_MAGNET
+        .word 15*SCR_COLS+7
+        .word GL_GRATE|A_GRATE
+        .word 16*SCR_COLS+7
+        .word GL_BREAKER|A_BRK_B
+        .word 16*SCR_COLS+33
+        .word GL_TERM|A_TERM
         .word -1
 ; Help page 2 part glyphs: (row*SCR_COLS + col, cell) pairs, ended by -1
 ui_help2_cells:
@@ -5500,7 +5553,7 @@ ui_title_texts:
         .word ui_st_leg_en
         .word (UIA_DIM<<12)|(21*SCR_COLS+66)
         .word ui_st_leg_en2
-        .word (UIA_PROMPT<<12)|(25*SCR_COLS+30)
+        .word (UIA_PROMPT<<12)|(25*SCR_COLS+26)
         .word ui_s_start
         .word (UIA_DIM<<12)|(27*SCR_COLS+12)
         .word ui_st_keys
@@ -5760,7 +5813,7 @@ ui_sh_l7:         .pstring "  g / G              Pick up part / Toggle auto-pick
 ui_sh_l8:         .pstring "  e 0-4 / r 1-8      Equip (0 = floor) / Remove slot"
 ui_sh_l9:         .pstring "  x 1-4 / w 1-3      Drop carried / Hold weapon fire"
 ui_sh_recycle:    .pstring "  R 0-4              Recycle for core HP (0 = floor)"
-ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Throw gate switch"
+ui_sh_bay:        .pstring "  a 1-8 1-4 / a      Repair at bay / Use what is here"
 ui_sh_brace:      .pstring "  p 1-8              Brace slot to take the next hit"
 ui_sh_l11:        .pstring "COMBAT & SYSTEM"
 ui_sh_l12:        .pstring "  f / F / T          Target / Quick-fire / Threats"
@@ -5801,6 +5854,21 @@ ui_sh3_m3:        .pstring "Battered    -25% integrity"
 ui_sh3_m4:        .pstring "Insulated   -1 energy per shot, or +1 armor"
 ui_sh3_m5:        .pstring "Stripped    +5 evade, less integrity and cover"
 ui_sh3_m6:        .pstring "Hot-Wired   +2 max damage, +1 energy per shot"
+ui_sh3_fx:        .pstring "WEAPON EFFECTS (last letter of a weapon's stats)"
+ui_sh3_fx1:       .pstring "K knocks back  P pierces  E EMP  S stuns"
+ui_sh3_fl:        .pstring "FLOOR HAZARDS AND DEVICES"
+ui_sh3_f1:        .pstring "coolant: slows, drains"
+ui_sh3_f2:        .pstring "live conduit: 5 damage"
+ui_sh3_f3:        .pstring "glass: shots pass"
+ui_sh3_f4:        .pstring "magnet: pulls you in"
+ui_sh3_f5:        .pstring "grating: collapses once you step off"
+ui_sh3_f6:        .pstring "breaker (a): shortcut"
+ui_sh3_f7:        .pstring "terminal (a): hack"
+ui_sh3_ht:        .pstring "HEAT AND NOISE"
+ui_sh3_h1:        .pstring "Shots heat up. Over 30: weapons lock while they vent."
+ui_sh3_h2:        .pstring "Idle robots hear hover 2, legs 3, treads 6, melee 5,"
+ui_sh3_h3:        .pstring "shots 7, blasts and heavy guns 14 steps away."
+ui_sh3_rules:     .pstring "RACE: G glass L loot N no recycle A alarm W wheels"
 ui_sh3_close:     .pstring "             Press any key to close help"
 ui_st_frame_hdr:  .pstring " [ SUB-COMPLEX DEPTH 10 ] "
 ui_st_sub:        .pstring "---  SCRAPCORE  *  SALVAGE  *  REBUILD  *  ASCEND  ---"
@@ -5825,7 +5893,7 @@ ui_st_leg_t2:     .pstring "Tier 2  "
 ui_st_leg_t3:     .pstring "Tier 3"
 ui_st_leg_en:     .pstring "f s r W B k t l x"
 ui_st_leg_en2:    .pstring "Machine patrols"
-ui_s_start:       .pstring "  Press any key to start  |  Q to quit  "
+ui_s_start:       .pstring "1-4 chassis  |  Any key to start  |  Q to quit"
 ui_st_keys:       .pstring "hjkl/yubn/arrows move  |  f fire  |  g/e/r/x/R parts  |  < stairs  |  ? help"
 ui_se_dead_hdr:   .pstring "====  CORE DESTROYED  ===="
 ui_se_dead_sub:   .pstring "Your salvaged chassis lies silent in the machine depths."

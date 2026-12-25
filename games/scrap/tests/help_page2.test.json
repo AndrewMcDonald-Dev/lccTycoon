@@ -141,6 +141,24 @@
           ]
         }
       }
+    },
+    {
+      "name": "page 3 lists weapon effects, hazards, devices, heat, noise and race rules",
+      "keys": "<enter> ? ? ? _",
+      "expect": {
+        "screen": {
+          "contains": [
+            "K knocks back  P pierces  E EMP  S stuns",
+            "≈ coolant: slows, drains  ≡ live conduit: 5 damage",
+            "▒ glass: shots pass       ∩ magnet: pulls you in",
+            "┼ grating: collapses once you step off",
+            "ƒ breaker (a): shortcut   ⌂ terminal (a): hack",
+            "Over 30: weapons lock",
+            "hover 2, legs 3, treads 6, melee 5,",
+            "G glass L loot N no recycle A alarm W wheels"
+          ]
+        }
+      }
     }
   ]
 }

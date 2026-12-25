@@ -594,6 +594,18 @@
         .define NOISE_SHOT      7
         .define NOISE_LOUD      14      ; a blast, or a shot of a weapon with P_HEAT >= NOISE_LOUD_HEAT
         .define NOISE_LOUD_HEAT 8       ; Coil Lance, Lance Array
+; combat effects (vfx.ap): st_vfx_count records of VFX_SIZE words
+        .define VFX_MAX         8
+        .define VFX_SIZE        3
+        .define VFX_FRAMES      3       ; frames an effect stays up (150 ms), less if the player acts
+        .define V_KIND          0       ; VFX_*
+        .define V_A             1       ; map index: the shooter, or the struck / center tile
+        .define V_B             2       ; map index: what a shot was aimed at
+        .define VFX_SHOT        1       ; player shot: tracer between A and B
+        .define VFX_SHOT_EN     2       ; robot shot
+        .define VFX_BLAST       3       ; the 3x3 around A
+        .define VFX_HIT         4       ; A was damaged
+        .define VFX_PULSE       5       ; the barrier absorbed damage at A (the player)
         .define ALARM_SHOT      1       ; + st_alarm per shot (x st_alarm_mult); loud weapons ALARM_LOUD
         .define ALARM_LOUD      2
         .define REINF_COUNT     2       ; hostile robots per wave (pool permitting)
@@ -812,6 +824,12 @@
         .define A_FIRE_BG       BG_BLUE         ; MODE_TARGET: visible tiles on the line of fire to the target
         .define A_THREAT_BG     BG_MAGENTA      ; st_threat_on: visible walkable tiles a visible hostile could attack (ET_RANGE + LOS)
         .define A_SIGHT_BG      BG_BLUE         ; MODE_LOOK on a visible robot: visible walkable tiles it could see you on (ET_SIGHT + LOS)
+        .define A_VFX_SHOT      FG_BYELLOW
+        .define A_VFX_SHOT_EN   FG_BRED
+        .define A_VFX_BLAST     FG_BYELLOW|BG_BRED  ; '*' on the ground
+        .define A_VFX_BL_ACT    FG_BLACK|BG_BYELLOW ; robots and the player inside a blast
+        .define A_VFX_HIT       FG_BWHITE|BG_BRED
+        .define A_VFX_PULSE     FG_BLACK|BG_BCYAN
         .define A_TEXT          FG_WHITE
         .define A_DIM           FG_GRAY
         .define A_TITLE         FG_BYELLOW

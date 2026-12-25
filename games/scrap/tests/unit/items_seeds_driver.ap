@@ -354,4 +354,5 @@ ui_msg_attr:
         .include "../../src/rng.ap"
         .include "../../src/dungeon.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"
         .include "../../src/items.ap"

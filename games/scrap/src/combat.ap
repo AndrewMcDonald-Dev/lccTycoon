@@ -426,9 +426,10 @@ cbt_pf_noise:
         ldr r0, fp, -4
         add r0, r0, 1
         str r0, fp, -4
-        ldr r0, fp, -8
-        cmp r0, 0
+        ldr r2, fp, -8
+        cmp r2, 0
         brn cbt_pf_roll
+        bl cbt_vfx_shot
         lea r0, cbt_s_can_hit
         bl ui_pmsg
         ldr r0, fp, -8
@@ -443,6 +444,11 @@ cbt_pf_roll:
         bl cbt_pierce
         br cbt_pf_next
 cbt_pf_single:
+        ldr r0, fp, -1
+        bl cbt_enemy_ptr
+        bl cbt_etile
+        mov r2, r0
+        bl cbt_vfx_shot
         mov r0, r4              ; pinfo
         ldr r1, fp, -2          ; dist
         ldr r2, fp, -1          ; enemy_idx
@@ -482,6 +488,16 @@ cbt_pf_out:
         pop r1
         ret
         .pool
+
+; cbt_vfx_shot r2=map index -> - : a tracer from the player to that tile. Clobbers r0, r1.
+cbt_vfx_shot:
+        push lr
+        bl vfx_ptile
+        mov r1, r0
+        mov r0, VFX_SHOT
+        bl vfx_add
+        pop lr
+        ret
 
 ; ---- line-pierce beam -------------------------------------------------------
 ; cbt_pierce r0=pinfo r1=enemy index (the target, in range) -> -
@@ -555,6 +571,11 @@ cbt_pc_step:
         str r0, fp, -2
         br cbt_pc_ext
 cbt_pc_go:
+        ldr r0, fp, -2
+        lea r4, cbt_beam
+        add r4, r4, r0
+        ldr r2, r4, -1          ; the beam's last tile
+        bl cbt_vfx_shot
         mov r0, 0
         str r0, fp, -3
 cbt_pc_lp:
@@ -1184,6 +1205,12 @@ cbt_ea_can:
         cmp r0, 0
         brn cbt_ea_dist
         str r0, fp, -6
+        mov r2, r0
+        mov r0, r4
+        bl cbt_etile
+        mov r1, r0
+        mov r0, VFX_SHOT_EN
+        bl vfx_add
         ldr r1, fp, -2
         ldr r0, r1, ET_NAME
         bl ui_msg
@@ -1202,7 +1229,18 @@ cbt_ea_dist:
         bl dun_dist
 
         ; hit = max(HIT_MIN, cbt_hit_chance(ET_ACC, dist) - st_evade)
-        mov r1, r0              ; r1 = dist
+        mov r3, r0              ; r3 = dist
+        cmp r3, 1
+        brz cbt_ea_near
+        bl vfx_ptile
+        mov r2, r0
+        mov r0, r4
+        bl cbt_etile
+        mov r1, r0
+        mov r0, VFX_SHOT_EN
+        bl vfx_add
+cbt_ea_near:
+        mov r1, r3              ; r1 = dist
         ldr r4, fp, -2
         ldr r0, r4, ET_ACC
         bl cbt_hit_chance
@@ -1371,6 +1409,10 @@ cbt_bl_msg_do:
         mov r0, A_BAD>>8
         sll r0, 8
         bl ui_msg_attr
+
+        ldr r1, fp, -2
+        ldr r0, fp, -1
+        bl cbt_vfx_blast
 
         ; 2. Noise, floor alarm += ALARM_BLAST
         mov r0, NOISE_LOUD
@@ -1625,6 +1667,7 @@ cbt_strike:
 cbt_sk_alive:
         ldr r0, r4, E_SX
         ldr r1, r4, E_SY
+        bl cbt_vfx_blast
         lea r4, st_game_state
         ldr r2, r4, CBT_ST_PX
         ldr r3, r4, CBT_ST_PY
@@ -1660,6 +1703,23 @@ cbt_sk_out:
         pop r0
         ret
         .pool
+
+; cbt_vfx_blast r0=x r1=y -> - : the 3x3 flash around that tile
+cbt_vfx_blast:
+        push r0
+        push r1
+        push r2
+        push lr
+        sll r1, MAP_SHIFT
+        or r1, r0
+        mov r0, VFX_BLAST
+        mov r2, 0
+        bl vfx_add
+        pop lr
+        pop r2
+        pop r1
+        pop r0
+        ret
 
 ; ---- unmissable hit on the player ---------------------------------------------
 ; cbt_env_hit r0=damage r1=source name (.string) r2=cause -> -
@@ -1756,6 +1816,16 @@ cbt_env_enemy:
 ;   fp-5  drop part id
 ;   fp-6  etype
 ;   fp-7  eflags
+; cbt_etile r0=enemy record -> r0=map index of its tile
+cbt_etile:
+        push r1
+        ldr r1, r0, E_X
+        ldr r0, r0, E_Y
+        sll r0, MAP_SHIFT
+        or r0, r1
+        pop r1
+        ret
+
 cbt_damage_enemy:
         push r1
         push r2
@@ -1775,6 +1845,18 @@ cbt_de_dmgok:
         cmp r0, 0
         brz cbt_de_alive
         mov r3, r0              ; r3 = eptr
+        ld r0, cbt_blast_depth  ; inside a blast its flash covers the robot
+        cmp r0, 0
+        brnz cbt_de_novfx
+        push r1
+        mov r0, r3
+        bl cbt_etile
+        mov r1, r0
+        mov r0, VFX_HIT
+        mov r2, 0
+        bl vfx_add
+        pop r1
+cbt_de_novfx:
 
         ldr r2, r3, E_HP
         sub r2, r2, r1

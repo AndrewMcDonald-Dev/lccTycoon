@@ -506,7 +506,7 @@
       "expect": {
         "status": "halted",
         "memory": { "drv_ret": 0 },
-        "screen": { "contains": ["SCRAPCORE", "Press any key to start"] }
+        "screen": { "contains": ["SCRAPCORE", "Any key to start"] }
       }
     },
     {
@@ -523,7 +523,7 @@
       "expect": {
         "status": "frames-complete",
         "memory": { "drv_ret": 99 },
-        "screen": { "contains": ["SCRAPCORE", "Press any key to start"] }
+        "screen": { "contains": ["SCRAPCORE", "Any key to start"] }
       }
     },
     {

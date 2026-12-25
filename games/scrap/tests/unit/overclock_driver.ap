@@ -145,3 +145,4 @@ ui_msg_attr:
         .include "../../src/state.ap"
         .include "../../src/rng.ap"
         .include "../../src/parts.ap"
+        .include "../../src/vfx.ap"

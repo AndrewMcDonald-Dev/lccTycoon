@@ -1,0 +1,75 @@
+; Unit driver: the combat effect queue (src/vfx.ap).
+        .lccplus
+        .start drv_main
+        .include "video_defs.ap"
+        .include "../../src/defs.ap"
+
+drv_main:
+        ; 10 distinct effects: the queue keeps the first VFX_MAX
+        mov r1, 100
+        mov r2, 7
+        mov r4, 10
+drv_fill:
+        mov r0, VFX_SHOT
+        bl vfx_add
+        add r1, r1, 1
+        sub r4, r4, 1
+        brp drv_fill
+        ld r0, st_vfx_count
+        st r0, drv_full
+        lea r3, st_vfx
+        ldr r0, r3, (VFX_MAX-1)*VFX_SIZE+V_A
+        st r0, drv_last
+        ld r0, st_noise         ; the word after the queue is untouched
+        st r0, drv_guard
+        st r1, drv_r1           ; 110: registers preserved
+        ; duplicates
+        bl vfx_clear
+        mov r0, VFX_HIT
+        mov r1, 5
+        mov r2, 0
+        bl vfx_add
+        bl vfx_add
+        mov r0, VFX_PULSE
+        bl vfx_add
+        ld r0, st_vfx_count
+        st r0, drv_dedupe
+        ; one frame shown: the next effect starts a new set
+        mov r0, 0
+        st r0, st_dirty
+        bl vfx_tick
+        ld r0, st_vfx_count
+        st r0, drv_tick1
+        mov r0, VFX_HIT
+        bl vfx_add
+        ld r0, st_vfx_count
+        st r0, drv_fresh
+        ; VFX_FRAMES frames, then gone and a redraw
+        bl vfx_tick
+        bl vfx_tick
+        bl vfx_tick
+        ld r0, st_vfx_count
+        st r0, drv_held
+        ld r0, st_dirty
+        st r0, drv_clean
+        bl vfx_tick
+        ld r0, st_vfx_count
+        st r0, drv_gone
+        ld r0, st_dirty
+        st r0, drv_dirty
+        halt
+
+drv_full:       .word -1
+drv_last:       .word -1
+drv_guard:      .word -1
+drv_r1:         .word -1
+drv_dedupe:     .word -1
+drv_tick1:      .word -1
+drv_fresh:      .word -1
+drv_held:       .word -1
+drv_clean:      .word -1
+drv_gone:       .word -1
+drv_dirty:      .word -1
+
+        .include "../../src/vfx.ap"
+        .include "../../src/state.ap"

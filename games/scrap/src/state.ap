@@ -126,6 +126,9 @@ st_vent:        .word 0             ; TIME_TURNs the weapons stay locked after o
 st_cool:        .word HEAT_COOL     ; heat shed per TIME_TURN — W: prt_recalc
 st_heat_hot:    .word 0             ; 1 = heat was added since the last TIME_TURN (no HEAT_IDLE) — W: parts
 st_step_heat:   .word 0             ; heat per step of the hottest attached propulsion — W: prt_recalc
+st_vfx_count:   .word 0             ; combat effects queued in st_vfx — W: vfx
+st_vfx_ttl:     .word 0             ; frames the queued effects have left; VFX_FRAMES = not shown yet — W: vfx
+st_vfx:         .zero VFX_MAX*VFX_SIZE ; V_* records — W: vfx; read: render
 st_noise:       .word 0             ; NOISE_* radius of the loudest noise since act_run last listened, 0 = silence — W: actors (act_make_noise, act_hear)
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon

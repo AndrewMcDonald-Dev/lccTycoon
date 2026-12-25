@@ -158,7 +158,7 @@ Every key can be written in the harness key script (`tools/lib/keys.js`): letter
 | `?` | map → help | help overlay page 1 (controls); `?` opens page 2, any other key closes |
 | `?` | help → help2 | second help page (robot and part legend, `MODE_HELP2`); `?` opens page 3 (part modifiers and floor systems, `MODE_HELP3`), any other key closes (no game time passes) |
 | `Q` then `y`/`Y` | map → quit | quit; any other key cancels |
-| any key / `Q` | title | start / quit |
+| `1`-`4` / any other key / `Q` | title | pick a chassis / start / quit |
 | any key / `Q` | end screen | play again / quit |
 | `l` / `L` | end screen | toggle between the run summary and the final loadout |
 
@@ -184,7 +184,7 @@ the robot types are `act_types` in actors.ap.
   RM_H; `st_room_count`, `st_start_room`; `st_stairs_x/y`.
 - **Loadout** `st_slots` NUM_SLOTS 8 × SLOT_SIZE 4: S_PART (id, 0 = empty), S_HP, S_MOD (modifier word), 1 spare
   (integrity). Slots 0-1 propulsion, 2 power, 3-5 weapon, 6-7 utility. **Inventory**
-  `st_inv` NUM_INV 4 × 2, same layout. Written only by parts.
+  `st_inv` NUM_INV 4 × `SLOT_SIZE` 4, same layout. Written only by parts.
 - **Part catalog** (static, parts.ap) PART_COUNT 33 × PART_SIZE 16: P_KIND, P_NAME
   (string address), P_CELL (glyph|fg), P_MAXHP, P_TIER, P_COVER, then kind stats in
   P_S0..P_S5 plus P_W_FX, P_HEAT and P_COOL. Weapon: P_W_DMIN, P_W_DMAX, P_W_RANGE, P_W_ENERGY, P_W_ACC,
@@ -445,14 +445,12 @@ the field valid so the next rebuild clears it in full instead of using the visit
 | other state | ~60 |
 | part catalog 26×16 + names, robot types 9×16 + names + drop lists | ~920 |
 | render depth-band tables 3 × 128 | 384 |
-| **measured total / budget.words** | **33,544 / 52000** |
+| **measured total / budget.words** | **42,454 / 52000** |
 
-WP0 skeleton: 8,510 words (7,211 of them state + display). Measured program size is
-33,544 words (+529 words for special rooms, up from 33,015; earlier milestone: 30,846
-words after depth-band tile sets, up from 28,690 on `main`, including 785 far-reference
-rewrites / +1,634 words; was 772 / +1,609, and 2,318 / +5,550 before fixing
+Measured with `build games/scrap --map` after issue #31; 9,631 of the words are state and display. 2,033
+far-reference rewrites cost 2,235 of them (a fix to
 `tools/lib/assemble.js`, where the upstream assembler emitted no word for an out-of-range
-instruction in pass 2, shifting later addresses and forcing needless far rewrites). In
+instruction in pass 2, brought that down from 5,550). In
 `actors`, `act_player_path` calls `act_bfs_release` before reusing the shared queue; the
 AI distance field stays valid and its next rebuild clears the whole field.
 
@@ -482,6 +480,7 @@ preserved.
 | src/fov.ap | fov_ | WP2 | visibility + memory, line of sight | fov_reset fov_update fov_visible fov_known fov_los | lcc-simulation |
 | src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_recycle_heal prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
 | src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_bar ui_score | lcc-text-graphics |
+| src/vfx.ap | vfx_ | WP5 | combat effect queue drawn by render | vfx_add vfx_ptile vfx_new_act vfx_clear vfx_tick | lcc-text-graphics |
 | src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_tile_cell | lcc-text-graphics |
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
@@ -987,3 +986,19 @@ around walls) is within the radius: it goes to look at that spot. Waiting, parts
 - Walls and distance muffle, closed doors do not: robots walk through them, and the noise uses their path field.
 - Workers, turrets, guardians and spoofed Watchers do not react. Hunting robots keep their own target.
 - The radii are below the first proposal in issue #29 (4 / 7 / 9), lowered after scripted bot runs.
+
+### Combat effects
+
+`vfx.ap` queues what a turn did (`st_vfx`, up to `VFX_MAX` 8 records of kind and two map indices), and `ren_draw`
+paints it over the map on visible tiles, under the target and look cursors:
+
+| Event | Look | Queued by |
+|---|---|---|
+| `VFX_SHOT` / `VFX_SHOT_EN` | line glyphs in bright yellow (yours) or bright red (theirs) between shooter and target | `cbt_vfx_shot`, `cbt_enemy_attack` |
+| `VFX_BLAST` | 3x3 of `*`, yellow on red; robots and the player keep their glyph on yellow | `cbt_blast`, `cbt_strike` |
+| `VFX_HIT` | the struck tile on red | `cbt_damage_enemy`, `prt_damage` |
+| `VFX_PULSE` | the player on cyan: the barrier absorbed damage | `prt_damage` |
+
+- Effects stay up for `VFX_FRAMES` (3) frames of the normal loop, 150 ms, or until the next action. They add no
+  `sleep`, `present`, game time or random draw, so scripted frame counts and races are unchanged.
+- Identical events (a volley down one line) are queued once. A full queue drops the rest.

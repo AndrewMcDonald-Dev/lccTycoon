@@ -21,6 +21,7 @@
 ;   player GL_PLAYER | A_PLAYER (A_PLAYER_OC while st_overclock), keeping the tile's threat / sight bg
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
 ;          A_BLAST_BG on visible tiles within BLAST_RADIUS of each visible armed Sapper (not its own tile)
+;   effects ren_vfx: shot tracers, blast flashes, hits and barrier pulses queued in st_vfx (vfx.ap), on visible tiles
 ;   target in MODE_TARGET the st_target enemy's cell gets A_TARGET_BG; the visible tiles strictly
 ;          between the player and it on the fov_los line (fov_line) with no bg yet get A_FIRE_BG
 ;          (shots are never blocked, so the whole line is one color);
@@ -524,6 +525,9 @@ ren_bl_next:
         brp ren_bl_lp
         pop r4
 
+        ; ---- Layer 4b: combat effects (vfx.ap) ----------------------
+        bl ren_vfx
+
         ; ---- Layer 5: target / look highlight -----------------------
 ren_target:
         ldr r0, r4, REN_ST_MODE
@@ -921,6 +925,248 @@ ren_z_x0v:      .word 0
 ren_z_x1v:      .word 0
 ren_z_y1v:      .word 0
 ren_z_cy:       .word 0
+
+; ---- internal: ren_vfx () -> - : paint the st_vfx queue in order. Uses ren_draw's fp-1 and fp-3.
+ren_vfx:
+        push r0
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        lea r4, st_vfx
+        ld r3, st_vfx_count
+ren_fx_lp:
+        cmp r3, 0
+        brz ren_fx_ret
+        push r3
+        push r4
+        ldr r0, r4, V_KIND
+        ldr r1, r4, V_A
+        cmp r0, VFX_BLAST
+        brlt ren_fx_shot
+        brz ren_fx_blast
+        ld r3, ren_fx_hit
+        cmp r0, VFX_HIT
+        brz ren_fx_one
+        ld r3, ren_fx_pulse
+ren_fx_one:
+        bl ren_fx_xy
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_fx_next
+        bl ren_fx_tint
+        br ren_fx_next
+ren_fx_shot:
+        ldr r2, r4, V_B
+        ld r3, ren_fx_mine
+        cmp r0, VFX_SHOT
+        brz ren_fx_sdo
+        ld r3, ren_fx_theirs
+ren_fx_sdo:
+        bl ren_fx_line
+        br ren_fx_next
+ren_fx_blast:
+        bl ren_fx_xy
+        bl ren_fx_burst
+ren_fx_next:
+        pop r4
+        pop r3
+        add r4, r4, VFX_SIZE
+        sub r3, r3, 1
+        br ren_fx_lp
+ren_fx_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+ren_fx_hit:     .word A_VFX_HIT
+ren_fx_pulse:   .word A_VFX_PULSE
+ren_fx_mine:    .word A_VFX_SHOT
+ren_fx_theirs:  .word A_VFX_SHOT_EN
+ren_fx_star:    .word '*'|A_VFX_BLAST
+ren_fx_act:     .word A_VFX_BL_ACT
+
+; r1=map index -> r0=x r1=y
+ren_fx_xy:
+        push r2
+        mov r2, MAP_XMASK
+        and r0, r1, r2
+        srl r1, MAP_SHIFT
+        pop r2
+        ret
+; r0=cell address r3=fg|bg: recolor the cell, keep its glyph. Clobbers r1, r2.
+ren_fx_tint:
+        ldr r1, r0, 0
+        mov r2, 0xFF
+        and r1, r1, r2
+        or r1, r3
+        str r1, r0, 0
+        ret
+
+; r0=x r1=y: 3x3 burst. '*' on the ground, robots and the player keep their glyph.
+ren_fx_burst:
+        push lr
+        mov r4, BLAST_RADIUS*2+1
+        sub r1, r1, BLAST_RADIUS
+        sub r0, r0, BLAST_RADIUS
+ren_fx_by:
+        mov r3, BLAST_RADIUS*2+1
+        push r0
+ren_fx_bx:
+        push r0
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_fx_bn
+        mov r2, r0
+        ldr r0, sp, 0
+        bl ren_fx_actor
+        cmp r0, 0
+        mov r0, r2
+        ld r2, ren_fx_star      ; mov, ld keep the flags
+        brz ren_fx_bput
+        push r1
+        push r3
+        ld r3, ren_fx_act
+        bl ren_fx_tint
+        pop r3
+        pop r1
+        br ren_fx_bn
+ren_fx_bput:
+        str r2, r0, 0
+ren_fx_bn:
+        pop r0
+        add r0, r0, 1
+        sub r3, r3, 1
+        brp ren_fx_bx
+        pop r0
+        add r1, r1, 1
+        sub r4, r4, 1
+        brp ren_fx_by
+        pop lr
+        ret
+
+; r0=x r1=y -> r0=1 if the player or a robot stands there, else 0
+ren_fx_actor:
+        push r2
+        push lr
+        ld r2, st_px
+        cmp r0, r2
+        brnz ren_fx_robot
+        ld r2, st_py
+        cmp r1, r2
+        bre ren_fx_yes
+ren_fx_robot:
+        bl act_at
+        cmp r0, 0
+        mov r0, 0
+        brn ren_fx_ano          ; mov keeps the flags
+ren_fx_yes:
+        mov r0, 1
+ren_fx_ano:
+        pop lr
+        pop r2
+        ret
+
+; r1=from r2=to (map indices) r3=fg: a tracer on the tiles between them that hold no robot
+ren_fx_line:
+        push lr
+        push r3
+        push r2
+        bl ren_fx_xy
+        mov r3, r1              ; from (r0, r3)
+        pop r1
+        push r0
+        bl ren_fx_xy
+        mov r2, r0
+        pop r0                  ; from (r0, r3) to (r2, r1)
+        mov r4, r1
+        mov r1, r3
+        mov r3, r4              ; from (r0, r1) to (r2, r3)
+        bl ren_fx_glyph         ; r4 = glyph
+        push r4
+        lea r4, ren_line_buf
+        bl fov_line
+        mov r3, r0
+        pop r2
+        pop r0
+        or r2, r0               ; r2 = tracer glyph + color
+        push r2
+ren_fx_llp:
+        cmp r3, 0
+        brz ren_fx_lend
+        ldr r1, r4, 0
+        bl ren_fx_xy
+        push r0
+        bl ren_fx_actor
+        cmp r0, 0
+        pop r0                  ; pop keeps the flags
+        brnz ren_fx_lnext
+        ldr r2, fp, -1
+        bl ren_vis_addr
+        cmp r0, 0
+        brz ren_fx_lnext
+        ldr r1, r0, 0           ; keep the tile's background
+        ld r2, ren_m_bg
+        and r1, r1, r2
+        ldr r2, sp, 0
+        or r1, r2
+        str r1, r0, 0
+ren_fx_lnext:
+        add r4, r4, 1
+        sub r3, r3, 1
+        br ren_fx_llp
+ren_fx_lend:
+        pop r2
+        pop lr
+        ret
+
+; (r0,r1) to (r2,r3) -> r4 = the glyph closest to the line's direction
+ren_fx_glyph:
+        push r0
+        push r1
+        push r2
+        push r3
+        mov r4, 92              ; '\\': down-right or up-left
+        sub r0, r2, r0
+        brn ren_fx_gx
+        br ren_fx_gy
+ren_fx_gx:
+        not r0, r0
+        add r0, r0, 1
+        mov r4, '/'
+ren_fx_gy:                      ; r0 = |dx|
+        sub r1, r3, r1
+        brn ren_fx_gn
+        br ren_fx_gc
+ren_fx_gn:
+        not r1, r1
+        add r1, r1, 1
+        mov r2, 92+'/'
+        sub r4, r2, r4
+ren_fx_gc:                      ; r1 = |dy|
+        add r2, r1, r1
+        cmp r0, r2
+        brlt ren_fx_gv
+        mov r4, G_HORIZ
+        br ren_fx_gr
+ren_fx_gv:
+        add r2, r0, r0
+        cmp r1, r2
+        brlt ren_fx_gr
+        mov r4, G_VERT
+ren_fx_gr:
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+        .pool
 
 ; ---- internal: ren_vis_addr (r0=x, r1=y, r2=st_fov or 0 -> r0=cell_addr or 0)
 ; Uses caller's fp-3 = view_base. If r2 != 0, also requires FOV_VISIBLE.
