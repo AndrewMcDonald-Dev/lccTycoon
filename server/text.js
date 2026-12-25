@@ -34,6 +34,10 @@ const raceLabel = last => {
 };
 const hex = n => `#${n.toString(16).toUpperCase().padStart(4, '0')}`;
 
+const MARK = '\x01';             // where the lobby draws the look sample
+const glyphNames = { cp437: 'CP437', ascii: 'ASCII', unicode: 'Unicode' };
+const paletteNames = { default: 'default colors', 'high-contrast': 'high contrast', colorblind: 'colorblind' };
+
 module.exports = {
   title: 'SCRAPCORE -- VERSUS',
   pitch: [
@@ -60,6 +64,12 @@ module.exports = {
     numpad: 'Keys: numpad -- move 1-9 (5 waits) on map, look & door; menus still take digits.  [m] vi',
   },
   keyTag: s => `keys: ${{ vi: 'vi', wasd: 'WASD', numpad: 'numpad' }[s]} [m]`,   // on the viewer's player row
+  // the viewer's symbols and colors (lobby 'g' and 'o' cycle them), on the player row and with a sample below the keys
+  lookTag: (glyphs, palette) => `${glyphNames[glyphs]} [g]  ${paletteNames[palette]} [o]`,
+  lookLine: () => `Look: ${MARK}${MARK}  [g] CP437/ASCII/Unicode symbols  [o] default/high-contrast/colorblind colors`,
+  sampleMark: MARK,
+  // [glyph code, color, background]: walls, floor, coolant, conduit, glass, magnet, canister, breaker, parts of tiers 1-3
+  sample: [[201, 3], [205, 3], [250, 7], [247, 14], [240, 11], [177, 6], [239, 13], [233, 9], [159, 10], [61, 7], [47, 14], [38, 13]],
   // spectator bar on row 31: r is the watched racer's standing row
   spectating: (name, r, delayMs) => {
     const where = r.outcome === 'won' ? 'Surface' : loc(r.depth);

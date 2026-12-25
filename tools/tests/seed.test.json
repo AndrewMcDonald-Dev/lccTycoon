@@ -1,0 +1,11 @@
+{
+  "game": "seed.ap",
+  "scenarios": [
+    { "name": "seed answers the first millis read with a full 16-bit value, later reads stay on the clock",
+      "seed": 55014, "clock": 123,
+      "expect": { "status": "halted", "memory": { "seed_first": -10522, "seed_next": 123 } } },
+    { "name": "without a seed the first read is the clock",
+      "clock": 123,
+      "expect": { "status": "halted", "memory": { "seed_first": 123, "seed_next": 123 } } }
+  ]
+}

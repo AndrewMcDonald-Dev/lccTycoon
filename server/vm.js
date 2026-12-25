@@ -39,7 +39,7 @@ const KEY_SCHEMES = {
 const SCHEMES = Object.keys(KEY_SCHEMES);
 
 class RaceGame extends InterpreterPlus {
-  // opts: { build, seed, race, startDepth (sprint: start shallower; 0/none: the game's own), chassis (st_chassis 0-3), mods (st_mods bits), colorMode, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
+  // opts: { build, seed, race, startDepth (sprint: start shallower; 0/none: the game's own), chassis (st_chassis 0-3), mods (st_mods bits), colorMode, glyphs, palette, rows, cols, onOutput(str), onExit(reason, detail), onPresent(blockAddr),
   //         startedAt (the race's start on the performance.now() clock, shared by every racer; default: now),
   //         keys ('vi' | 'wasd' | 'numpad': the player's movement keys, default vi),
   //         rivals() -> [{ depth, route, x, y }] (live rival positions, drawn as ghosts on this racer's screen) }
@@ -47,10 +47,10 @@ class RaceGame extends InterpreterPlus {
     super();
     this.opts = opts;
     this.sym = opts.build.symbols;
-    this.colorMode = opts.colorMode || 'truecolor';
+    this.style = display.resolveStyle(opts);   // { colorMode, glyphs, palette }: only how this player's terminal shows the game
     this.termRows = opts.rows || 31;
     this.termCols = opts.cols || 100;
-    this.translator = display.createAnsiTranslator(this.colorMode);
+    this.translator = display.createAnsiTranslator(this.style);
     this._write = m => this.opts.onOutput(this.translator.translate(String(m)));
     this.prevCells = new Map();
     this.nonBlockingInput = true;
@@ -181,12 +181,12 @@ class RaceGame extends InterpreterPlus {
     if (rows) this.termRows = rows;
     if (cols) this.termCols = cols;
     this.prevCells.clear();
-    let out = display.fillCanvasAnsi(this.termRows, this.termCols, this.colorMode);
+    let out = display.fillCanvasAnsi(this.termRows, this.termCols, this.style);
     if (this.lastBlockAddr != null) {
       // Between frames the game may be mid-update (even mid-climb, with the old floor's st_fov), so
       // ghosts are never composed here: the last presented frame with ghosts is reused as it was.
-      try { out += this.ghostCopy && this.fits(display.readBlock(this.ghostCopy, 0)) ? display.presentToAnsi(this.ghostCopy, 0, this.prevCells, { colorMode: this.colorMode })
-        : display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, { colorMode: this.colorMode }); } catch (_) { /* mid-update */ }
+      try { out += this.ghostCopy && this.fits(display.readBlock(this.ghostCopy, 0)) ? display.presentToAnsi(this.ghostCopy, 0, this.prevCells, this.style)
+        : display.presentToAnsi(this.mem, this.lastBlockAddr, this.prevCells, this.style); } catch (_) { /* mid-update */ }
     }
     this.opts.onOutput(out);
   }
@@ -203,7 +203,7 @@ class RaceGame extends InterpreterPlus {
       this.ghostFailed = true;
     }
     this.ghostCopy = g ? g.mem : null;
-    return display.presentToAnsi(g ? g.mem : this.mem, g ? 0 : addr, this.prevCells, { colorMode: this.colorMode });
+    return display.presentToAnsi(g ? g.mem : this.mem, g ? 0 : addr, this.prevCells, this.style);
   }
 
   fits(b) { return this.termRows >= b.top + b.rows && this.termCols >= b.left + b.cols; }

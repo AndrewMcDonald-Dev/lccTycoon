@@ -69,7 +69,7 @@ treat them as the contract. Calling convention for every public routine (same as
 ## Time, frames and input
 
 - Virtual clock: `sleep rN` advances rN ms instantly; 1 µs per instruction; `millis` reads
-  it → runs are reproducible (`--clock N` varies the seed).
+  it → runs are reproducible (`--clock N` varies the seed; `--seed N` makes the first `millis` read N, any 16-bit value).
 - **Frame boundary** = every `sleep`; 64 consecutive empty `nbain` polls; a blocking read
   (`ain/din/sin`) needing input. Each boundary snapshots the screen.
 - **Key script**, one token per frame: `d` · `wd` (both, same frame) · `_`/`_5` empty frames ·
@@ -104,7 +104,7 @@ Scenario file (`tests/*.test.json`; `game` defaults to the game directory above 
 ] }
 ```
 
-Per scenario: `keys frames tail clock size maxFrameSteps watch poke`. `expect`: `status`
+Per scenario: `keys frames tail clock seed size maxFrameSteps watch poke`. `expect`: `status`
 (string|list), `screen`/`colors`/`bg` {`contains notContains matches lines equals`},
 `memory` {label: n | [n..] | "string"}, `frames` [{`frame`, `screen`, `colors`, `bg`, `memory`}],
 `sounds`, `maxSteps`, `maxStepsPerFrame`. Memory compares as signed 16-bit; `label+N` names a

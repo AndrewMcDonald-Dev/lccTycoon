@@ -56,7 +56,12 @@ class HeadlessInterpreter extends InterpreterPlus {
   executeResetCursor() { this.session.vt.home(); }
   executeToggleCursor() { this.session.vt.cursorVisible = this.r[this.dr] !== 0; }
   executeWho() { /* no name.nnn in headless runs */ }
-  executeMillis() { this.r[this.dr] = Math.floor(this.session.clockMs()) % 1000; }
+  // With opts.seed the first read returns it, all 16 bits, as the versus server does (a real clock gives 0-999).
+  executeMillis() {
+    const s = this.session;
+    if (s.seed !== null) { this.r[this.dr] = s.seed & 0xFFFF; s.seed = null; return; }
+    this.r[this.dr] = Math.floor(s.clockMs()) % 1000;
+  }
 
   executeSound() {
     const slot = (this.ir & TRAP_SOUND_LITERAL_FLAG) ? this.sr : this.r[this.sr];
@@ -118,6 +123,7 @@ class Session {
     this.frameStartStep = 0;
     this.usPerInstr = opts.usPerInstr === undefined ? 1 : opts.usPerInstr;
     this.vclockMs = opts.clockStart || 0;
+    this.seed = opts.seed === undefined ? null : opts.seed;   // what the first `millis` reads
     this.watch = opts.watch || [];
     this.keepFrames = opts.keepFrames !== false;
     this.keepFrameScreens = opts.keepFrameScreens !== false;

@@ -52,6 +52,61 @@ const display = require('./lib/display');
   assert.strictEqual(display.detectColorMode({ LCC_COLOR_MODE: 'ansi', COLORTERM: 'truecolor' }), 'ansi');
 })();
 
+// Glyph packs and palettes: one column per glyph, 7-bit ascii, no two map symbols alike, colors that stay apart.
+(function testGlyphPacksAndPalettes() {
+  const { GLYPH_PACKS, PALETTES } = display;
+  for (const [name, g] of Object.entries(GLYPH_PACKS)) {
+    assert.strictEqual(g.length, 256, `${name}: 256 glyphs`);
+    for (const [i, ch] of g.entries()) {
+      assert(/^[^\p{M}\p{C}\p{Emoji_Presentation}]$/u.test(ch) && ch.codePointAt(0) < 0x2E80, `${name} glyph ${i} is one printable column`);
+      if (i >= 32 && i < 127) assert.strictEqual(ch, String.fromCharCode(i), `${name}: prose is unchanged`);
+    }
+  }
+  assert(GLYPH_PACKS.ascii.every(ch => ch >= ' ' && ch <= '~'), 'ascii is 7-bit');
+  // SCRAPCORE's map symbols (games/scrap/src/defs.ap GL_*) and robots stay distinct in every pack.
+  const defs = fs.readFileSync(path.join(ROOT, 'games/scrap/src/defs.ap'), 'utf8');
+  const codes = [...defs.matchAll(/\.define GL_\w+\s+(?:'(.)'|(\d+))/g)].map(m => (m[1] ? m[1].charCodeAt(0) : +m[2]));
+  assert(codes.length > 20, 'found the GL_ defines');
+  const all = [...codes, ...'fsrWBktlxKH'].map(c => (typeof c === 'number' ? c : c.charCodeAt(0)));
+  for (const [name, g] of Object.entries(GLYPH_PACKS)) assert.strictEqual(new Set(all.map(c => g[c])).size, new Set(all).size, `${name}: map symbols are distinct`);
+
+  // A style picks the pack and the palette; unknown names fall back to the defaults.
+  const mem = new Uint16Array([2, 1, 0, 0, 0xC9 | 0x0200, 247 | 0x0E00]);   // green double corner, bright-cyan coolant
+  const draw = style => display.presentToAnsi(mem, 0, new Map(), style);
+  assert(draw({}).includes('╔') && draw({}).includes('≈'));
+  assert(/#.*}/.test(draw({ glyphs: 'ascii' })) && !/[^\x00-\x7f]/.test(draw({ glyphs: 'ascii' })));
+  assert(draw({ glyphs: 'unicode' }).includes('≋'));
+  assert.strictEqual(draw({ glyphs: 'toString', palette: '__proto__' }), draw({}));
+  assert(draw({ palette: 'high-contrast' }).includes('48;2;0;0;0m'));
+  assert(draw({ palette: 'high-contrast', colorMode: 'ansi' }).includes(';92;40m'), 'a 16-color terminal gets the bright green');
+  assert.strictEqual(display.createAnsiTranslator({ glyphs: 'ascii' }).translate('╔·x'), '#.x');
+
+  // WCAG contrast, and CIE76 distance after simulating dichromacy (Machado et al. 2009, severity 1).
+  const lin = v => (v / 255 <= 0.04045 ? v / 255 / 12.92 : ((v / 255 + 0.055) / 1.055) ** 2.4);
+  const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+  const contrast = (a, b) => (Math.max(lum(a), lum(b)) + 0.05) / (Math.min(lum(a), lum(b)) + 0.05);
+  const views = {
+    deuteranopia: [[0.367322, 0.860646, -0.227968], [0.280085, 0.672501, 0.047413], [-0.011820, 0.042940, 0.968881]],
+    protanopia: [[0.152286, 1.052583, -0.204868], [0.114503, 0.786281, 0.099216], [-0.003882, -0.048116, 1.051998]],
+  };
+  const lab = (rgb, view) => {
+    const [r, g, b] = views[view].map(k => { const l = rgb.map(lin); return Math.max(0, Math.min(1, k[0] * l[0] + k[1] * l[1] + k[2] * l[2])); });
+    const f = t => (t > 0.008856 ? Math.cbrt(t) : 7.787 * t + 16 / 116);
+    const [x, y, z] = [f((0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047), f(0.2126 * r + 0.7152 * g + 0.0722 * b), f((0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883)];
+    return [116 * y - 16, 500 * (x - y), 200 * (y - z)];
+  };
+  const hc = PALETTES['high-contrast'], cb = PALETTES.colorblind;
+  for (let i = 1; i < 16; i++) assert(contrast(hc.fg[i], hc.bg[0]) >= 7, `high-contrast color ${i} is at least 7:1 on the canvas`);
+  for (const i of [1, 2, 3, 4, 5, 6, 8]) assert(contrast(hc.fg[15], hc.bg[i]) >= 7 && contrast(cb.fg[15], cb.bg[i]) >= 4.5, `white reads on background ${i}`);
+  for (const i of [7, 9, 10, 11, 12, 13, 14, 15]) assert(contrast(hc.fg[0], hc.bg[i]) >= 7 && contrast(cb.fg[0], cb.bg[i]) >= 4.5, `black reads on background ${i}`);
+  // bars / messages, part tiers, hazard tiles; then highlight backgrounds
+  for (const [layer, sets] of [['fg', [[7, 9, 10, 11], [7, 13, 14], [1, 6, 7, 11, 13, 14]]], ['bg', [[1, 2, 4, 5, 8], [7, 9, 11, 14]]]]) {
+    for (const set of sets) for (const a of set) for (const b of set) for (const view of Object.keys(views)) {
+      if (a < b) assert(Math.hypot(...lab(cb[layer][a], view).map((v, i) => v - lab(cb[layer][b], view)[i])) >= 22, `colorblind ${layer} ${a} and ${b} stay apart in ${view}`);
+    }
+  }
+})();
+
 // Far-reference relaxation must stop and report genuine errors (fixtures in tools/tests/build_errors).
 (function testRelaxationErrors() {
   const dir = path.join(ROOT, 'tools', 'tests', 'build_errors');

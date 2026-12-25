@@ -8,7 +8,7 @@ const path = require('path');
 const { build, resolveTarget, BuildError, formatDiagnostics, rel, hex4, ROOT } = require('./lib/assemble');
 const { runHeadless, parseWatch, readSymbol, toSigned, IDLE_POLLS } = require('./lib/headless');
 const { parseKeys } = require('./lib/keys');
-const { GLYPHS } = require('./lib/display');
+const { GLYPH_PACKS, PALETTES } = require('./lib/display');
 
 const USAGE = `lccgame — LCC+ game toolchain (headless + interactive)
 
@@ -37,16 +37,20 @@ COMMANDS
           --max-frame-steps N budget between two frame boundaries (default 2000000)
           --poke "F:label=v,label+N=v;F2:..."  write memory words before frame F's input
           --clock N           virtual clock start in ms (affects millis-based seeds)
+          --seed N            the first millis read gives N (0-65535), like a versus race on seed N
           --json              machine-readable result
 
   test [targets or dirs...]   Run scenario files (*.test.json). Default: games/, lib/, tools/tests/.
   check                       Build every game + run every test (the integration gate).
-  play <target> [--term-colors]  Interactive, real terminal (for humans, not agents).
-                                 Uses a built-in opaque 24-bit palette by default; --term-colors uses terminal ANSI colors.
+  play <target> [--term-colors] [--glyphs PACK] [--palette NAME]
+                              Interactive, real terminal (for humans, not agents).
+                              Uses a built-in opaque 24-bit palette by default; --term-colors uses terminal ANSI colors.
+                              PACK: cp437 (default), ascii (7-bit), unicode (clearer map symbols).
+                              NAME: default, high-contrast, colorblind.
   new <name> [--modular]      Scaffold games/<name>/ (--modular: game.json + src/ modules).
   api <target> [--lib]        Print every module's ';;' contract lines (public API) — paste
                               into subagent briefs. --lib also includes lib/ routines.
-  glyphs                      Print the code-page-437 glyph table used by 'present'.
+  glyphs [--glyphs PACK]      Print the glyph table used by 'present' (default cp437).
 
 KEY SCRIPTS (one token = one frame of input)
   d        key 'd' this frame          wasd     four keys queued in one frame
@@ -189,6 +193,10 @@ function runOpts(opt, manifest) {
   if (opt['max-steps']) o.maxSteps = parseInt(opt['max-steps'], 10);
   if (opt['max-frame-steps']) o.maxFrameSteps = parseInt(opt['max-frame-steps'], 10);
   if (opt.clock) o.clockStart = parseInt(opt.clock, 10);
+  if (opt.seed !== undefined) {
+    o.seed = Number(opt.seed);
+    if (!Number.isInteger(o.seed) || o.seed < 0 || o.seed > 0xFFFF) die('--seed needs a whole number from 0 to 65535');
+  }
   const size = opt.size || (manifest && manifest.size);
   if (size) {
     const m = String(size).match(/^(\d+)x(\d+)$/);
@@ -369,7 +377,7 @@ function runTests(files, opt) {
       const t0 = Date.now();
       try {
         const exp = sc.expect || {};
-        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, size: sc.size || spec.size, watch: sc.watch, poke: sc.poke }, manifest);
+        const opts = runOpts({ keys: sc.keys, frames: sc.frames, tail: sc.tail, 'max-steps': sc.maxSteps, 'max-frame-steps': sc.maxFrameSteps, clock: sc.clock, seed: sc.seed, size: sc.size || spec.size, watch: sc.watch, poke: sc.poke }, manifest);
         const memFrames = (exp.frames || []).filter(f => f.memory).map(f => f.frame);
         if (memFrames.length) opts.memFrames = new Set(memFrames);
         if (!exp.frames || !exp.frames.length) opts.keepFrameScreens = false;
@@ -453,13 +461,21 @@ function cmdCheck(pos, opt) {
 
 // ---------------------------------------------------------------- play / new / glyphs
 
+// --glyphs / --palette: one of the names in `table`, or undefined when not given.
+function pick(opt, key, table) {
+  const v = opt[key];
+  if (v !== undefined && !Object.keys(table).includes(v)) die(`--${key} needs one of: ${Object.keys(table).join(', ')}`);
+  return v;
+}
+
 function cmdPlay(pos, opt) {
   const b = doBuild(pos[0], opt);
   const out = outPath(b, opt);
   fs.mkdirSync(path.dirname(out), { recursive: true });
   fs.writeFileSync(out, b.bytes);
+  const style = { glyphs: pick(opt, 'glyphs', GLYPH_PACKS), palette: pick(opt, 'palette', PALETTES) };
   if (!process.stdin.isTTY) die('play needs an interactive terminal. Agents: use `run` with --keys instead.');
-  require('./lib/player').play(out, opt['term-colors'] ? { colorMode: 'ansi' } : {});
+  require('./lib/player').play(out, opt['term-colors'] ? { ...style, colorMode: 'ansi' } : style);
 }
 
 function copyDir(src, dst) {
@@ -505,7 +521,8 @@ function cmdApi(pos, opt) {
   }
 }
 
-function cmdGlyphs() {
+function cmdGlyphs(opt) {
+  const GLYPHS = GLYPH_PACKS[pick(opt, 'glyphs', GLYPH_PACKS) || 'cp437'];
   console.log('Glyph codes for `present` cells (low byte). 0 renders as space.');
   for (let row = 0; row < 16; row++) {
     let line = '';
@@ -531,7 +548,7 @@ function main() {
     case 'check': return cmdCheck(pos, opt);
     case 'play': return cmdPlay(pos, opt);
     case 'new': return cmdNew(pos, opt);
-    case 'glyphs': return cmdGlyphs();
+    case 'glyphs': return cmdGlyphs(opt);
     case 'api': return cmdApi(pos, opt);
     case undefined: case 'help': case '-h': case '--help': console.log(USAGE); return;
     default: die(`Unknown command: ${cmd}\n\n${USAGE}`);

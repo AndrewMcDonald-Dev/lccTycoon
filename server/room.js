@@ -15,6 +15,10 @@ const NEED_COLS = 100;
 const HUD_ROW = 31;                   // 1-based terminal row under the 30-row game
 const MAX_ROWS = 200;                 // guests pick their terminal size; bound what we draw
 const MAX_COLS = 500;
+const GLYPHS = Object.keys(display.GLYPH_PACKS), PALETTES = Object.keys(display.PALETTES);
+const next = (list, v) => list[(list.indexOf(v) + 1) % list.length];
+// How a member's terminal is drawn (display.js style): its color mode plus the member's glyph pack and palette.
+const styleOf = m => ({ colorMode: m.conn.colorMode, glyphs: m.glyphs, palette: m.palette });
 const clamp = (v, lo, hi, dflt) => (Number.isInteger(v) && v >= lo ? Math.min(v, hi) : dflt);
 const bigEnough = c => c.rows >= NEED_ROWS && c.cols >= NEED_COLS;
 // Shortened names keep their last character so robot, robot2, robot3 stay apart.
@@ -91,7 +95,8 @@ class Room {
       watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
       typing: null, sent: [], seedBuf: null,   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out; seedBuf: custom seed being typed (null: not typing)
       ballot: false, vote: { chassis: null, mods: 0 },   // ballot: the vote page is open; vote: this member's picks (kept between races)
-      keys: SCHEMES[0] };         // movement key scheme (lobby 'm' cycles; this session only)
+      keys: SCHEMES[0],           // movement key scheme (lobby 'm' cycles; this session only)
+      glyphs: GLYPHS[0], palette: PALETTES[0] };   // lobby 'g' and 'o' cycle them; this session only
     this.members.push(m);
     conn.write('\x1b[?1049h\x1b[?25l');
     if (this.phase === 'countdown') { this.cancelCountdown(); this.syncAutoStart(); }
@@ -154,7 +159,9 @@ class Room {
     if (m.view !== 'lobby') return;             // board / chronicle: only Tab and q do anything
     if (/[sS]/.test(s) && this.phase === 'race' && bigEnough(m.conn)) { this.watchNext(m, 1); return; }
     if (/[tT]/.test(s)) { m.typing = ''; this.requestLobbies(); return; }
-    if (/[mM]/.test(s)) { m.keys = SCHEMES[(SCHEMES.indexOf(m.keys) + 1) % SCHEMES.length]; this.requestLobbies(); return; }
+    if (/[mM]/.test(s)) { m.keys = next(SCHEMES, m.keys); this.requestLobbies(); return; }
+    if (/[gG]/.test(s)) { m.glyphs = next(GLYPHS, m.glyphs); this.requestLobbies(); return; }
+    if (/[oO]/.test(s)) { m.palette = next(PALETTES, m.palette); this.requestLobbies(); return; }
     if (/[vV]/.test(s) && this.phase !== 'race') { m.ballot = true; this.requestLobbies(); return; }
     const taunt = s.match(/[1-9]/);
     if (taunt && T.taunts[taunt[0] - 1]) { this.say(m, T.taunts[taunt[0] - 1]); return; }
@@ -356,7 +363,7 @@ class Room {
       m.shown = null;
       m.game = new RaceGame({
         build: this.build, seed: this.race.seed, race: true, startDepth: sprint, chassis, mods, keys: m.keys,
-        colorMode: m.conn.colorMode, rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
+        ...styleOf(m), rows: m.conn.rows, cols: m.conn.cols, startedAt: this.race.startedAt,
         onOutput: s => m.conn.write(s),
         onExit: (reason, detail) => this.gameExited(m, reason, detail),
         onPresent: addr => this.framePresented(m, addr),
@@ -599,12 +606,12 @@ class Room {
 
   drawSpectatorFrame(m) {
     if (!m.watch || !m.watch.shown) return;
-    this.spectatorWrite(m, () => display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, { colorMode: m.conn.colorMode }));
+    this.spectatorWrite(m, () => display.presentToAnsi(m.watch.shown.snap, 0, m.specPrev, styleOf(m)));
   }
 
   paintSpectator(m) {
     m.specPrev.clear();
-    this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, m.conn.colorMode));
+    this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, styleOf(m)));
     this.drawSpectatorFrame(m);
     this.drawSpectatorHud(m);
   }
@@ -615,10 +622,10 @@ class Room {
   }
 
   drawSpectatorHud(m) {
-    const { rows, cols, colorMode } = m.conn;
+    const { rows, cols } = m.conn, style = styleOf(m);
     if (rows < HUD_ROW || !m.watch) return;
     const width = Math.min(cols, NEED_COLS);
-    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, colorMode)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(colorMode)}`);
+    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(style)}`);
   }
 
   // ---- drawing ----------------------------------------------------------------
@@ -632,18 +639,28 @@ class Room {
   drawLobbies() { for (const m of this.members) if (!m.game && !m.watch) this.drawLobby(m); }
 
   drawLobby(m) {
-    const { rows, cols, colorMode } = m.conn;
+    const { rows, cols } = m.conn, style = styleOf(m);
     const lines = m.view === 'board' ? this.boardLines(m) : m.view === 'chronicle' ? this.chronicleLines(cols - 4) : m.ballot ? this.ballotLines(m) : this.lobbyLines(m);
-    const key = `${rows}x${cols}\n${lines.join('\n')}`;
+    const key = `${rows}x${cols} ${m.glyphs} ${m.palette}\n${lines.join('\n')}`;
     if (key === m.lobbyText) return;
     m.lobbyText = key;
-    const sgr = display.canvasSgr(colorMode);
-    const accent = display.ansiSgr(11, 0, colorMode, ';1');
-    let out = '\x1b[?25l' + display.fillCanvasAnsi(rows, cols, colorMode);
+    const sgr = display.canvasSgr(style);
+    const accent = display.ansiSgr(11, 0, style, ';1');
+    let out = '\x1b[?25l' + display.fillCanvasAnsi(rows, cols, style);
     lines.slice(0, Math.max(1, rows - 1)).forEach((line, i) => {
-      out += `\x1b[${i + 2};3H${i === 0 ? accent : sgr}${line.slice(0, Math.max(0, cols - 4))}`;
+      out += `\x1b[${i + 2};3H${i === 0 ? accent : sgr}${this.tint(line.slice(0, Math.max(0, cols - 4)), m)}`;
     });
     m.conn.write(out + sgr);
+  }
+
+  // The look sample in a lobby line: each run of map symbols between T.sampleMark characters is drawn in its
+  // game color with the viewer's own glyph pack and palette. The marks take no column.
+  tint(line, m) {
+    if (!line.includes(T.sampleMark)) return line;
+    if (m.conn.cols < NEED_COLS) return line.split(T.sampleMark).join('');
+    const style = styleOf(m), pack = display.GLYPH_PACKS[m.glyphs];
+    return line.split(T.sampleMark).map((part, i) => (i === 1
+      ? T.sample.map(([code, fg, bg]) => display.ansiSgr(fg, bg || 0, style) + pack[code]).join('') + display.canvasSgr(style) : part)).join('');
   }
 
   lobbyLines(m) {
@@ -662,7 +679,7 @@ class Room {
     lines.push(T.playersHeader(this.members.length));
     for (const p of this.members) {
       const tag = p.game ? T.racing : p.watch ? T.watching : (p.ready ? T.ready : T.notReady);
-      lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ` ${T.you}  ${T.keyTag(m.keys)}` : ''}`);
+      lines.push(`  ${p === m ? '>' : ' '} ${p.name.padEnd(13)}${tag}${p === m ? ` ${T.you}  ${T.keyTag(m.keys)}  ${T.lookTag(m.glyphs, m.palette)}` : ''}`);
     }
     const keysAt = lines.length;    // the viewer's key map goes under the player list, room permitting
     lines.push('');
@@ -674,7 +691,7 @@ class Room {
     else if (!inRace) lines.push(T.needAll);
     // Post-race table: one header and a row per racer (8 racers still fit in 31 rows).
     const last = this.lastResults && !inRace ? ['', T.lastHeader(this.lastRace), T.resultsHead, ...this.lastResults.map(r => T.resultsRow(r))] : [];
-    const keys = ['', T.keyScheme[m.keys]];
+    const keys = ['', T.keyScheme[m.keys], T.lookLine()];
     const chat = this.chat.length ? ['', ...this.chat.map(c => `  ${T.chatLine(c.name, c.text)}`)] : [];
     const tail = ['', m.typing !== null ? T.chatPrompt(m.typing) : m.seedBuf !== null ? T.seedPrompt(m.seedBuf) : inRace && !m.game ? T.waitingKeys : this.lastRace ? T.lobbyKeysRematch : T.lobbyKeys];
     // Too tall for the window: the key map goes first (the viewer's row still names the scheme), then a blank line,
@@ -775,11 +792,11 @@ class Room {
   }
 
   drawHud(m) {
-    const { rows, cols, colorMode } = m.conn;
+    const { rows, cols } = m.conn, style = styleOf(m);
     if (rows < HUD_ROW) return;
     const width = Math.min(cols, NEED_COLS);
     const text = this.hudText(m, width).padEnd(width);
-    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, colorMode)}${text}${display.canvasSgr(colorMode)}\x1b8`);
+    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${text}${display.canvasSgr(style)}\x1b8`);
   }
 }
 
