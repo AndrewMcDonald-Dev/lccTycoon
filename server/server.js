@@ -103,8 +103,11 @@ function samePassword(given, want) {
   return crypto.timingSafeEqual(a, b);
 }
 
+// What the server keeps of a build: the listing and source maps are tens of MB.
+const served = ({ bytes, symbols, defines }) => ({ bytes, symbols, defines });
+
 function startServer(opts) {
-  const game = opts.build || buildGame();
+  const game = served(opts.build || buildGame());
   const store = opts.store !== undefined ? opts.store : (opts.dataDir ? new Store(opts.dataDir) : null);
   const replays = opts.replays || new Replays(opts.dataDir ? path.join(opts.dataDir, 'replays') : null, opts.replayKeep);
   const room = new Room({ build: game, store, replays, now: opts.now, maxPlayers: opts.maxPlayers || 8, countdownMs: opts.countdownMs, autoStartMs: opts.autoStartMs, endScreenMs: opts.endScreenMs, seed: opts.seed, spectateDelayMs: opts.spectateDelayMs });
