@@ -132,6 +132,8 @@
         .define RK_SWITCH_ON    28      ; FX_SWITCH thrown
         .define RK_HATCH        29      ; T_STAIRS while st_hatch > 0 (sealed; dun_set(stairs, T_STAIRS) refreshes it)
         .define RK_CANISTER     30      ; T_CANISTER
+        .define RK_TERM         32      ; FX_TERM, not yet used
+        .define RK_TERM_OFF     33      ; used or locked
         .define RK_BRK_A        34      ; FX_BREAKER, polarity 0 (must be followed by polarity 1)
         .define RK_BRK_B        35
         .define RK_HAZ          27      ; T_COOLANT..T_GATE -> 36..45
@@ -176,7 +178,7 @@
 ; ---- fixtures: st_fixtures pool (W: dungeon places, player spends charges) ----
 ; One service bay per floor at the center of the first room (st_rooms order) that is
 ; neither the start room nor the stairs room; no RNG, so race floors stay identical.
-        .define MAX_FIXTURES    4
+        .define MAX_FIXTURES    6
         .define FIX_SIZE        4
         .define F_X             0
         .define F_Y             1
@@ -187,6 +189,8 @@
         .define FX_SWITCH       2       ; depth-1 gate switch: 'a' throws it (F_CHARGES 1 → 0); the last one thrown unseals the hatch
         .define SWITCH_COUNT    2       ; gate switches on depth 1 (one per room, not the start/stairs/bay room)
         .define FX_BREAKER      3       ; power breaker: 'a' flips the floor's circuit, any number of times (F_CHARGES stays 1)
+        .define FX_TERM         4       ; hacking terminal: 'a' opens MODE_TERMINAL; one try (F_CHARGES TERM_CHARGES → 0)
+        .define TERM_CHARGES    1
 ; power circuit (dun_place_circuit, dun_toggle_circuit): up to CIRC_MAX cells, st_circ_pol
 ; 0: shortcut gate sealed, strip dead; 1: gate open, strip live
         .define CIRC_MAX        16      ; st_circ_cells: gate cells (<= CIRC_GATE_MAX) + strip cells (<= ROOM_MAX_H)
@@ -194,6 +198,14 @@
         .define CIRC_GAIN_MIN   10      ; it must join tiles at least this many steps apart (distance from the start)
         .define CIRC_X_STRIP    5       ; T_CONDUIT_OFF ^ T_CONDUIT
         .define CIRC_X_GATE     29      ; T_GATE ^ T_GATE_OPEN
+; terminals (dun_place_terminals): 1 or 2 per floor above START_DEPTH, no RNG; hack odds % =
+; HACK_BASE + HACK_DEPTH x depth + st_hack, at most HACK_MAX
+        .define HACK_BASE       45
+        .define HACK_DEPTH      4
+        .define HACK_MAX        95
+        .define HACK_ALARM      40      ; + st_alarm (x st_alarm_mult) when a hack fails
+        .define HACK_PURGE      150     ; - st_alarm on an alarm purge (not below 0)
+        .define SPOOF_ACTIONS   20      ; Watcher actions (100 TU each) a spoof lasts; damage ends it
         .define BAY_CHARGES     1
         .define BAY_MULT        2       ; bay repair = BAY_MULT x the part's recycle value, capped at missing integrity
 
@@ -315,9 +327,10 @@
         .define PV_AIM          9       ; st_acc_bonus
         .define PV_SHIELD       10      ; st_shield
         .define PV_SALV         11      ; st_salvage
-        .define PV_ARMOR        12      ; armor P_U_VALUE of the part itself
-        .define PV_REPAIR       13      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
-        .define PV_COUNT        14
+        .define PV_HACK         12      ; st_hack
+        .define PV_ARMOR        13      ; armor P_U_VALUE of the part itself
+        .define PV_REPAIR       14      ; self-repair: +1 gained/faster, -1 lost/slower, 0 same
+        .define PV_COUNT        15
 ; part kinds
         .define PK_NONE         0
         .define PK_PROP         1
@@ -326,7 +339,7 @@
         .define PK_UTIL         4
 ; catalog record (static table prt_catalog in parts.ap), id 1..PART_COUNT
         .define PART_NONE       0
-        .define PART_COUNT      32
+        .define PART_COUNT      33
         .define PART_SIZE       16
         .define PART_SHIFT      4
         .define P_KIND          0       ; PK_*
@@ -373,6 +386,7 @@
         .define UT_TARGET       4
         .define UT_SHIELD       5       ; P_U_VALUE = max damage absorbed per hit, SHIELD_COST energy per point
         .define UT_SALVAGE      6       ; P_U_VALUE = + drop chance % on destroyed robots
+        .define UT_HACK         7       ; P_U_VALUE = + terminal hack odds % (best attached one counts)
 ; weapon on-hit effects (P_W_FX)
         .define WFX_NONE        0
         .define WFX_STUN        1       ; a hit that leaves the robot alive delays its E_NEXT by STUN_TU (once per robot action)
@@ -415,9 +429,10 @@
         .define PT_LANCE_ARRAY  30      ; weapon, tier 3, WFX_PIERCE
         .define PT_SHOCK_BATON  31      ; weapon melee, tier 1, WFX_EMP
         .define PT_ARC_DISRUPT  32      ; weapon, tier 2, WFX_EMP
-        .define PT_SCRAP        33      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
+        .define PT_SIGNAL_TAP   33      ; utility, tier 1, UT_HACK
+        .define PT_SCRAP        34      ; broken scrap: PK_NONE, tier 0, recycle/bay only; id > PART_COUNT so
                                         ;   random loot never picks it; prt_info accepts 1..PART_ID_MAX
-        .define PART_ID_MAX     33
+        .define PART_ID_MAX     34
         .define SCRAP_DROP_HP   1       ; integrity of the broken scrap a destroyed attached part drops
 ; barrier / salvage / recycling
         .define SHIELD_COST     2       ; energy per damage point a barrier absorbs
@@ -516,7 +531,8 @@
         .define E_SX            11      ; guardian: center of the marked strike zone
         .define E_SY            12
         .define E_STRIKE        13      ; guardian: 1 = a strike zone is marked and lands on its next action
-        .define E_SPARE         14      ; 14..15 free
+        .define E_SPOOF         14      ; EF_SPOOF: actions left
+        .define E_SPARE         15      ; free
 ; enemy states / flags
         .define ES_IDLE         0       ; wander
         .define ES_HUNT         1       ; chase / attack toward E_TX,E_TY
@@ -528,6 +544,7 @@
         .define EF_REINF        16      ; reinforcement-wave robot: destroying it gives no kill credit and no drop
         .define EF_ALARMED      32      ; Watcher: already raised ALARM_WATCHER (once per Watcher)
         .define EF_ELITE        64      ; elite robot: max hp ET_HP + ET_HP/2 (act_max_hp), always drops, A_ELITE_BG
+        .define EF_SPOOF        128     ; Watcher spoofed from a terminal: neither sees nor fires for E_SPOOF actions
         .define ELITE_SALT      474      ; elite hash salt; 474 (searched 0..999) leaves the recorded qa1/qa2 replays without a fight against an elite
         .define ELITE_PCT       4       ; elite chance % for a floor hostile = ELITE_PCT + (START_DEPTH - depth): 4% at 10 .. 13% at 1
         .define ALERT_TURNS     12      ; E_ALERT on sighting
@@ -639,7 +656,8 @@
         .define MODE_HELP2      16      ; help overlay page 2 (robots and parts), '?' → MODE_HELP3, any other key closes
         .define MODE_BRACE      17      ; 'p': pick occupied slot 1-8 to take the next post-barrier hit (st_brace_slot)
         .define MODE_HELP3      18      ; help overlay page 3 (part modifiers and floor systems), any key closes
-        .define MODE_LAST       18      ; highest MODE_* (table bounds)
+        .define MODE_TERMINAL   19      ; 'a' on a terminal: 1 map scan, 2 purge alarm, 3 vault override, 4 spoof Watcher, Esc leaves
+        .define MODE_LAST       19      ; highest MODE_* (table bounds)
 ; st_auto: multi-turn automatic action in progress (W: player). One step per frame;
 ; any key, a visible hostile robot or a new message stops it.
         .define AUTO_NONE       0
@@ -754,6 +772,9 @@
         .define GL_BREAKER      159     ; ƒ
         .define A_BRK_A         FG_BYELLOW
         .define A_BRK_B         FG_BGREEN
+        .define GL_TERM         127     ; ⌂ terminal
+        .define A_TERM          FG_BCYAN
+        .define A_TERM_OFF      FG_GRAY
         .define A_FLOOR         FG_WHITE        ; visible tiles
         .define A_WALL          FG_BWHITE
         .define A_DOOR          FG_YELLOW

@@ -33,6 +33,7 @@
 ;   MODE_BAY_SLOT 1-8 pick a damaged attached part (st_bay_slot), Esc cancels
 ;   MODE_BAY_PART 1-4 feed that carried part to the bay to repair it, Esc cancels
 ;   MODE_DECK   1 Supply Deck / 2 Relay Deck: climb there; Esc stays, other keys and whole CSI sequences ignored
+;   MODE_TERMINAL 1 map scan, 2 purge alarm, 3 vault override, 4 spoof Watcher (ply_hack); Esc leaves
 ; Every action adds its TU cost to st_ply_next (ply_spend); main_turn then
 ; lets the world catch up. At most one action per frame: ply_handle stops
 ; draining after an action, so later keys wait for the next frame.
@@ -56,6 +57,8 @@
 ;;                   the item is picked up instead (ply_pickup: + TIME_PICKUP). Blocked → PR_NONE, no time.
 ;; ply_hz_moved      ()            -> r0=extra TU  floor hazards after a step from (ply_mv_ox, ply_mv_oy): collapse, magnet pull, coolant, conduit damage
 ;; ply_breaker       ()            -> r0=PR_*  'a' on FX_BREAKER: refused while a robot stands in the open gate, else dun_toggle_circuit, shock robots on the live strip, TIME_WAIT
+;; ply_hack_odds     ()            -> r0=hack chance % here (HACK_BASE + HACK_DEPTH x depth + st_hack, <= HACK_MAX)
+;; ply_hack          r0=option 0-3 -> r0=PR_*  MODE_TERMINAL: spend the terminal's one try; success acts, failure adds HACK_ALARM. TIME_WAIT; nothing to act on → message, PR_NONE
 ;; ply_spend         r0=TU         -> -        st_ply_next += TU (the action's cost)
 ;; ply_pickup        ()            -> r0=PR_*  item on the player's tile → prt_inv_add, itm_remove, st_stat_salvaged++, message, TIME_PICKUP; nothing / inventory full → message, PR_NONE
 ;; ply_equip         r0=inv index  -> r0=PR_*  prt_attach; attached → message, TIME_SWAP; empty entry or unattachable PT_SCRAP → message, PR_NONE
@@ -376,6 +379,10 @@ ply_k_bay_part:
 ply_k_deck:
         mov r2, 2               ; 1 Supply, 2 Relay
         lea r3, ply_deck
+        br ply_k_digit
+ply_k_terminal:
+        mov r2, 4
+        lea r3, ply_hack
         br ply_k_digit
 ply_k_toggle:
         mov r2, NUM_WEAP
@@ -1582,6 +1589,9 @@ ply_mv_item:
         lea r0, ply_s_sw_here
         cmp r1, FX_SWITCH
         brz ply_mv_fixmsg
+        lea r0, ply_s_term_here
+        cmp r1, FX_TERM
+        brz ply_mv_fixmsg
         lea r0, ply_s_brk_here
 ply_mv_fixmsg:
         bl ui_pmsg
@@ -1823,6 +1833,195 @@ ply_bk_ret:
         pop r3
         pop r2
         pop r1
+        ret
+        .pool
+; ---- terminals (FX_TERM) ----------------------------------------------------
+; ply_hack_odds () -> r0 = chance % of a hack at st_depth with the attached Signal Tap
+ply_hack_odds:
+        push r1
+        ld r0, st_depth
+        mov r1, HACK_DEPTH
+        mul r0, r1
+        mov r1, HACK_BASE
+        add r0, r0, r1
+        ld r1, st_hack
+        add r0, r0, r1
+        mov r1, HACK_MAX
+        cmp r0, r1
+        brlt ply_ho_ret
+        mov r0, r1
+ply_ho_ret:
+        pop r1
+        ret
+
+; ply_hack (r0 = option 0-3, MODE_TERMINAL) -> r0=PR_*. A command with nothing to act on is refused
+; and costs nothing; otherwise the terminal's one try is spent, win or lose.
+ply_hack:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        mov r4, r0              ; option
+        mov r3, -1              ; its target: vault room or Watcher index
+        cmp r4, 1
+        brlt ply_hk_roll
+        brgt ply_hk_chk34
+        ld r0, st_alarm
+        cmp r0, 0
+        brp ply_hk_roll
+        lea r0, ply_s_hk_quiet
+        br ply_hk_fail
+ply_hk_chk34:
+        cmp r4, 2
+        brgt ply_hk_chk4
+        lea r1, st_specials
+        ldr r0, r1, SP_KIND
+        ldr r3, r1, SP_ROOM
+        cmp r0, SK_VAULT        ; only record 0 is ever a vault
+        bre ply_hk_roll
+        lea r0, ply_s_hk_novault
+        br ply_hk_fail
+ply_hk_chk4:
+        bl act_near_watcher
+        mov r3, r0
+        cmp r3, -1
+        brnz ply_hk_roll
+        lea r0, ply_s_hk_nowatch
+ply_hk_fail:
+        bl ply_fail_msg
+        br ply_hk_ret
+ply_hk_roll:
+        ld r0, st_px
+        ld r1, st_py
+        bl dun_fix_at
+        mov r2, 0
+        str r2, r0, F_CHARGES
+        ld r0, st_px
+        mov r2, T_FIXTURE
+        bl dun_set              ; used look
+        bl ply_hack_odds
+        mov r2, r0
+        mov r0, 1
+        mov r1, 100
+        bl rng_range
+        cmp r0, r2
+        brgt ply_hk_lost
+        cmp r4, 1
+        brlt ply_hk_scan
+        bre ply_hk_purge
+        cmp r4, 2
+        bre ply_hk_vault
+        mov r0, r3
+        bl act_spoof
+        lea r0, ply_s_hk_spoof
+        br ply_hk_won
+ply_hk_scan:
+        bl fov_reveal
+        lea r0, ply_s_hk_scan
+        br ply_hk_won
+ply_hk_purge:
+        ld r0, st_alarm
+        mov r1, HACK_PURGE
+        sub r0, r0, r1
+        brp ply_hk_pset
+        mov r0, 0
+ply_hk_pset:
+        st r0, st_alarm
+        lea r0, ply_s_hk_purge
+        br ply_hk_won
+ply_hk_vault:
+        bl ply_hk_open
+        lea r0, ply_s_hk_vault
+ply_hk_won:
+        bl ui_pmsg
+        mov r0, A_GOOD>>8
+        br ply_hk_done
+ply_hk_lost:
+        mov r0, HACK_ALARM
+        ld r1, st_alarm_mult
+        mul r0, r1
+        ld r1, st_alarm
+        add r0, r0, r1
+        st r0, st_alarm
+        lea r0, ply_s_hk_lost
+        bl ui_pmsg
+        mov r0, A_BAD>>8
+ply_hk_done:
+        sll r0, 8
+        bl ui_msg_attr
+        mov r0, TIME_WAIT
+        bl ply_act
+ply_hk_ret:
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+
+; internal: (r3 = vault room index): open its door, map the room and its walls, spoof the Watchers inside.
+; Clobbers r0-r4.
+ply_hk_open:
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 4
+        lea r4, st_rooms
+        sll r3, ROOM_SHIFT
+        add r4, r4, r3
+        ldr r0, r4, RM_X
+        sub r1, r0, 1
+        str r1, fp, -1          ; x0 (wall)
+        ldr r1, r4, RM_W
+        add r0, r0, r1
+        str r0, fp, -2          ; x1 (wall)
+        ldr r1, r4, RM_Y
+        ldr r2, r4, RM_H
+        add r2, r2, r1
+        str r2, fp, -3          ; y1 (wall)
+        sub r1, r1, 1
+ply_ho_row:
+        ldr r4, fp, -1
+ply_ho_col:
+        mov r0, r4
+        bl fov_mark_known
+        mov r0, r4
+        bl dun_get
+        cmp r0, T_DOOR
+        brnz ply_ho_bot
+        mov r0, r4
+        mov r2, T_DOOR_OPEN
+        bl dun_set
+ply_ho_bot:
+        mov r0, r4
+        bl act_at
+        cmp r0, 0
+        brn ply_ho_next
+        mov r3, r0
+        sll r3, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r3, r3, r2
+        ldr r2, r3, E_TYPE
+        cmp r2, EN_WATCHER
+        brnz ply_ho_next
+        bl act_spoof
+ply_ho_next:
+        add r4, r4, 1
+        ldr r2, fp, -2
+        cmp r4, r2
+        brgt ply_ho_eol
+        br ply_ho_col
+ply_ho_eol:
+        add r1, r1, 1
+        ldr r2, fp, -3
+        cmp r1, r2
+        brgt ply_ho_out
+        br ply_ho_row
+ply_ho_out:
+        mov sp, fp
+        pop fp
+        pop lr
         ret
         .pool
 ; ---- action time cost -------------------------------------------------------
@@ -2471,6 +2670,8 @@ ply_bay_start:
         bre ply_bs_switch
         cmp r1, FX_BREAKER
         bre ply_bs_breaker
+        cmp r1, FX_TERM
+        bre ply_bs_term
         cmp r1, FX_BAY
         brnz ply_bs_none
         ldr r1, r0, F_CHARGES
@@ -2539,6 +2740,23 @@ ply_bs_sw_act:
         mov r0, TIME_WAIT
         bl ply_act
         br ply_bs_ret
+ply_bs_term:
+        ldr r1, r0, F_CHARGES
+        cmp r1, 0
+        brz ply_bs_term_off
+        mov r1, MODE_TERMINAL
+        st r1, st_mode
+        lea r0, ply_s_term_odds
+        bl ui_pmsg
+        bl ply_hack_odds
+        bl ui_msg_addn
+        lea r0, ply_s_term_odds2
+        bl ui_pmsg_add
+        mov r0, PR_NONE
+        br ply_bs_ret
+ply_bs_term_off:
+        lea r0, ply_s_term_off
+        br ply_bs_fail
 ply_bs_breaker:
         bl ply_breaker
         br ply_bs_ret
@@ -2668,6 +2886,7 @@ ply_mode_jt:
         .word ply_k_help2       ; MODE_HELP2
         .word ply_k_brace       ; MODE_BRACE
         .word ply_k_cancel      ; MODE_HELP3
+        .word ply_k_terminal    ; MODE_TERMINAL
 
 ply_arr_tbl:
         .word 0                 ; 65 KEY_ARR_UP
@@ -2786,6 +3005,18 @@ ply_s_brk_here:     .pstring "Power breaker here. Press a to reroute the floor."
 ply_s_brk_a:        .pstring "Route A: shortcut gate sealed, power strip dead."
 ply_s_brk_b:        .pstring "Route B: shortcut gate open, power strip LIVE."
 ply_s_brk_jam:      .pstring "Something is standing in the shortcut gate."
+ply_s_term_here:    .pstring "Terminal here. Press a to hack it."
+ply_s_term_odds:    .pstring "Terminal: "
+ply_s_term_odds2:   .pstring "% odds, one try. Failure raises the alarm."
+ply_s_term_off:     .pstring "This terminal is locked."
+ply_s_hk_quiet:     .pstring "The alarm is already silent."
+ply_s_hk_novault:   .pstring "No vault on this floor."
+ply_s_hk_nowatch:   .pstring "No Watcher left to spoof."
+ply_s_hk_scan:      .pstring "Hacked: floor plan downloaded."
+ply_s_hk_purge:     .pstring "Hacked: alarm purged."
+ply_s_hk_vault:     .pstring "Hacked: vault unlocked, its Watcher spoofed."
+ply_s_hk_spoof:     .pstring "Hacked: the nearest Watcher is spoofed."
+ply_s_hk_lost:      .pstring "Hack failed: terminal locked, alarm raised."
 ply_s_conduit:      .pstring "Live conduit ahead."
 ply_s_conduit_n:    .string "Live conduit"
 ply_s_grate:        .pstring "The grating collapses behind you."

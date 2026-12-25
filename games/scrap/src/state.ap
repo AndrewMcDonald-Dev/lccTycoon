@@ -120,6 +120,7 @@ st_alarm_mult:  .word 1             ; every alarm gain is multiplied by this (2 
 st_circ_pol:    .word 0             ; power circuit polarity (defs.ap CIRC_*) — W: dungeon
 st_circ_n:      .word 0             ; cells in st_circ_cells, 0 = no circuit on this floor — W: dungeon
 st_circ_cells:  .zero CIRC_MAX      ; map indices: gate cells, then strip cells — W: dungeon
+st_hack:        .word 0             ; best attached UT_HACK P_U_VALUE (+ hack odds %), 0 none — W: prt_recalc
 
 st_rooms:       .zero MAX_ROOMS*ROOM_SIZE ; RM_* records — W: dungeon
 

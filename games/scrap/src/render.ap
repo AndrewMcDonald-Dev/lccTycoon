@@ -16,7 +16,7 @@
 ;          are then drawn over
 ;   cone   in MODE_LOOK on a visible robot (act_at the cursor): A_SIGHT_BG on the visible walkable tiles within its
 ;          ET_SIGHT with fov_los (where it would see you) that the threat layer left untinted
-;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned robots (EF_STUNNED),
+;   enemies on visible tiles: ET_CELL of the type, A_ELITE_BG for elites (EF_ELITE), A_STUN_BG for stunned and spoofed robots (EF_STUNNED, EF_SPOOF),
 ;          A_ARMED_BG for armed Sappers
 ;   player GL_PLAYER | A_PLAYER (A_PLAYER_OC while st_overclock), keeping the tile's threat / sight bg
 ;   zones  A_STRIKE_BG on visible tiles within GUARD_RADIUS of each guardian's marked strike (E_STRIKE);
@@ -365,8 +365,9 @@ ren_en_elite:
         ld r0, ren_bg_elite
         or r2, r0
 ren_en_stun:
-        ldr r0, r4, E_FLAGS
-        and r0, r0, EF_STUNNED
+        ldr lr, r4, E_FLAGS     ; lr is saved: free between calls
+        mov r0, EF_STUNNED|EF_SPOOF
+        and r0, r0, lr
         brz ren_en_arm
         ld r0, ren_m_nobg
         and r2, r2, r0
@@ -1069,8 +1070,8 @@ ren_tbl_slag:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
@@ -1133,8 +1134,8 @@ ren_tbl_slag:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
-        .word G_SPACE                   ; mem RK 32 unused
-        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_TERM|A_MEMORY          ; mem RK 32 RK_TERM
+        .word GL_TERM|A_MEMORY          ; mem RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
         .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
         .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
@@ -1197,8 +1198,8 @@ ren_tbl_slag:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
@@ -1329,8 +1330,8 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
@@ -1393,8 +1394,8 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
-        .word G_SPACE                   ; mem RK 32 unused
-        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_TERM|A_MEMORY          ; mem RK 32 RK_TERM
+        .word GL_TERM|A_MEMORY          ; mem RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
         .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
         .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
@@ -1457,8 +1458,8 @@ ren_tbl_conduit:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
@@ -1589,8 +1590,8 @@ ren_tbl_intake:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT
@@ -1653,8 +1654,8 @@ ren_tbl_intake:
         .word GL_STAIRS|A_MEMORY        ; mem RK 29 RK_HATCH
         .word GL_CANISTER|A_MEMORY      ; mem RK 30 RK_CANISTER
         .word G_SPACE                   ; mem RK 31 unused
-        .word G_SPACE                   ; mem RK 32 unused
-        .word G_SPACE                   ; mem RK 33 unused
+        .word GL_TERM|A_MEMORY          ; mem RK 32 RK_TERM
+        .word GL_TERM|A_MEMORY          ; mem RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_MEMORY       ; mem RK 34 breaker, Route A
         .word GL_BREAKER|A_MEMORY       ; mem RK 35 breaker, Route B
         .word GL_COOLANT|A_MEMORY       ; mem RK 36 T_COOLANT
@@ -1717,8 +1718,8 @@ ren_tbl_intake:
         .word GL_STAIRS|A_HATCH         ; vis RK 29 RK_HATCH
         .word GL_CANISTER|A_CANISTER    ; vis RK 30 RK_CANISTER
         .word G_SPACE                   ; vis RK 31 unused
-        .word G_SPACE                   ; vis RK 32 unused
-        .word G_SPACE                   ; vis RK 33 unused
+        .word GL_TERM|A_TERM            ; vis RK 32 RK_TERM
+        .word GL_TERM|A_TERM_OFF        ; vis RK 33 RK_TERM_OFF
         .word GL_BREAKER|A_BRK_A        ; vis RK 34 breaker, Route A
         .word GL_BREAKER|A_BRK_B        ; vis RK 35 breaker, Route B
         .word GL_COOLANT|A_COOLANT      ; vis RK 36 T_COOLANT

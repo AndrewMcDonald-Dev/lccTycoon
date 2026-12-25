@@ -46,6 +46,9 @@
 ;; act_hz_moved     r0=index r1=old x r2=old y -> r0=1 if destroyed, else 0. Floor hazards after its E_X/E_Y changed: collapse left grating, magnet pull, coolant delay, conduit damage
 ;; act_kill         r0=index            -> -        free the record (combat calls it after drops) and, if it held a robot, record a wreck at its (E_X, E_Y) in the st_wrecks ring (oldest overwritten)
 ;; act_alert        r0=index            -> -        alert a living enemy to (st_px,st_py): E_TX=st_px, E_TY=st_py, E_ALERT=ALERT_TURNS; if ES_IDLE switch to ES_HUNT (AI_WORKER → ES_FLEE)
+;; act_spoof        r0=index            -> -        Watcher: EF_SPOOF for SPOOF_ACTIONS of its actions (blind, no attack, ES_IDLE)
+;; act_unspoof      r0=index            -> -        end a spoof early (act_alert does: a hit wakes it), message if visible
+;; act_near_watcher ()                  -> r0=index of the Watcher nearest to the player that is not spoofed, -1 none
 ;; act_next_visible r0=from r1=dir      -> r0=index of the next enemy (any type) on a fov_visible tile after index `from` in pool order (r1 = +1 / -1, wrapping); from = -1 →
 ;;                   the nearest visible enemy (preferring hostile over AI_WORKER); -1 if none visible
 ;; act_visible_enemy r0=index           -> r0=address of a living visible enemy record, 0 otherwise
@@ -227,6 +230,7 @@ act_alert:
         mov r1, MAX_ENEMIES-1
         cmp r0, r1
         brgt act_al_done
+        bl act_unspoof          ; being hit ends a spoof
         sll r0, ENEMY_SHIFT
         ld r2, act_p_enemies1
         add r2, r2, r0
@@ -1973,6 +1977,21 @@ act_th_ret_top:
         ret
 act_th_ok:
         st r0, act_th_tptr
+        ld r4, act_th_eptr
+        ldr r0, r4, E_FLAGS
+        mov r1, EF_SPOOF
+        and r0, r0, r1
+        brz act_th_nospoof
+        mov r0, TIME_WAIT
+        st r0, act_th_cost
+        ldr r0, r4, E_SPOOF
+        sub r0, r0, 1
+        str r0, r4, E_SPOOF
+        brp act_th_apply_cost
+        ld r0, act_th_idx
+        bl act_unspoof
+        br act_th_apply_cost
+act_th_nospoof:
 
         ; Cache enemy position & Chebyshev distance to player
         ld r4, act_th_eptr
@@ -2394,6 +2413,122 @@ act_th_ret:
         ret
         .pool
 
+; act_spoof r0=index -> - : a Watcher goes idle and blind for SPOOF_ACTIONS of its actions.
+act_spoof:
+        push r0
+        push r1
+        push r2
+        sll r0, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r2, r2, r0
+        ldr r0, r2, E_FLAGS
+        mov r1, EF_SPOOF
+        or r0, r1
+        str r0, r2, E_FLAGS
+        mov r0, SPOOF_ACTIONS
+        str r0, r2, E_SPOOF
+        mov r0, ES_IDLE
+        str r0, r2, E_STATE
+        mov r0, 0
+        str r0, r2, E_ALERT
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; act_unspoof r0=index -> - : end a spoof, if any; say so if the player can see it.
+act_unspoof:
+        push r0
+        push r1
+        push r2
+        push r3
+        push lr
+        sll r0, ENEMY_SHIFT
+        lea r2, st_enemies
+        add r2, r2, r0
+        ldr r0, r2, E_FLAGS
+        mov r1, EF_SPOOF
+        and r3, r0, r1
+        brz act_us_ret
+        xor r0, r1
+        str r0, r2, E_FLAGS
+        ldr r0, r2, E_X
+        ldr r1, r2, E_Y
+        bl fov_visible
+        cmp r0, 0
+        brz act_us_ret
+        ldr r0, r2, E_TYPE
+        bl act_type_info
+        ldr r0, r0, ET_NAME
+        bl ui_msg
+        lea r0, act_s_unspoof
+        bl ui_msg_add
+        mov r0, A_WARN>>8
+        sll r0, 8
+        bl ui_msg_attr
+act_us_ret:
+        pop lr
+        pop r3
+        pop r2
+        pop r1
+        pop r0
+        ret
+
+; act_near_watcher () -> r0=index of the nearest Watcher not spoofed yet, -1 none.
+act_near_watcher:
+        push r1
+        push r2
+        push r3
+        push r4
+        push lr
+        push fp
+        mov fp, sp
+        sub sp, sp, 2
+        mov r0, -1
+        str r0, fp, -1          ; best index
+        mov r0, 255
+        str r0, fp, -2          ; its distance
+        lea r4, st_enemies
+        mov r3, 0
+act_nw_lp:
+        ldr r0, r4, E_TYPE
+        cmp r0, EN_WATCHER
+        brnz act_nw_next
+        ldr r0, r4, E_FLAGS
+        mov r1, EF_SPOOF
+        and r0, r0, r1
+        brnz act_nw_next
+        push r3
+        ldr r0, r4, E_X
+        ldr r1, r4, E_Y
+        ld r2, st_px
+        ld r3, st_py
+        bl dun_dist
+        pop r3
+        ldr r1, fp, -2
+        cmp r0, r1
+        brlt act_nw_best
+        br act_nw_next
+act_nw_best:
+        str r0, fp, -2
+        str r3, fp, -1
+act_nw_next:
+        mov r0, ENEMY_SIZE
+        add r4, r4, r0
+        add r3, r3, 1
+        mov r0, MAX_ENEMIES
+        cmp r3, r0
+        brlt act_nw_lp
+        ldr r0, fp, -1
+        mov sp, fp
+        pop fp
+        pop lr
+        pop r4
+        pop r3
+        pop r2
+        pop r1
+        ret
+        .pool
 ; act_repair r0=index -> r0=index of the robot repaired, -1 none. The first robot in pool
 ; order (not the actor) within Chebyshev distance 1 of the actor whose E_HP < act_max_hp gains
 ; TINKER_REPAIR hp, capped at act_max_hp. Posts "<actor> repairs <target>." (A_WARN) when the
@@ -3897,6 +4032,7 @@ act_s_adds:      .string "Hatch Warden deploys Flits!"
 act_s_unseal:    .string "Surface hatch unsealed! Climb < to escape!"
 act_s_none:      .string "?"
 act_s_spotted:   .string " spotted."
+act_s_unspoof:   .string " comes back online."
 act_s_repairs:   .string " repairs "
 act_s_dot:       .string "."
 act_s_zap:       .string " is shocked for "
