@@ -480,6 +480,23 @@ test('a join that cancels an all-ready countdown starts a full auto-start wait',
   } finally { room.close(); }
 });
 
+test('nothing is sent while nothing changes, and the rival line follows a screen that was wiped', async () => {
+  const room = new Room({ build: game, countdownMs: 0, endScreenMs: 0, seed: () => 7, now: () => 1e6 });   // the race clock stands still
+  const outs = ['', ''];
+  const ms = outs.map((_, i) => room.join({ name: `p${i}`, rows: 31, cols: 100, write(s) { outs[i] += s; }, close() {} }));
+  try {
+    for (const m of ms) room.input(m, Buffer.from('\r'));
+    await until(() => ms.every(m => m.game && m.game.stats().state === GAME.PLAY));
+    await wait(1200);
+    outs.fill('');
+    await wait(1200);
+    assert.deepStrictEqual(outs, ['', ''], 'an idle race writes nothing');
+    room.resize(ms[0], 31, 110);
+    await until(() => outs[0].includes("\x1b[31;1H"));
+    assert.strictEqual(outs[1], '');
+  } finally { room.close(); }
+});
+
 test('the chronicle can name every robot type, including both guardians', async () => {
   const g = runGame(77);
   try {

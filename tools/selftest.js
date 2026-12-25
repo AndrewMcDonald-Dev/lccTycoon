@@ -411,6 +411,106 @@ far_data: .word 42
   }
 })();
 
+// The instructions the build inserts (register lists, far loads and stores) do what the source says, hot or cold.
+(function testInsertedInstructions() {
+  const dir = fs.mkdtempSync(path.join(require('os').tmpdir(), 'lcc-inserted-'));
+  const tmp = path.join(dir, 'inserted.ap');
+  fs.writeFileSync(tmp, [
+    '        .lccplus',
+    '        .start main',
+    '        .include "util.ap"',
+    'main:   mov r0, 1',
+    '        mov r1, 2',
+    '        mov r2, 3',
+    '        mov r3, 4',
+    '        lea r4, 0x4E20',          // a constant no mov can hold
+    'loop:   bl sub1',
+    '        ld r0, count',            // far
+    '        add r0, r0, 1',
+    '        st r0, count',
+    '        mov r1, 150',
+    '        cmp r0, r1',
+    '        brnz skip',
+    '        ld r0, patch',            // far store into compiled code: sub1 adds 2 from now on
+    '        st r0, step',
+    'skip:   mov r0, 1',
+    '        mov r1, 2',
+    '        sub r4, r4, 1',
+    '        ld r3, last',
+    '        cmp r4, r3',
+    '        mov r3, 4',
+    '        brnz loop',
+    '        st r2, kept',
+    '        mov r0, 9',
+    '        mov r1, 7',
+    '        bl util_min',
+    '        st r0, least',
+    '        halt',
+    'last:   .word 0x4E20-300',
+    'sub1:   push r0', '        push r2', '        push r4', '        push lr',
+    '        mov r0, 0', '        mov r4, 0', '        mov lr, 0',
+    '        ld r2, total',
+    'step:   add r2, r2, 1',
+    '        st r2, total',
+    '        pop lr', '        pop r4', '        pop r2', '        pop r0',
+    '        ret',
+    '        push r1', '        push r0',   // not in list order: stays two pushes
+    '        .zero 600',
+    'count:  .word 0', 'total:  .word 0', 'kept:   .word 0', 'least:  .word 0',
+    'patch:  add r2, r2, 2',
+  ].join('\n'));
+  try {
+    const b = build(tmp), at = l => b.symbols[l], text = b.listing.map(l => l.text).join('\n');
+    for (const mn of ['pushm 53', 'retm 53', 'farld r0', 'farst r0']) assert(text.includes(mn), `the build inserts ${mn}`);
+    assert(at('util_min') !== undefined && at('util_max') === undefined, 'only the library routines in use are assembled');
+    const fast = runHeadless(b, { batches: [], rows: 24, cols: 80 }), slow = runHeadless(b, { batches: [], rows: 24, cols: 80, slow: true });
+    for (const r of [fast, slow]) {
+      assert.strictEqual(r.status, 'halted');
+      assert.deepStrictEqual(['count', 'total', 'kept', 'least'].map(l => r.mem[at(l)]), [300, 150 + 300, 3, 7]);
+    }
+    assert.strictEqual(fast.steps, slow.steps);
+    assert.deepStrictEqual(Array.from(fast.mem), Array.from(slow.mem));
+    console.log('ok   inserted register lists, far loads and stores, pooled constants and library pruning');
+  } finally {
+    fs.rmSync(dir, { recursive: true, force: true });
+  }
+})();
+
+// Frames drawn as changes on top of each other look like the same frames drawn whole, in every color mode.
+(function testPresentDiffs() {
+  const ROWS = 6, COLS = 20;
+  const apply = (screen, out) => {
+    let row = 0, col = 0;
+    for (const m of out.matchAll(/\x1b\[(\d+);(\d+)H|\x1b\[([\d;]*)m|([^\x1b])/gu)) {
+      if (m[1]) { row = m[1] - 1; col = m[2] - 1; }
+      else if (m[3] !== undefined) {
+        const p = m[3].split(';').map(Number);
+        for (let i = 0; i < p.length; i++) {
+          if (p[i] === 38 || p[i] === 48) { const n = p[i + 1] === 2 ? 5 : 3; screen[p[i] === 38 ? 'fg' : 'bg'] = p.slice(i, i + n).join(';'); i += n - 1; }
+          else if (p[i] >= 40 && p[i] < 50 || p[i] >= 100) screen.bg = p[i];
+          else if (p[i] >= 30) screen.fg = p[i];
+          else if (p[i] === 0) { screen.fg = 'default'; screen.bg = 'default'; }
+          else assert.fail(`unexpected SGR ${m[3]}`);
+        }
+      } else screen.cells[row * COLS + col++] = m[4] === ' ' ? ` ${screen.bg}` : `${m[4]} ${screen.fg} ${screen.bg}`;
+    }
+    return screen.cells;
+  };
+  let seed = 7;
+  const rnd = n => (seed = (seed * 1103515245 + 12345) & 0x7fffffff, (seed >> 8) % n);
+  for (const colorMode of ['truecolor', '256', 'ansi']) {
+    const mem = new Uint16Array(4 + ROWS * COLS).fill(32);
+    mem.set([COLS, ROWS, 0, 0]);
+    const drawn = new display.DrawnCells(), screen = { cells: [] };
+    for (let frame = 0; frame < 300; frame++) {
+      for (let k = rnd(12); k > 0; k--) mem[4 + rnd(ROWS * COLS)] = (rnd(3) ? 65 + rnd(4) : 32) | rnd(4) << 8 | rnd(3) << 12;
+      const cells = apply(screen, display.presentToAnsi(mem, 0, drawn, { colorMode }));
+      assert.deepStrictEqual(cells, apply({ cells: [] }, display.presentToAnsi(mem, 0, new display.DrawnCells(), { colorMode })), `${colorMode} frame ${frame}`);
+    }
+  }
+  console.log('ok   frame changes add up to the whole frame in every color mode');
+})();
+
 const files = [];
 const demoDir = path.join(VENDOR, 'plusdemos');
 for (const f of fs.readdirSync(demoDir).sort()) if (f.endsWith('.ap')) files.push(path.join(demoDir, f));
