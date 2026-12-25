@@ -262,7 +262,7 @@
    "expect": {
     "status": "frames-complete",
     "memory": { "st_circ_pol": 1, "st_map+776": 15, "st_turn": 0 },
-    "screen": { "contains": ["Something is standing in the shortcut gate."] }
+    "screen": { "contains": ["Breaker jammed: shortcut gate is blocked."] }
    }
   },
   {

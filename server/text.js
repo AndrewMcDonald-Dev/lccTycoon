@@ -17,8 +17,8 @@ const chassis = [
 ];
 const rules = [
   { name: 'glass core', info: 'core integrity 20 instead of 40' },
-  { name: 'half loot', info: 'half the parts found outside special rooms' },
-  { name: 'no recycling', info: 'carried parts cannot be recycled' },
+  { name: 'half loot', info: 'half the floor parts outside special rooms' },
+  { name: 'no recycling', info: 'cannot recycle parts for core HP' },
   { name: '2x alarm', info: 'everything raises the alarm twice as fast' },
   { name: 'wheels', info: 'everyone starts on Caster Wheels' },
 ];
@@ -50,7 +50,7 @@ module.exports = {
   notReady: 'not ready',
   racing: 'RACING',
   watching: 'WATCHING',
-  replaying: 'IN A REPLAY',
+  replaying: 'IN REPLAY',
   you: '(you)',
   lobbyKeys: '[Enter] ready  [d] daily  [c] seed  [p] sprint  [t/1-4] chat  [Tab] board/replays  [q] leave',
   lobbyKeysRematch: '[Enter] ready  [d] daily  [r] rematch  [c] seed  [p] sprint  [t/1-4] chat  [Tab] view  [q] leave',
@@ -91,7 +91,7 @@ module.exports = {
   setupDaily: 'Setup: the daily race is always Standard Frame with no extra rules.',
   ballotTitle: 'RACE SETUP VOTE',
   ballotChassis: 'Chassis (most votes; a tie is Standard Frame)',
-  ballotRules: 'Rules (on with more than half of the votes)',
+  ballotRules: 'Rules (on with over half the voters)',
   ballotRow: (key, item, votes, mine, on) => `  [${key}] ${item.name.padEnd(15)}${on ? 'ON  ' : '    '}${String(votes).padStart(2)} ${votes === 1 ? 'vote ' : 'votes'} ${mine ? '(yours)' : '       '}  ${item.info}`,
   ballotVoters: (n, ready) => (ready ? `Counting ${plural(n, 'ready player')}.` : `Nobody is ready yet: counting all ${plural(n, 'player')}.`),
   ballotResult: s => `Next race: ${setupText(s)}.`,
@@ -99,7 +99,7 @@ module.exports = {
   viewKeys: '[Tab] next view (lobby / board / chronicle / replays)   [q] leave',
   // saved runs (Tab view): e = { at, seed, player: { handle }, race: { mode, startDepth, chassis, mods }, result: { place, outcome, best, ms, turns, kills } }
   replaysTitle: (n, page, pages) => `REPLAYS -- ${plural(n, 'saved run')}${pages > 1 ? ` (page ${page} of ${pages})` : ''}`,
-  replaysEmpty: '  No replays yet. Every race you finish here is saved.',
+  replaysEmpty: '  No replays yet. Finished races are saved here.',
   replaysHead: '       Date (UTC)   Racer          #  Result           Time  Turns  Seed   Setup',
   replayRow: (key, e, locked) => {
     const r = e.result, end = r.outcome === 'won' ? 'Surface' : `${{ dead: 'dead', quit: 'quit', left: 'left' }[r.outcome] || r.outcome} ${shortLoc(r.best)}`;
@@ -114,7 +114,7 @@ module.exports = {
     const where = v.state === 3 ? 'Surface' : loc(v.depth);
     const status = v.done ? 'END' : v.paused ? 'PAUSED' : `${v.speed}x`;
     if (countdown) return ` REPLAY ${e.player.handle} | YOUR RACE STARTS IN ${countdown}`;
-    return ` REPLAY ${e.player.handle} (${where}, ${clock(v.ms)}) ${status} | Space pause | 1 / 2 / 4 speed | b / Esc back | q leave`;
+    return ` REPLAY ${e.player.handle} (${where}, ${clock(v.ms)}) ${status} | Space pause | 1/2/4 speed | b/Esc back | q leave`;
   },
   boardTitle: (date, seed) => `DAILY BOARD -- ${date} UTC (seed ${hex(seed)})`,
   boardEmpty: '  No ranked runs yet today.',

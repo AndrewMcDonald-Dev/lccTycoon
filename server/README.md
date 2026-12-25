@@ -32,12 +32,12 @@ The SSH username becomes the player's name (letters, digits, `_`, and `-`; max 1
 
 ## Play in a browser
 
-`--http-port 8080` also serves a small web page at `http://<host>:8080/`. Browser players type a name, land in the same lobby and race the same seeds as everyone on SSH, with the same keys, chat, spectating and replays. Nothing to install and no outside services: the page, its script and its artwork all come from `server/web/`.
+`--http-port 8080` also serves a small web page at `http://<host>:8080/`. Browser players type a name, land in the same lobby and race the same seeds as everyone on SSH, with the same keys, chat, spectating and replays. Nothing to install and no outside services: the page, its scripts and its artwork all come from `server/web/`.
 
-The map is drawn with 16x16 sprites; the button under the screen switches to the plain terminal text and back at any time. Sprites are only another way to draw the screen: the server sends a browser nothing about a tile you have not seen or a robot that is out of sight, so neither view knows more than the other. The lobby's `g` and `o` choices apply to the text; sprites keep their own colors, apart from parts and ghosts.
+The map is drawn with 16x16 sprites; the button under the screen switches to the plain terminal text and back at any time. Sprites are only another way to draw the screen: the server sends a browser nothing about a tile you have not seen or a robot that is out of sight, so neither view knows more than the other. The lobby's `g` and `o` choices apply to the text; sprites keep their own colors, apart from parts, ghosts, and highlighted tiles.
 
 - **Browser players are guests.** A browser has no SSH key, so runs are not saved to a profile or the daily board.
-- **The page is plain HTTP**, so a password typed into it can be read on the way. On anything but a trusted network, put the port behind a reverse proxy with HTTPS that passes WebSockets and the original `Host` header on (the server refuses a WebSocket whose `Origin` does not match its `Host`), and let `--host` or a firewall keep the plain port private. `--host` applies to both ports.
+- **The page is plain HTTP**, so a password typed into it can be read in transit. On anything but a trusted network, put the port behind an HTTPS reverse proxy that forwards WebSockets and the original `Host` header (the server refuses a WebSocket whose `Origin` does not match its `Host`), and use `--host` or a firewall to keep the plain port private. `--host` applies to both ports.
 
 ## Reaching it over the internet
 
@@ -75,14 +75,14 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 - **`r`** — once a race has finished since server start, toggle a room-wide rematch on the last race's seed (press **`r`** again for a random seed); clears daily, restarts an active countdown, and is never ranked on the daily board even if the last race was a daily
 - **`c`** — type a room-wide custom seed for the next race (1–4 hex digits; **`Enter`** sets it, **`Enter`** on an empty entry returns to a random seed, **`Esc`** cancels and keeps any seed already set); clears daily and rematch (pressing **`d`** or **`r`** clears it), restarts an active countdown, and is never ranked on the daily board
 - **`p`** — toggle a room-wide sprint: the next race starts at Depth 5 instead of Depth 10 with the same starting parts (combinable with rematch or a custom seed); clears daily (pressing **`d`** clears sprint), restarts an active countdown, is never ranked on the daily board, and counts toward a player's total races and wins in their profile without updating best depth or fastest win
-- **`v`** — open the race setup vote (not during a race). **`1`–`4`** vote for the starting chassis everyone gets: Standard Frame, Zipper Core, Anvil Rig, or Bare Core. **`5`–`9`** vote for a rule: glass core (core integrity 20), half loot, no recycling, 2x alarm, wheels (everyone starts on Caster Wheels). The same key again takes a vote back; **`v`**, **`Enter`**, or **`Esc`** goes back. The chassis with the most votes wins (a tie, or no votes, is Standard Frame); a rule is on with more than half of the voters. Only ready players count once someone is ready. The outcome shows in the lobby and restarts an active countdown when it changes. Votes stay for the next race. The daily race ignores them. A race with another chassis or any rule counts toward total races and wins without updating best depth or fastest win
+- **`v`** — open the race setup vote (not during a race). **`1`–`4`** vote for the starting chassis everyone gets: Standard Frame, Zipper Core, Anvil Rig, or Bare Core. **`5`–`9`** vote for a rule: glass core (core integrity 20), half loot, no recycling, 2x alarm, or wheels (everyone starts on Caster Wheels). The same key again clears a vote; **`v`**, **`Enter`**, or **`Esc`** returns to the lobby. The chassis with the most votes wins (a tie or no votes picks Standard Frame); a rule is on with more than half of the voters. Once someone is ready, only ready players count. The outcome shows in the lobby and restarts an active countdown when it changes. Votes carry over to the next race, but the daily race ignores them. A race with a non-standard chassis or any rule counts toward total races and wins without updating best depth or fastest win
 - **`s`** — during a race, players not in the current race (late joiners, plus racers who finished, died, or gave up) can spectate any racer still in the race (requires at least a **100x31** window)
 - **`Tab`** — cycle your own view: lobby → daily board & your record → last-race chronicle → replays → lobby
 - **`t`** — type a chat line to everyone in the lobby (**`Enter`** sends, **`Esc`** cancels; up to 60 printable ASCII characters, capped at 3 lines per 5 seconds per player, with the last 5 lines shown)
 - **`1`–`4`** — send one of four preset quick taunts to the lobby chat (lobby view only, sharing the same rate limit; unavailable while racing or spectating)
 - **`m`** — cycle your movement keys for this session (lobby view only; not saved to your profile, and `m` types normally in chat): vi (default) → WASD → numpad. The server translates keys as the game reads them, leaving the game itself unchanged, so vi-keys and arrow keys keep working in every scheme (the in-game `?` help still lists vi keys). **WASD** moves with `w a s d` and `q e z c`, runs with Shift+`W A S D` (diagonal runs stay on `Y U B N`), and moves displaced map commands to `i` (equip), `v` (use service bay), `p` (hold fire), `Z` (rest), and `C` (close door), while `Q` still quits. **Numpad** moves with `1`–`9` (`5` waits) in map, look, and close-door modes, while menus still take digits as typed (uses NumLock digits; application-keypad escape sequences are not translated).
 - **`g`** — cycle the symbols your own terminal gets, for this session: CP437 (box-drawing walls, the default) → ASCII (7-bit only, walls are `#`, for fonts or clients that garble the box drawing) → Unicode (CP437 with a few symbols swapped for clearer ones). Every map symbol stays distinct in each pack
-- **`o`** — cycle your own colors, for this session: default → high contrast (black background, every text color at least 7:1 against it) → colorblind (colors that stay apart with red-green color blindness). Both choices show next to your name and as a sample of the map symbols, cover the lobby, your races and anything you spectate, and change nothing in the game or for anyone else
+- **`o`** — cycle your own colors, for this session: default → high contrast (black background, every text color at least 7:1 against it) → colorblind (colors that stay apart with red-green color blindness). Both choices appear next to your name and in a sample of map symbols, apply to the lobby, your races, and anything you spectate or replay, and change nothing in the game or for anyone else
 - **`q` or `Ctrl-C`** — disconnect from the lobby
 - When every player in the lobby is ready, a 3-second countdown starts and all ready players launch together. The terminal bell rings once on each second of the countdown and again when the race starts.
 - If 2 or more players are ready but not everyone is, a 30-second wait starts; when it ends, the race starts immediately with only the ready players while not-ready players stay in the lobby and watch. If everyone becomes ready, the 3-second countdown takes over; if fewer than 2 remain ready, the wait is cancelled and restarts from 30 seconds the next time 2 or more are ready (a lone ready player still waits for everyone).
@@ -91,15 +91,15 @@ When `SCRAP_PASSWORD` is set, an SSH key does **not** bypass the password: your 
 
 ### Replays
 
-Every racer's run is saved when the race ends, however it ended (a crash of the game itself is the exception). The **replays** view (**`Tab`** from the lobby) lists them, newest first:
+Every racer's run is saved when the race ends, however it ended (unless the game itself crashed or the run was too long to record). The **replays** view (**`Tab`** from the lobby) lists them, newest first:
 
 - **`1`–`9`** — watch that run from the start (needs a **100x31** window); **`n`** / **`p`** turn the page
-- **`Space`** — pause and go on; **`1`**, **`2`**, **`4`** — playback speed
+- **`Space`** — pause / resume; **`1`**, **`2`**, **`4`** — playback speed
 - **`b` or `Esc`** — back to the list; **`q` or `Ctrl-C`** — disconnect
 
-You see the racer's whole screen, drawn with your own symbols and colors. If you are ready and your race starts, the replay closes and the race begins (row 31 counts down). A run on the seed being raced cannot be opened until that race is over. Runs from another version of the game are kept but not listed, because their keys would play out differently.
+You see the racer's whole screen, drawn with your own symbols and colors. If you are ready and your race starts, the replay closes and the race begins (row 31 counts down). A run on the seed being raced cannot be opened until that race is over. Runs from another version of the game are kept but not listed, because their recorded keystrokes would play out differently.
 
-A replay holds no video: only the seed, the race setup and which key the game read in which frame (`tools/lib/replay.js` describes the file). The game does the rest exactly as it did in the race, so anyone with the same version can check a file:
+A replay holds no video: only the seed, the race setup, and which key the game read on each frame (`tools/lib/replay.js` describes the file). The game does the rest exactly as it did in the race, so anyone with the same version can verify a replay:
 
 ```bash
 node tools/lccgame.js replay server/data/replays/*.json     # same stats, path and memory? --track prints the path
@@ -134,9 +134,9 @@ During a race, each racer's screen shows every other racer still racing on the s
 
 ### Your best run
 
-On a seed you have climbed before (a rematch, the daily seed, a typed seed), a second ghost shows your own best earlier run: a dim magenta `@` standing where you stood at the same moment of that race. It follows the rules above (seen, bare tiles on your depth and deck, never over a rival) and is gone once that run was over. Row 31 shows the split time after your place: `PB -0:05` is five seconds ahead at the last floor you reached, `PB +0:12` twelve behind, and it keeps growing once your best run would have been through the next floor. `PB beaten` means you are past the last floor that run reached. With many rivals the split makes way for rival events and names.
+On a seed you have climbed before (a rematch, the daily seed, or a custom seed), a second ghost shows your own best earlier run: a dim magenta `@` standing where you stood at the same moment of that race. It follows the rules above (seen, bare tiles on your depth and deck, never over a rival) and disappears after that run ended. Row 31 shows the split time after your place: `PB -0:05` is five seconds ahead at the last floor you reached, `PB +0:12` twelve behind, and it keeps ticking up once you pass the time your best run reached the next floor. `PB beaten` means you are past the last floor that run reached. With many rivals the split makes way for rival events and names.
 
-Best runs come from the saved replays, so they need the same game version, starting depth, chassis and rules, a run that climbed at least one floor, and a replay that has not been deleted yet. A player with an SSH key keeps them between visits; a guest's count until they disconnect. "Best" is the order of the daily board.
+Best runs come from the saved replays, so they need the same game version, starting depth, chassis, and rules, a run that climbed at least one floor, and a replay that has not been deleted yet. A player with an SSH key keeps them between visits; a guest's runs count only until they disconnect. "Best" follows the daily board order.
 
 ## Daily seed, profiles & guest play
 
@@ -177,7 +177,7 @@ This server is its own SSH implementation using `ssh2`, not a system login shell
 
 - **Allowed:** lobby input and keystrokes sent to the player's emulated SCRAPCORE instance.
 - **Denied:** no OS shell, `exec`, `sftp`, X11, agent forwarding, or TCP/local port forwarding. All non-game SSH requests are rejected.
-- **Browser client (`--http-port`):** five fixed files and one WebSocket at `/ws`, which takes a name, the password, keystrokes (4 KB a message at most) and the sprite switch. Everything else is a 404 or closes the connection.
+- **Browser client (`--http-port`):** five fixed files and one WebSocket at `/ws`, which takes a name, the password, keystrokes (at most 4 KB per message), and the sprite switch. Anything else is refused.
 
 ## Tests
 

@@ -288,7 +288,7 @@ Color by tier: white, bright cyan, bright magenta. Names are ≤ 12 chars.
 | 29 | Rail Beam | weapon | 2 | 16 | 3 | 3-6, range 8, energy 5, acc 75, pierce |
 | 30 | Lance Array | weapon | 3 | 24 | 3 | 5-10, range 9, energy 8, acc 70, pierce |
 | 31 | Shock Baton | weapon melee | 1 | 16 | 3 | 1-4, energy 1, acc 80, EMP |
-| 32 | Arc Disrupt | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
+| 32 | Arc Jammer | weapon | 2 | 14 | 3 | 1-4, range 6, energy 3, acc 75, EMP |
 | 33 | Signal Tap | utility hack | 1 | 10 | 1 | +25% terminal hack odds |
 
 Catalog id 34 (`PT_SCRAP`, `PART_ID_MAX` = 34) is non-attachable **Scrap** (`PK_NONE`, tier 0, 1/1 integrity, gray `~`). Its id sits above `PART_COUNT` (33), so random floor loot and robot drop tables never roll it; instead, destroying an attached player part (robot hit, Sapper blast, or guardian strike) drops one on the player's tile (or a free nearby tile via `itm_place`).
@@ -893,7 +893,7 @@ energy cost: `S` stun, `K` knockback, `P` pierce, `E` EMP.
   sharing the once-per-action limit with stun (`EF_STUNNED`).
 - `cbt_player_fire` aims again for every weapon in the volley, because the last shot may have
   pushed the target out of range, out of sight or behind a canister.
-- Drops: Scuttler (Shock Baton), Rifler (Thump Gun), Watcher (Arc Disrupt), Bulwark (Piston Ram),
+- Drops: Scuttler (Shock Baton), Rifler (Thump Gun), Watcher (Arc Jammer), Bulwark (Piston Ram),
   Stalker (Rail Beam), Kiln Warden (Lance Array).
 
 ### Floor hazards

@@ -27,7 +27,7 @@
             "~ scrap",
             "% wreck",
             "tiers 1-3: ///",
-            "HELP (2/3): ? modifiers & systems    any other key closes"
+            "HELP (2/3): ? modifiers & systems   any other key closes"
           ],
           "notContains": [
             "CONTROLS & GUIDE"

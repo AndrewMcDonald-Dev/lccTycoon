@@ -2377,7 +2377,7 @@ prt_n_28:       .string "Piston Ram"
 prt_n_29:       .string "Rail Beam"
 prt_n_30:       .string "Lance Array"
 prt_n_31:       .string "Shock Baton"
-prt_n_32:       .string "Arc Disrupt"
+prt_n_32:       .string "Arc Jammer"
 prt_n_33:       .string "Signal Tap"
 prt_n_34:       .string "Scrap"
 
