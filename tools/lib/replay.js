@@ -17,7 +17,8 @@ const { runHeadless, toSigned } = require('./headless');
 const VERSION = 1;
 const FINAL = { state: 'st_game_state', depth: 'st_depth', best: 'st_depth_best', core: 'st_core_hp', turns: 'st_turn', kills: 'st_kills' };
 const PLACE = ['st_depth', 'st_route', 'st_px', 'st_py'];
-const PLAYING = 1;                    // GAME_PLAY (games/scrap/src/defs.ap)
+const PLAYING = 1, DEAD = 2, WON = 3;   // GAME_* (games/scrap/src/defs.ap)
+const MODES = ['random', 'daily', 'rematch', 'custom'], OUTCOMES = ['won', 'dead', 'quit', 'left', 'crashed'];
 const MAX_FRAME = 20 * 3600 * 24;     // a day of frames
 
 // Identifies the game build: replays and daily boards never cross builds.
@@ -28,13 +29,17 @@ const int = (v, lo, hi) => Number.isInteger(v) && v >= lo && v <= hi;
 const isObject = v => v !== null && typeof v === 'object' && !Array.isArray(v);
 const ordered = list => list.every((e, i) => !i || e[0] > list[i - 1][0]);
 
-// Why a parsed file is not a replay this version can use, or null when it is one.
+// Why a parsed file is not a replay this version can use, or null when it is one. Files come from anywhere:
+// everything the lobby or the command line prints or looks up is checked here.
 function replayProblem(r) {
   if (!isObject(r)) return 'not a replay';
   if (r.version !== VERSION) return `replay version ${r.version}, this tool reads ${VERSION}`;
-  if (typeof r.game !== 'string' || !/^[\w-]+$/.test(r.game) || typeof r.build !== 'string') return 'no game or build';
+  if (typeof r.game !== 'string' || !/^[\w-]+$/.test(r.game) || !/^[0-9a-f]{12}$/.test(r.build)) return 'no game or build';
+  if (typeof r.at !== 'string' || !/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d\.\d{3}Z$/.test(r.at)) return 'no time';
   if (!int(r.seed, 0, 0xFFFF) || !int(r.frames, 0, MAX_FRAME) || !['frame', 'halt'].includes(r.end)) return 'bad seed, frames or end';
-  if (!isObject(r.race) || !isObject(r.player) || typeof r.player.handle !== 'string' || !isObject(r.result) || typeof r.result.outcome !== 'string') return 'bad race, player or result';
+  if (!isObject(r.race) || !MODES.includes(r.race.mode) || !int(r.race.startDepth, 0, 10) || !int(r.race.chassis, 0, 3) || !int(r.race.mods, 0, 31)) return 'bad race';
+  if (!isObject(r.player) || !/^[\w-]{1,12}$/.test(r.player.handle) || (r.player.key !== null && !/^[0-9a-f]{24}$/.test(r.player.key))) return 'bad player';
+  if (!isObject(r.result) || !OUTCOMES.includes(r.result.outcome) || !int(r.result.place, 1, 99)) return 'bad result';
   if (!['best', 'ms', 'turns', 'kills'].every(k => int(r.result[k], 0, 1e9))) return 'bad result';
   if (!isObject(r.pokes) || !Object.values(r.pokes).every(v => int(v, 0, 0xFFFF))) return 'bad pokes';
   if (!isObject(r.final) || typeof r.hash !== 'string') return 'bad final state';
@@ -70,6 +75,10 @@ function verifyReplay(build, r) {
   const want = r.end === 'halt' ? 'halted' : 'frames-complete';
   if (run.status !== want || run.frame !== r.frames) problems.push(`the run should end in frame ${r.frames} (${want}); it ended in frame ${run.frame} (${run.status}${run.detail ? `: ${run.detail}` : ''})`);
   for (const k of Object.keys(FINAL)) if (final[k] !== r.final[k]) problems.push(`${k}: recorded ${r.final[k]}, replayed ${final[k]}`);
+  // The result line, as far as the game can tell (times are the server's clock).
+  for (const k of ['best', 'turns', 'kills']) if (r.result[k] !== final[k]) problems.push(`result ${k}: recorded ${r.result[k]}, replayed ${final[k]}`);
+  const over = { won: WON, dead: DEAD }[r.result.outcome];
+  if (over && final.state !== over) problems.push(`result: recorded "${r.result.outcome}", but the run did not end that way`);
   const recorded = r.track.map(([frame, , ...at]) => [frame, ...at]);
   const off = Math.max(recorded.length, track.length) ? Array.from({ length: Math.max(recorded.length, track.length) }, (_, i) => i).find(i => String(recorded[i]) !== String(track[i])) : undefined;
   if (off !== undefined) problems.push(`path step ${off}: recorded ${recorded[off] || 'nothing'}, replayed ${track[off] || 'nothing'} [frame,depth,route,x,y]`);

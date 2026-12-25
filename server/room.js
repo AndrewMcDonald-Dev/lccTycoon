@@ -140,8 +140,10 @@ class Room {
     m.conn.rows = rows;
     m.conn.cols = cols;
     if (m.game) { m.game.repaint(rows, cols); this.drawHud(m); return; }
-    if (m.show) { if (bigEnough(m.conn)) { m.show.game.repaint(rows, cols); this.drawReplayHud(m); } else this.closeReplay(m); return; }
-    if (m.watch) { if (bigEnough(m.conn)) this.paintSpectator(m); else this.unwatch(m); return; }
+    if (m.show && bigEnough(m.conn)) { m.show.game.repaint(rows, cols); this.drawReplayHud(m); return; }
+    if (m.watch && bigEnough(m.conn)) { this.paintSpectator(m); return; }
+    if (m.show) this.closeReplay(m);
+    if (m.watch) this.unwatch(m);
     if (m.ready && !bigEnough(m.conn)) { m.ready = false; this.cancelCountdown(); this.syncAutoStart(); }
     this.requestLobbies();          // lobbyText includes the size, so this member redraws
   }
@@ -285,7 +287,7 @@ class Room {
     if (rows < HUD_ROW) return;
     const left = this.phase === 'countdown' && m.ready ? Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000)) : 0;
     const text = T.replayHud(v.entry, { depth: v.game.peek('st_depth'), state: v.game.peek('st_game_state'), speed: v.speed, paused: v.paused, done: v.done, ms: v.game.frame * 50 }, left);
-    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${text.slice(0, width).padEnd(width)}${display.canvasSgr(style)}\x1b8`);
+    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${text.slice(0, width).padEnd(width)}${display.canvasSgr(style)}\x1b8`);
   }
 
   replayLines(m) {
@@ -468,9 +470,11 @@ class Room {
     const { chassis, mods } = this.setup();
     // One start on the monotonic clock for every racer: finish times (result.at, VM splits) are on it too.
     this.race = { seed, daily, rematch, custom, sprint, chassis, mods, racers, startedAt: performance.now(), runs: new Map() };
-    for (const m of this.members) m.ballot = false;
+    for (const m of this.members) {
+      m.ballot = false;
+      if (m.show && (racers.includes(m) || this.locked(m.show.entry))) this.closeReplay(m);
+    }
     for (const m of racers) {
-      if (m.show) this.closeReplay(m);
       m.conn.write(BEL);            // go
       m.typing = null;
       m.seedBuf = null;
@@ -538,7 +542,7 @@ class Room {
     const runs = [...this.race.runs.values()].map(r => ({ ...r, place: this.lastResults.find(x => x.name === r.who.handle).place }));
     for (const { run, who, result, place } of runs.sort((a, b) => b.place - a.place)) {   // the winner's last, so it lists first
       if (!run) continue;
-      const { outcome, best, ms, turns, kills } = result;
+      const { outcome, ms } = result, { best, turns, kills } = run.final;   // a run cut off in a frame plays that frame out
       try { this.replays.add(run, { at, build: this.buildId, race, who, result: { place, outcome, best, ms, turns, kills } }); }
       catch (e) { console.error(`[versus] could not save the replay of ${who.handle}: ${e.message}`); }
     }
@@ -788,7 +792,7 @@ class Room {
     const { rows, cols } = m.conn, style = styleOf(m);
     if (rows < HUD_ROW || !m.watch) return;
     const width = Math.min(cols, NEED_COLS);
-    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(style)}`);
+    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(style)}`);
   }
 
   // ---- drawing ----------------------------------------------------------------
@@ -923,8 +927,8 @@ class Room {
   // instead of last letters (ro1, ro2, ...), so seven rivals fit in 100 columns.
   // The head shows m's own place. The newest rival event of the last TICKER_MS ends the line
   // when it fits with every name kept to at least 4 chars (with the place-only head), else in
-  // its short form, else not at all. A racer with a best run on this course also gets its split
-  // difference after the place, under the same 4-char rule (an event goes first). The head says RIVALS too only when that costs no name chars.
+  // its short form, else not at all. The head says RIVALS too, and a racer with a best run on
+  // this course gets its split difference after the place, only when that costs no name chars (the split first).
   hudText(m, width = NEED_COLS, now = performance.now()) {
     const rows = this.standings();
     const me = rows.find(r => r.name === m.name);
@@ -940,11 +944,10 @@ class Room {
     const events = (this.race && this.race.events) || [];
     const ev = [...events].reverse().find(e => e.name !== m.name && now - e.at < TICKER_MS);
     const tickers = ev ? [`  ${T.hudEvent(ev)}`, `  ${T.hudEventShort(ev)}`] : [];
-    // The first of these that leaves every name 4 chars: best-run time and event, event alone, time alone, neither.
-    const tries = [...(pb ? tickers.map(t => [pb, t]) : []), ...tickers.map(t => ['', t]), ...(pb ? [[pb, '']] : []), ['', '']];
-    const [best, ticker] = tries.find(([p, t]) => nameW(` ${heads[0]}  ${p}`, t.length) >= min) || ['', ''];
-    const [short, long] = heads.map(h => ` ${h}  ${best}`);
-    const head = nameW(long, ticker.length) >= Math.min(nameW(short, ticker.length), longest) ? long : short;
+    const [short, long] = heads.map(h => ` ${h}  `);
+    const ticker = tickers.find(t => nameW(short, t.length) >= min) || '';
+    const free = h => nameW(h, ticker.length) >= Math.min(nameW(short, ticker.length), longest);
+    const head = [...(pb ? [long + pb, short + pb] : []), long].find(free) || short;
     const w = Math.max(1, nameW(head, ticker.length));
     const labels = rivals.map(r => shorten(r.name, w));
     // Any clash: every label ends in its racer number (1..8, unique), so all differ.
@@ -963,7 +966,7 @@ class Room {
     if (rows < HUD_ROW) return;
     const width = Math.min(cols, NEED_COLS);
     const text = this.hudText(m, width).padEnd(width);
-    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(0, 3, style)}${text}${display.canvasSgr(style)}\x1b8`);
+    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${text}${display.canvasSgr(style)}\x1b8`);
   }
 }
 

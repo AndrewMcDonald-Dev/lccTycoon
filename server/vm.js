@@ -239,19 +239,22 @@ class RaceGame extends InterpreterPlus {
         this.stop();
       }
     }
-    if (!log.end || log.size > MAX_LOG) return null;
+    if (log.size > MAX_LOG) { console.error('[versus] a run was too long to save as a replay'); return null; }
+    if (!log.end) return null;
     return { seed: this.opts.seed & 0xFFFF, pokes: this.pokes, ...log.end, splits: this.splits.map(s => ({ ...s })), events: log.events, track: log.track };
   }
 
-  // Bytes of an escape sequence (ESC [ params final: arrows, Shift+arrows) are never translated;
+  // Bytes of an escape sequence (arrows, Shift+arrows, function keys: ply_esc_seq in player.ap) are never translated;
   // the byte after a lone ESC is a key of its own (the game reads it as Esc + that key).
   // An empty read ends a sequence, as it does for the game.
   mapKey(ch) {
     const esc = this.keyEsc;
     this.keyEsc = 0;
     if (ch === '\x1b') { this.keyEsc = 1; return ch; }
-    if (esc === 1 && ch === '[') { this.keyEsc = 2; return ch; }
-    if (esc === 2) { if (ch < '@' || ch > '~') this.keyEsc = 2; return ch; }
+    if (esc === 1 && (ch === '[' || ch === 'O')) { this.keyEsc = ch === '[' ? 4 : 3; return ch; }
+    if (esc === 3) return ch;                                           // ESC O x: the last byte
+    if (esc === 4 && ch === '[') { this.keyEsc = 3; return ch; }        // ESC [ [ x: Linux console F1-F5
+    if (esc === 2 || esc === 4) { if (ch < '@' || ch > '~') this.keyEsc = 2; return ch; }
     const km = this.keyScheme, modes = this.keyModes;
     if (!km || !modes || this.peek('st_game_state') !== GAME.PLAY) return ch;
     const mode = this.peek('st_mode');

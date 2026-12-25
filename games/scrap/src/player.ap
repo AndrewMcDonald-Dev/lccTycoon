@@ -187,25 +187,14 @@ ply_handle_idle:
 ply_handle_stop:
         mov r1, AUTO_NONE
         str r1, r3, ST2_AUTO
-        ; Consume all bytes of an arrow; preserve a separate key after Esc.
+        ; Consume all bytes of an arrow or function key; preserve a separate key after Esc.
         mov r1, KEY_ESC
         cmp r0, r1
         brne ply_handle_none
-        nbain r1
-        mov r2, KEY_CSI
-        cmp r1, r2
-        brz ply_handle_arrow
+        bl ply_esc_seq
+        cmp r0, 0
+        brnz ply_handle_none
         st r1, ply_pushback
-        br ply_handle_none
-ply_handle_arrow:
-        nbain r1
-        mov r2, 0x20            ; parameter bytes: read on to the final byte
-        cmp r1, r2
-        brlt ply_handle_none
-        mov r2, 0x3F
-        cmp r1, r2
-        brgt ply_handle_none
-        br ply_handle_arrow
 ply_handle_none:
         mov r0, PR_NONE
 ply_handle_out:
@@ -213,6 +202,45 @@ ply_handle_out:
         pop r3
         pop r2
         pop r1
+        ret
+
+; What follows an ESC just read: r0 = 0 nothing or a key of its own (in r1), else a whole sequence was read:
+; r0 = KEY_ARR_* for an arrow (ESC [ A or ESC O A), another nonzero value for any other key (Shift+Up =
+; ESC [ 1 ; 2 A, F12 = ESC [ 2 4 ~, F1 = ESC O P or ESC [ [ A), so none of its bytes is ever taken for a key.
+ply_esc_seq:
+        push r2
+        nbain r1
+        mov r2, KEY_CSI
+        cmp r1, r2
+        brz ply_es_csi
+        mov r0, 0
+        mov r2, 'O'
+        cmp r1, r2
+        brnz ply_es_ret
+        nbain r0                ; 0: Esc, then the key O
+        br ply_es_ret
+ply_es_csi:
+        nbain r0
+        cmp r0, r2
+        brz ply_es_linux
+        mov r2, 0x3F
+        cmp r0, r2
+        brgt ply_es_ret
+ply_es_lp:
+        mov r2, 0x20            ; parameter bytes: read on to the final byte
+        cmp r0, r2
+        brlt ply_es_other
+        nbain r0
+        mov r2, 0x3F
+        cmp r0, r2
+        brgt ply_es_other
+        br ply_es_lp
+ply_es_linux:
+        nbain r0
+ply_es_other:
+        mov r0, 1
+ply_es_ret:
+        pop r2
         ret
 
 ; ---- key dispatch by st_mode ------------------------------------------------
@@ -224,31 +252,14 @@ ply_key:
         push lr
         lea r4, st_game_state
 
-        ; Handle ESC / CSI arrow sequences first in any mode
+        ; Handle ESC and arrow sequences first in any mode
         mov r1, KEY_ESC
         cmp r0, r1
         brnz ply_k_modes
-        nbain r1
-        mov r2, KEY_CSI
-        cmp r1, r2
-        brnz ply_k_esc
-        ; Arrow sequence: ESC '[' <code>
-        nbain r2
-        mov r1, 0x3F            ; a longer sequence (Shift+Up = ESC [ 1 ; 2 A, F12 = ESC [ 2 4 ~) is read to its
-        cmp r2, r1              ; end and is no arrow, so none of its bytes is ever taken for a key
-        brgt ply_k_csi_end
-ply_k_csi_lp:
-        mov r1, 0x20
-        cmp r2, r1
-        brlt ply_k_csi_none
-        nbain r2
-        mov r1, 0x3F
-        cmp r2, r1
-        brgt ply_k_csi_none
-        br ply_k_csi_lp
-ply_k_csi_none:
-        mov r2, 0
-ply_k_csi_end:
+        bl ply_esc_seq
+        mov r2, r0
+        cmp r2, 0
+        brz ply_k_esc
         ldr r3, r4, PLY_ST_MODE
         cmp r3, MODE_HELP
         brz ply_k_cancel

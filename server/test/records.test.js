@@ -16,13 +16,16 @@ const game = buildGame();
 const hostKey = newKeyPair().private;
 const userKey = newKeyPair();
 const userFp = fingerprint(utils.parseKey(userKey.public).getPublicSSH());
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-records-'));
+process.on('exit', () => fs.rmSync(tempRoot, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(tempRoot, 'd'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
   const end = Date.now() + ms;
   while (Date.now() < end) { const v = fn(); if (v) return v; await wait(20); }
   throw new Error('timed out waiting for condition');
 }
-const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-records-'));
+const tmpDir = () => tempDir();
 function connect(port, username, extra = {}) {
   return new Promise((resolve, reject) => {
     const c = new Client();

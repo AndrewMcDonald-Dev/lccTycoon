@@ -12,6 +12,9 @@ const { Store } = require('../store');
 const T = require('../text');
 
 const game = buildGame();
+const tempRoot = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-setup-'));
+process.on('exit', () => fs.rmSync(tempRoot, { recursive: true, force: true }));
+const tempDir = () => fs.mkdtempSync(path.join(tempRoot, 'd'));
 const wait = ms => new Promise(r => setTimeout(r, ms));
 async function until(fn, ms = 5000) {
   const end = Date.now() + ms;
@@ -90,7 +93,7 @@ test('a vote that changes the outcome restarts the countdown; one that does not 
 });
 
 test('the voted setup reaches every racer\'s game, the race label, the history and never the personal bests', async () => {
-  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-setup-'));
+  const dir = tempDir();
   const store = new Store(dir);
   const room = newRoom({ store });
   try {

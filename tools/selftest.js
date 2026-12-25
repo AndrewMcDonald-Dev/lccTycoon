@@ -99,6 +99,7 @@ const display = require('./lib/display');
   for (let i = 1; i < 16; i++) assert(contrast(hc.fg[i], hc.bg[0]) >= 7, `high-contrast color ${i} is at least 7:1 on the canvas`);
   for (const i of [1, 2, 3, 4, 5, 6, 8]) assert(contrast(hc.fg[15], hc.bg[i]) >= 7 && contrast(cb.fg[15], cb.bg[i]) >= 4.5, `white reads on background ${i}`);
   for (const i of [7, 9, 10, 11, 12, 13, 14, 15]) assert(contrast(hc.fg[0], hc.bg[i]) >= 7 && contrast(cb.fg[0], cb.bg[i]) >= 4.5, `black reads on background ${i}`);
+  assert(contrast(PALETTES.default.fg[15], PALETTES.default.bg[3]) >= 7, 'row 31 (white on brown) reads in the default palette');
   // bars / messages, part tiers, hazard tiles; then highlight backgrounds
   for (const [layer, sets] of [['fg', [[7, 9, 10, 11], [7, 13, 14], [1, 6, 7, 11, 13, 14]]], ['bg', [[1, 2, 4, 5, 8], [7, 9, 11, 14]]]]) {
     for (const set of sets) for (const a of set) for (const b of set) for (const view of Object.keys(views)) {

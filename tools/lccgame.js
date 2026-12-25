@@ -475,7 +475,7 @@ function cmdReplay(files, opt) {
     try { r = JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { bad++; console.log(`FAIL ${f}\n  ${e.message}`); continue; }
     const problem = replayProblem(r);
     if (problem) { bad++; console.log(`FAIL ${f}\n  ${problem}`); continue; }
-    if (!builds.has(r.game)) builds.set(r.game, buildTarget(path.join(ROOT, 'games', r.game)));
+    if (!builds.has(r.game)) try { builds.set(r.game, buildTarget(path.join(ROOT, 'games', r.game))); } catch (_) { bad++; console.log(`FAIL ${f}\n  cannot build games/${r.game}`); continue; }
     const v = verifyReplay(builds.get(r.game), r);
     if (!v.ok) { bad++; console.log(`FAIL ${f}\n${v.problems.map(p => `  ${p}`).join('\n')}`); continue; }
     const { state, ...stats } = v.final;

@@ -22,7 +22,9 @@ async function until(fn, ms = 20000) {
   while (Date.now() < end) { const v = fn(); if (v) return v; await wait(5); }
   throw new Error('timed out waiting for condition');
 }
-const tmpDir = () => fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-replays-'));
+const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-replays-'));
+process.on('exit', () => fs.rmSync(tmp, { recursive: true, force: true }));
+const tmpDir = () => fs.mkdtempSync(path.join(tmp, 'd'));
 const conn = (name, extra = {}) => { const out = []; return { name, rows: 31, cols: 100, colorMode: 'truecolor', out, write: s => out.push(s), close() {}, ...extra }; };
 const key = (room, m, s) => room.input(m, Buffer.from(s));
 const plain = s => s.replace(/\x1b\[[^@-~]*[@-~]/g, '').replace(/\x1b[78]/g, '');
@@ -45,7 +47,7 @@ async function record(opts, script, stop = g => g.stop()) {
 }
 // The rest of a replay file, as the room adds it.
 const full = run => ({ version: 1, game: 'scrap', build: require('../store').buildId(game), at: '2026-12-25T12:00:00.000Z',
-  race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, player: { handle: 'ann', key: null }, result: { place: 1, outcome: 'quit', best: 10, ms: 1000, turns: 1, kills: 0 }, ...run });
+  race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, player: { handle: 'ann', key: null }, result: { place: 1, outcome: { 2: 'dead', 3: 'won' }[run.final.state] || 'quit', best: run.final.best, ms: 1000, turns: run.final.turns, kills: run.final.kills }, ...run });
 const LONG = [[2, 'o'], [40, 'o'], [30, 'z'], [35, 'jjj'], [3, 'KKuu'], [4, 'o'], [50, 'o'], [30, 'f'], [2, 'f'], [2, 'o'], [30, '\x1b[A\x1b[B'], [3, 'g'], [2, 'e'], [2, '\x1b'], [2, 'o'], [40, 'o'], [30, 'o']];
 
 test('explore, rest, runs, menus and fights replay headless to the same stats, path and memory', async () => {
@@ -101,8 +103,14 @@ test('a changed key, frame, path or build is caught', async () => {
   assert.ok(!edit(c => { c.seed ^= 1; }).ok);
   assert.ok(!edit(c => { c.final.kills = 99; }).ok);
   assert.ok(!edit(c => { c.track[3][4] += 1; }).ok);
+  for (const [k, v] of [['best', 3], ['turns', 999], ['kills', 5]]) assert.match(edit(c => { c.result[k] = v; }).problems.join(), new RegExp(`result ${k}`));
+  for (const o of ['won', 'dead']) assert.match(edit(c => { c.result.outcome = o; }).problems.join(), /did not end that way/);
   assert.match(edit(c => { c.build = '000000000000'; }).problems[0], /build/);
   for (const bad of [null, [], { version: 2 }, { ...r, events: [[5, 'a'], [5, 'b']] }, { ...r, pokes: { st_race: 'x' } }, { ...r, frames: -1 }]) assert.ok(replayProblem(bad), JSON.stringify(bad).slice(0, 60));
+  // Whatever the lobby or the command line prints or looks up.
+  const set = (k, f, v) => ({ ...r, [k]: f ? { ...r[k], [f]: v } : v });
+  for (const [k, f, v] of [['race', 'chassis', 7], ['race', 'chassis', undefined], ['race', 'mods', 32], ['race', 'startDepth', -1], ['race', 'mode', 'x'], ['player', 'handle', '\x1b[31mX'], ['player', 'handle', ''],
+    ['player', 'handle', 'a'.repeat(13)], ['player', 'key', 'SHA256:x'], ['result', 'outcome', '\x07'], ['result', 'place', '1'], ['at', '', '2026-12-25\x1b[2J'], ['build', '', 'b'], ['game', '', '../x']]) assert.ok(replayProblem(set(k, f, v)), `${k}.${f} = ${JSON.stringify(v)}`);
 });
 
 test('a race saves a replay per racer; lccgame.js replay accepts the files and refuses another build', async () => {
@@ -135,21 +143,40 @@ test('a race saves a replay per racer; lccgame.js replay accepts the files and r
     const refused = spawnSync('node', [path.join(ROOT, 'tools/lccgame.js'), 'replay', other], { encoding: 'utf8' });
     assert.strictEqual(refused.status, 1);
     assert.match(refused.stdout, /recorded on build aaaaaaaaaaaa/);
+    fs.writeFileSync(other, JSON.stringify({ ...r, game: 'nope' }));
+    const mixed = spawnSync('node', [path.join(ROOT, 'tools/lccgame.js'), 'replay', other, path.join(dir, files[0])], { encoding: 'utf8' });
+    assert.strictEqual(mixed.status, 1);
+    assert.match(mixed.stdout, /cannot build games\/nope[^]*^ok /m, 'the other files are still checked');
+    for (const f of files) assert.strictEqual(fs.statSync(path.join(dir, f)).mode & 0o777, 0o600);
     // A restart finds them again.
     assert.deepStrictEqual(new Replays(dir).list.map(e => e.player.handle).sort(), ['ann', 'bob']);
   } finally { room.close(); }
 });
 
+test('a restart lists the same order, winners first, and deletes the worst place of the oldest race first', async () => {
+  const dir = tmpDir(), { run } = await record({ seed: 7 }, [[2, 'j']]);
+  const s = new Replays(dir, 25);
+  for (const i of [1, 2]) for (let place = 11; place >= 1; place--) s.add(run, { at: `2026-12-25T12:00:0${i}.000Z`, build: 'b'.repeat(12), race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, who: { handle: `r${i}p${place}`, fp: null, id: place }, result: { place, outcome: 'quit', best: 10, ms: 5, turns: 1, kills: 0 } });
+  const names = l => l.list.map(e => e.player.handle), live = names(s);
+  assert.deepStrictEqual([live[0], live[10], live[11]], ['r2p1', 'r2p11', 'r1p1']);
+  assert.deepStrictEqual(names(new Replays(dir, 25)), live);
+  assert.deepStrictEqual(names(new Replays(dir, 13)), live.slice(0, 13));
+  assert.strictEqual(fs.readdirSync(dir).length, 13);
+});
+
 test('only the newest replays are kept; damaged files are skipped, not fatal', async () => {
   const dir = tmpDir(), { run } = await record({ seed: 7 }, [[2, 'j']]);
-  const add = (s, i) => s.add(run, { at: `2026-12-25T12:00:0${i}.000Z`, build: 'b', race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, who: { handle: `p${i}`, fp: null, id: i }, result: { place: 1, outcome: 'quit', best: 10, ms: 5, turns: 1, kills: 0 } });
+  const add = (s, i) => s.add(run, { at: `2026-12-25T12:00:0${i}.000Z`, build: 'b'.repeat(12), race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, who: { handle: `p${i}`, fp: null, id: i }, result: { place: 1, outcome: 'quit', best: 10, ms: 5, turns: 1, kills: 0 } });
   const s = new Replays(dir, 3);
   for (let i = 0; i < 5; i++) add(s, i);
   assert.deepStrictEqual(s.list.map(e => e.player.handle), ['p4', 'p3', 'p2']);
   assert.strictEqual(fs.readdirSync(dir).length, 3);
   fs.writeFileSync(path.join(dir, '20261225T130000000Z-1-bad.json'), '{"version":1');
+  const odd = JSON.parse(fs.readFileSync(path.join(dir, s.list[0].file), 'utf8'));
+  odd.race.chassis = 7;                            // used to stop the server as soon as someone opened the list
+  fs.writeFileSync(path.join(dir, '20261225T140000000Z-1-odd.json'), JSON.stringify(odd));
   fs.writeFileSync(path.join(dir, 'notes.txt'), 'mine');
-  const again = new Replays(dir, 3);
+  const again = new Replays(dir, 4);
   assert.deepStrictEqual(again.list.map(e => e.player.handle), ['p4', 'p3']);
   assert.ok(fs.existsSync(path.join(dir, 'notes.txt')), 'other files are left alone');
   assert.strictEqual(add(new Replays(null, 0), 1), null, 'keep 0 saves nothing');
@@ -201,5 +228,74 @@ test('the lobby lists replays and plays one back at 1x, 2x, 4x and paused, to th
     a.view = 'replays';
     key(room, a, '1');
     assert.strictEqual(a.show, null, 'this seed is being raced');
+  } finally { room.close(); }
+});
+
+test('keys on the end screen are not part of the run; a crashed or endless run has no replay', async () => {
+  const { g, run } = await record({ seed: 3, startDepth: 1, chassis: 3, mods: 1 }, Array.from({ length: 400 }, () => [2, '....']), async g => { g.pushKeys('lll'); });
+  assert.strictEqual(g.endState, GAME.DEAD);
+  g.pushKeys('l'); await wait(60); g.stop();
+  const later = g.takeReplay();
+  assert.ok(later.events.every(([f]) => f <= later.frames), 'nothing after the end');
+  assert.deepStrictEqual(verifyReplay(game, full(later)).problems, []);
+  assert.strictEqual(later.hash, run.hash);
+  const crash = await record({ seed: 7 }, [[2, 'j']]);
+  crash.g.log.end = null; crash.g.crashed = true;
+  assert.strictEqual(crash.g.takeReplay(), null);
+  const long = await record({ seed: 7 }, [[2, 'j']]);
+  long.g.log.size = 1e9;
+  assert.strictEqual(long.g.takeReplay(), null);
+});
+
+test('a saved result says what the saved run shows, with its race setup', async () => {
+  const room = new Room({ build: game, pollMs: 1000, countdownMs: 0, endScreenMs: 0, seed: () => 7 });
+  try {
+    const a = room.join(conn('ann'));
+    room.sprint = true; a.vote = { chassis: 1, mods: 2 };
+    key(room, a, '\r');
+    await until(() => a.game && a.game.livePos);
+    const take = a.game.takeReplay.bind(a.game);   // as if the frame that was cut off still played a turn
+    a.game.takeReplay = () => { const run = take(); return { ...run, final: { ...run.final, turns: 37, kills: 2 } }; };
+    key(room, a, '\x03');
+    await until(() => room.phase === 'lobby');
+    const [e] = room.replays.list;
+    assert.deepStrictEqual([e.result.outcome, e.result.turns, e.result.kills], ['quit', 37, 2]);
+    assert.deepStrictEqual(e.race, { mode: 'random', startDepth: 5, chassis: 1, mods: 2 });
+  } finally { room.close(); }
+});
+
+test('the viewer: own look, pages, Esc, shrinking, leaving, and a race on the seed being watched', async () => {
+  const room = new Room({ build: game, pollMs: 1000, countdownMs: 0, endScreenMs: 0, autoStartMs: 0, seed: () => 7 });
+  try {
+    const { run } = await record({ seed: 7 }, [[2, 'o'], [20, 'o']]);
+    for (let i = 0; i < 12; i++) room.replays.add(run, { at: `2026-12-25T12:00:${10 + i}.000Z`, build: room.buildId, race: { mode: 'random', startDepth: 0, chassis: 0, mods: 0 }, who: { handle: `p${i}`, fp: null, id: 99 }, result: { place: 1, outcome: 'quit', best: 10, ms: 5, turns: 1, kills: 0 } });
+    const v = room.join(conn('vic')), w = room.join(conn('wes'));
+    v.glyphs = 'ascii'; v.view = w.view = 'replays';
+    key(room, v, 'n');
+    assert.strictEqual(v.page, 1);
+    assert.match(room.replayLines(v).join('\n'), /page 2 of 2/);
+    key(room, v, 'p'); key(room, v, 'p');
+    assert.strictEqual(v.page, 1, 'pages wrap');
+    v.conn.out.length = 0;
+    key(room, v, '1');
+    assert.strictEqual(v.show.entry, room.replays.list[9]);
+    await until(() => v.show.game.frame > 3);
+    assert.ok(!/[^\x00-\x7f]/.test(v.conn.out.join('')), 'drawn with the viewer\'s own symbols');
+    let g = v.show.game;
+    key(room, v, '\x1b');
+    assert.ok(!v.show && g.stopped, 'Esc closes it');
+    // A ready viewer whose window gets too small is not raced in it.
+    v.ready = true; key(room, v, '1'); g = v.show.game;
+    room.resize(v, 20, 60);
+    assert.ok(!v.show && g.stopped && !v.ready);
+    room.resize(v, 31, 100);
+    // A race on the seed someone is watching ends the show for everyone.
+    key(room, v, '1'); g = v.show.game;
+    w.ready = true; room.startRace();
+    assert.ok(w.game && !v.show && g.stopped, 'no replay of a seed being raced');
+    room.stopGame(w, 'quit'); await until(() => { room.maybeEndRace(); return room.phase === 'lobby'; });
+    v.view = 'replays'; key(room, v, '1'); g = v.show.game;
+    room.leave(v);
+    assert.ok(g.stopped, 'leaving stops the playback');
   } finally { room.close(); }
 });

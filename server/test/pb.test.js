@@ -2,6 +2,8 @@
 // The personal-best ghost and split time: a racer's own best earlier run on the same seed, start and rules.
 const test = require('node:test');
 const assert = require('node:assert');
+const fs = require('fs');
+const os = require('os');
 const path = require('path');
 const display = require(path.join(__dirname, '../../tools/lib/display'));
 const { buildGame } = require('../server');
@@ -40,6 +42,20 @@ test('the best run is the player\'s own, on the same build, seed, start and rule
   assert.strictEqual(s.best(WHERE, { fp: 'SHA256:ann', id: 77 }), top, 'a key is known again on a new connection');
   assert.ok(s.best(WHERE, { fp: null, id: 2 }), 'a guest\'s own run, while connected');
   assert.strictEqual(s.best(WHERE, { fp: null, id: 3 }), null, 'another guest has none');
+});
+
+test('best runs come back from disk for a key, not for a guest, and only for the race\'s own rules', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'scrap-pb-')), room = new Room({ build: game, pollMs: 1000, replays: new Replays(dir) });
+  try {
+    const save = (who, mods) => room.replays.add(run({ hash: 'x', final: { best: 8 }, frames: 1 }), { at: `2026-12-25T12:00:0${mods}.000Z`, build: room.buildId, race: { mode: 'random', startDepth: 0, chassis: 0, mods }, who, result: { place: 1, outcome: 'quit', best: 8, ms: 5, turns: 1, kills: 0 } });
+    save({ handle: 'ann', fp: 'SHA256:ann', id: 1 }, 0); save({ handle: 'ann', fp: 'SHA256:ann', id: 1 }, 2); save({ handle: 'bob', fp: null, id: 2 }, 4);
+    room.replays = new Replays(dir);
+    assert.strictEqual(room.replays.list.length, 3);
+    const best = (who, mods) => { room.race = { seed: 7, sprint: 0, chassis: 0, mods }; const b = room.bestRun(who); room.race = null; return b; };
+    for (const mods of [0, 2]) assert.strictEqual(best({ name: 'ann', fp: 'SHA256:ann', id: 50 }, mods).race.mods, mods);
+    assert.strictEqual(best({ name: 'ann', fp: 'SHA256:ann', id: 50 }, 1), null);
+    assert.strictEqual(best({ name: 'bob', fp: null, id: 2 }, 4), null);
+  } finally { room.race = null; room.close(); fs.rmSync(dir, { recursive: true, force: true }); }
 });
 
 // A racer VM stopped inside a present in map play.
@@ -103,12 +119,14 @@ test('the split time: difference at the last floor, growing once the best run wa
     assert.strictEqual(room.pbDelta(m, 999999), 12000, 'the best run ended on this floor');
     m.game.splits.push({ depth: 7, ms: 70000 });
     assert.strictEqual(room.pbDelta(m, 999999), 'new');
+    m.game.splits.pop(); m.game.splits.pop(); m.result = { ms: 40000 };
+    assert.strictEqual(room.pbDelta(m, 999999), -5000, 'a finished run\'s clock has stopped');
     m.game.opts.pb = null;
     assert.strictEqual(room.pbDelta(m, 999999), null);
   } finally { room.close(); }
 });
 
-test('the split shares row 31 with rivals: names keep 4 chars, an event goes before it', () => {
+test('the split shares row 31 with rivals: it never costs a name or an event anything', () => {
   const room = new Room({ build: game, pollMs: 1000 });
   try {
     const setup = n => {
@@ -122,8 +140,8 @@ test('the split shares row 31 with rivals: names keep 4 chars, an event goes bef
       assert.ok(text.length <= 100);
       const none = setup(n);
       none.game.opts.pb = null;
-      if (/PB/.test(text)) assert.ok(n === 1 || (text.match(/\S{4,} D9 C40/g) || []).length === n - 1, text);
-      else assert.strictEqual(text, room.hudText(none, 100, 40000), 'with no room for it, nothing changes');
+      const rest = t => t.replace(/PB \S+ {2}/, '').replace(/^.*?(?= {2})/, '');      // names, statuses, event
+      assert.strictEqual(rest(text).trim(), rest(room.hudText(none, 100, 40000)).trim(), text);
       setup(n);
       assert.strictEqual((text.match(/ D9 C40/g) || []).length, n - 1, text);
       if (n <= 6) assert.match(text, /PB \+0:12/, `${n} racers: ${text}`);
@@ -131,7 +149,7 @@ test('the split shares row 31 with rivals: names keep 4 chars, an event goes bef
         room.race.events.push({ name: 'racer1', kind: 'climb', depth: 9, at: 40000 });
         const busy = room.hudText(me, 100, 40000);
         me.game.opts.pb = null;
-        assert.strictEqual(/\[racer1/.test(busy), /\[racer1/.test(room.hudText(me, 100, 40000)), `the split never costs an event: ${busy}`);
+        assert.strictEqual(rest(busy).trim(), rest(room.hudText(me, 100, 40000)).trim(), `the split never costs an event: ${busy}`);
       }
     }
     room.race = null;

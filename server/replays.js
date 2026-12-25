@@ -14,6 +14,8 @@ const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/sr
 const KEEP_MEMORY = 40;               // without a directory
 const NAME = /^\d{8}T\d{9}Z-\d+-[\w-]+\.json$/;   // sorts by time: 20261225T120000000Z-1-ann.json
 
+// File names oldest race first, and in a race the winner last, as add() is called: the list starts with the newest winner.
+const older = (a, b) => (a.slice(0, 19) < b.slice(0, 19) ? -1 : a.slice(0, 19) > b.slice(0, 19) ? 1 : parseInt(b.slice(20), 10) - parseInt(a.slice(20), 10));
 const playerKey = fp => (fp ? crypto.createHash('sha256').update(`scrapcore-replay:${fp}`).digest('hex').slice(0, 24) : null);
 // Runs that can be compared: same build, floors and rules.
 const course = r => [r.build, r.seed, r.race.startDepth || 0, r.race.chassis || 0, r.race.mods || 0].join(':');
@@ -28,7 +30,7 @@ class Replays {
 
   scan() {
     let names = [];
-    try { names = fs.readdirSync(this.dir).filter(n => NAME.test(n)).sort(); } catch (e) { if (e.code !== 'ENOENT') throw e; }
+    try { names = fs.readdirSync(this.dir).filter(n => NAME.test(n)).sort(older); } catch (e) { if (e.code !== 'ENOENT') throw e; }
     for (const n of names.slice(0, -this.keep)) try { fs.unlinkSync(path.join(this.dir, n)); } catch (_) { /* already gone */ }
     for (const n of names.slice(-this.keep)) {
       const r = this.readFile(n);
@@ -39,8 +41,8 @@ class Replays {
   readFile(name) {
     let r = null, why = 'not JSON';
     try { r = JSON.parse(fs.readFileSync(path.join(this.dir, name), 'utf8')); why = replayProblem(r); } catch (e) { if (e.code) why = e.code; }
-    if (!why && typeof r.at === 'string') return r;
-    console.error(`[versus] replay ${name} is not usable (${why || 'no time'})`);
+    if (!why) return r;
+    console.error(`[versus] replay ${name} is not usable (${why})`);
     return null;
   }
 
