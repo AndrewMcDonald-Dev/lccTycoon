@@ -27,7 +27,7 @@ drv_main:
         brz drv_walk
 
         ; ============================================================
-        ; T1. st_mtype for pure, mixed, none loadouts + prt_preview
+        ; T1. st_mtype for pure, mixed, none loadouts + prt_preview_slot
         ; ============================================================
         ; prt_init starts with 2x PT_STUB_LEGS -> MT_LEGS (1)
         lea r4, drv_mtype
@@ -74,7 +74,7 @@ drv_main:
         bl drv_set_props
         str r0, r4, 8           ; [8] none = 0
 
-        ; prt_preview must preserve st_mtype
+        ; prt_preview_slot must preserve st_mtype
         mov r0, PT_GRIP_TREADS
         mov r1, PT_GRIP_TREADS
         bl drv_set_props        ; st_mtype = 3

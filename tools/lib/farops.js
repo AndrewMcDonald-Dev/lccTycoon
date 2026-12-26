@@ -166,7 +166,7 @@ function packStack(lines, isBarrier) {
     if (m && !m[1] && !m[2]) continue;   // blank or comment
     const mn = m && m[2] ? m[2].toLowerCase() : '', arg = m && m[3] ? m[3] : '';
     if (mn === 'ret' && !arg && !m[1] && run && run.mn === 'pop') { flush(i); continue; }
-    const at = mn === 'push' || mn === 'pop' ? LIST.findIndex(r => `r${r}` === REG[arg.toLowerCase()]) : -1;
+    const at = mn === 'push' || mn === 'pop' ? LIST.findIndex(r => `r${r}` === REG[arg]) : -1;
     if (run && (m[1] || at < 0 || mn !== run.mn || (mn === 'push' ? at <= run.last : at >= run.last))) flush();
     if (at < 0) continue;
     if (run) { run.bits |= 1 << at; run.last = at; run.rest.push(i); } else run = { mn, at: i, label: m[1] || '', bits: 1 << at, last: at, rest: [] };

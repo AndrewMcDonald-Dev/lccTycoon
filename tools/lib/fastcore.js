@@ -692,7 +692,7 @@ function compileBlock(mem, startPc, jit) {
             regs.forEach((x, k) => lines.push(`mem[${at(k)}]=r[${x}];`));
             lines.push(`r[6]=(sp-${n})&65535;`);
             emitStackCheck('r[6]');
-            lines.push(`if(${regs.map((_, k) => `isCode[${at(k)}]`).join('|')}){${regs.map((_, k) => `jit.invalidate(${at(k)});`).join('')}${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
+            if (n) lines.push(`if(${regs.map((_, k) => `isCode[${at(k)}]`).join('|')}){${regs.map((_, k) => `jit.invalidate(${at(k)});`).join('')}${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
           } else {
             regs.forEach((x, k) => lines.push(`r[${x}]=mem[(sp+${n - 1 - k})&65535];`));
             lines.push(`r[6]=(sp+${n})&65535;`);

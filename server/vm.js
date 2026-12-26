@@ -422,7 +422,8 @@ class RaceGame extends InterpreterPlus {
   wake() {
     if (!this.speed) return;          // paused: setSpeed wakes it
     const ms = this.sleepMs / this.speed, now = performance.now();
-    const wait = ms ? Math.round(now / ms + 1) * ms - now : 0;   // half to one and a half sleeps; one, when frames keep up
+    // The next multiple, or the one after when it is under a tenth of a sleep away (a timer fired early).
+    const wait = ms ? (Math.floor(now / ms + 0.1) + 1) * ms - now : 0;
     this.timer = setTimeout(() => {
       this.timer = null;
       this.sleepMs = null;
