@@ -15,7 +15,7 @@
 ; Message ring: st_msg_text/st_msg_attr/st_msg_head, written only here.
 ; Display contract: ui_draw, ui_title, ui_end_screen and their helpers draw
 ; into st_cells (the game display, 100x30); st_screen must be the bound
-; display. ui_bar draws through the bound display (video_addr).
+; display. ui_put_str and ui_bar_ptr draw at a cell address.
 ; All routines: args r0..r4, result r0, all other registers preserved.
 ;
 ;; ui_init        ()                -> -       new game: clear the message ring
@@ -23,7 +23,7 @@
 ;;                                             keys 1-4 set st_chassis and redraw its rows (not in a versus race);
 ;;                   shows st_seed as 4 hex digits; unless st_race, KEY_SEED opens seed entry (up to 4 hex digits, Backspace, Enter accepts -> r0=2, Esc / empty Enter cancels);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
-;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
+;; ui_draw        ()                -> -       draw panel (title, or the deck name on a Supply / Relay Deck (st_route), + depth/Surface + turn, core and energy bars via ui_bar_ptr, move cost/sight/kills, 8 loadout rows "<kind letter> <name>
 ;;                   <bar>" with [HOLD] for held weapons, 4 inventory rows "<digit> <kind> <name> <stat> <hp>/<max>", target or MODE_LOOK cursor inspection (a robot also shows its state Armed/Stunned/Fleeing/Hunting/Idle, "Acts in" E_NEXT - st_ply_next, ET_SPEED, ET_DMIN-ET_DMAX, ET_RANGE),
 ;;                   floor alarm meter, stairs bearing once the '<' is known ("Stairs NE 12" / "Stairs here", Carried header col 19), row 22 status line for st_auto / visible hostiles, item under player "Here: <name> [<kind> <stat>]" or else a fixture
 ;;                   "Here: <fixture name>"), message rows (identical consecutive messages collapse to one row ending " xN"), help row;
@@ -35,14 +35,11 @@
 ;;                   st_turn (+ st_depth_turns by depth), st_depth_best, ui_score (+ its terms), parts salvaged/lost/recycled/absorbed (st_soaked) and st_seed in hex; drains pending input, ignores keys for
 ;;                   END_GRACE_FRAMES (10) frames, then waits for a key (Q quits, l / L flips the box to the final loadout and back, any other key plays again);
 ;;                   draws into st_cells (the game display, 100x30); st_screen must be the bound display
-;; ui_msg         r0=str            -> -       start a new message: copy the string (truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
-;; ui_pmsg        r0=pstr           -> -       same as ui_msg for a packed .pstring
-;; ui_msg_add     r0=str            -> -       append a string to the newest message (truncated)
-;; ui_pmsg_add    r0=pstr           -> -       same as ui_msg_add for a packed .pstring
+;; ui_msg         r0=str            -> -       start a new message: copy the string (.pstring or .string; truncated to MSG_LEN-1) into the next ring slot, attr A_MSG, make it st_msg_head
+;; ui_msg_add     r0=str            -> -       append a string (.pstring or .string) to the newest message (truncated)
 ;; ui_msg_addn    r0=n              -> -       append signed decimal n to the newest message
 ;; ui_msg_attr    r0=attr           -> -       set the color of the newest message (e.g. A_BAD for damage)
 ;; ui_rules_msg   ()                -> -       new game: "Rules: <names>" (A_WARN) when st_mods is set
-;; ui_bar         r0=row r1=col r2=value r3=max r4=width -> -   bar of width cells on the bound display: filled G_BLOCK part = value×width/max (A_GOOD > 60%, A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM
 ;; ui_core_warn   ()                -> -       every play frame: recolor the 4-cell "Core" panel label; while core < 30% (hp*10 < st_core_max*3, the [LOW] threshold)
 ;;                   it blinks A_TEXT / FG_BWHITE on BG_RED, switching every 8 frames (st_frame bit 3); otherwise A_TEXT
 ;; ui_score       ()                -> r0=score   (START_DEPTH - st_depth_best)×SCORE_DEPTH + min(st_kills, SCORE_KILL_CAP)×SCORE_KILL + st_quiet_floors×SCORE_QUIET
@@ -76,7 +73,6 @@
         .define UI_MSG_TEXT_OFF     1+MSG_COUNT
 ; Panel row 22: auto-action / visible hostiles status line
         .define UI_PR_STATUS        22
-        .define UI_PART_NAME_W      PART_NAME_MAX
         .define UI_DECK_W           10      ; deck tag cells on panel row 0 (SCRAPCORE + 1; "Depth" starts at +11)
         .define UI_ALARM_W          5       ; alarm meter cells on the Loadout header row
 
@@ -93,8 +89,7 @@ ui_init:
         mov r1, 0
         str r1, r0, UI_MSG_HEAD_OFF
         add r0, r0, UI_MSG_ATTR_OFF
-        mov r1, A_MSG>>8
-        sll r1, 8
+        lea r1, A_MSG
         mov r2, MSG_COUNT
         bl util_memset
         lea r0, st_msg_text
@@ -116,25 +111,13 @@ ui_msg:
         push r3
         push r4
         push lr
-        mov r4, 0               ; unpacked .string
-        br ui_msg_start
-ui_pmsg:
-        push r0
-        push r1
-        push r2
-        push r3
-        push r4
-        push lr
-        mov r4, 1               ; packed .pstring
-ui_msg_start:
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         add r1, r1, 1
         and r1, r1, MSG_COUNT-1
         str r1, r2, UI_MSG_HEAD_OFF
         add r2, r2, r1
-        mov r3, A_MSG>>8
-        sll r3, 8
+        lea r3, A_MSG
         str r3, r2, UI_MSG_ATTR_OFF
         sll r1, MSG_SHIFT
         lea r2, st_msg_text
@@ -156,17 +139,6 @@ ui_msg_add:
         push r3
         push r4
         push lr
-        mov r4, 0               ; unpacked .string
-        br ui_msg_add_ent
-ui_pmsg_add:
-        push r0
-        push r1
-        push r2
-        push r3
-        push r4
-        push lr
-        mov r4, 1               ; packed .pstring
-ui_msg_add_ent:
         lea r2, st_msg_head
         ldr r1, r2, UI_MSG_HEAD_OFF
         and r1, r1, MSG_COUNT-1
@@ -191,42 +163,30 @@ ui_msg_add_go:
         pop r0
         ret
 
-; Internal: copy NUL-terminated .string (r4==0) or packed .pstring (r4!=0)
-; from r0 into r2 (up to r3 chars, always NUL-terminated).
+; Internal: copy the string r0 (.string or .pstring: a word with an empty high
+; byte holds one char) into r2 (up to r3 chars, always NUL-terminated).
 ui_msg_copy:
         cmp r3, 0
-        brp ui_mc_chk
+        brp ui_mc_lp
         br ui_mc_end
-ui_mc_chk:
-        cmp r4, 0
-        brnz ui_mc_plp
-ui_mc_slp:
+ui_mc_lp:
         ldr r4, r0, 0
-        cmp r4, 0
-        brz ui_mc_end
-        str r4, r2, 0
         add r0, r0, 1
-        add r2, r2, 1
-        sub r3, r3, 1
-        brp ui_mc_slp
-        br ui_mc_end
-ui_mc_plp:
-        ldr r4, r0, 0
         mov r1, r4
         srl r1, 8
-        brz ui_mc_end
+        brz ui_mc_low
         str r1, r2, 0
         add r2, r2, 1
         sub r3, r3, 1
         brz ui_mc_end
+ui_mc_low:
         sll r4, 8
         brz ui_mc_end
         srl r4, 8
         str r4, r2, 0
         add r2, r2, 1
-        add r0, r0, 1
         sub r3, r3, 1
-        brp ui_mc_plp
+        brp ui_mc_lp
 ui_mc_end:
         mov r4, 0
         str r4, r2, 0
@@ -264,7 +224,6 @@ ui_core_warn:
         push r2
         push r3
         lea r1, st_game_state
-        mov r3, A_TEXT>>8
         ldr r0, r1, UI_ST_CORE_HP
         mov r2, 10
         mul r0, r2
@@ -383,41 +342,9 @@ ui_k_score_win: .word SCORE_WIN
 ui_k_score_fast: .word SCORE_FAST
 ui_k_kill_cap:  .word SCORE_KILL_CAP
 
-; =====================================================================
-; Progress bar: ui_bar (r0=row r1=col r2=value r3=max r4=width)
-; =====================================================================
-
-ui_bar:
-        push r0
-        push r1
-        push r4
-        push lr
-        cmp r4, 0
-        brp ui_bar_wok
-        br ui_bar_ret
-ui_bar_wok:
-        mov r0, SCR_COLS
-        sub r0, r0, r1
-        brp ui_bar_cok
-        br ui_bar_ret
-ui_bar_cok:
-        cmp r4, r0
-        brlt ui_bar_wset
-        mov r4, r0
-ui_bar_wset:
-        ldr r0, sp, 3           ; original row
-        bl video_addr
-        cmp r0, 0
-        brz ui_bar_ret
-        bl ui_bar_ptr
-ui_bar_ret:
-        pop lr
-        pop r4
-        pop r1
-        pop r0
-        ret
-
-; internal: ui_bar_ptr (r0=dst_ptr, r2=value, r3=max, r4=width) -> -
+; ---- ui_bar_ptr (r0=dst_ptr, r2=value, r3=max, r4=width) -> - ------
+; Bar of width cells: filled G_BLOCK part = value*width/max (A_GOOD > 60%,
+; A_WARN 30-60%, A_BAD < 30%), rest G_LIGHT A_DIM.
 ; Preserves r0..r4. Uses ui_fill_run for 1-instr/cell bar drawing.
 ui_bar_ptr:
         push r0
@@ -431,8 +358,7 @@ ui_bar_ptr:
         brp ui_bp_maxok
 ui_bp_zero:
         mov r1, 0               ; filled = 0
-        mov r3, A_BAD>>8
-        sll r3, 8
+        lea r3, A_BAD
         br ui_bp_draw
 ui_bp_maxok:
         cmp r2, 0
@@ -463,7 +389,6 @@ ui_bp_sc_ok:
         mov r0, r2
         mul r0, r4
         div r0, r3
-        cmp r0, 0
         brp ui_bp_fhi
         mov r0, 1
 ui_bp_fhi:
@@ -505,8 +430,7 @@ ui_bp_empty:
         cmp r2, 0
         brz ui_bp_done
         mov r1, r2
-        mov r4, A_DIM>>8
-        sll r4, 8
+        lea r4, A_DIM
         mov r3, G_LIGHT
         or r4, r3
         bl ui_fill_run
@@ -555,8 +479,7 @@ ui_draw:
         ldr r0, fp, -1          ; (0, PANEL_COL)
         mov r1, SCR_COLS
         mov r2, PANEL_ROWS
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r4, G_VERT
         or r4, r3
 ui_draw_div:
@@ -581,25 +504,22 @@ ui_draw_div:
         cmp r2, 0
         brp ui_draw_depth_n
         lea r2, ui_s_surface
-        mov r3, A_GOOD>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_GOOD
+        bl ui_put_str
         br ui_draw_turn
 ui_draw_depth_n:
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_depth
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, UI_ST_DEPTH
         bl ui_put_num
 ui_draw_turn:
         ldr r0, fp, -1
         mov r1, 22              ; col 64+22
         add r0, r0, r1
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_turn
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, UI_ST_TURN
         bl ui_put_num
 
@@ -651,7 +571,7 @@ ui_draw_turn:
         ldr r2, r4, UI_ST_REGEN
         bl ui_put_num
         lea r2, ui_s_regen_t
-        bl ui_put_pstr
+        bl ui_put_str
 
         ; 5. Row PR_STATS (3): append cost, "  Sight ", sight, "  Score Kills ", kills
         ldr r0, fp, -1
@@ -667,26 +587,24 @@ ui_draw_turn:
         ldr r2, r4, UI_ST_MOVE_COST
         cmp r1, PART_NONE
         brnz ui_draw_walk
-        mov r3, A_BAD>>8
-        sll r3, 8
+        lea r3, A_BAD
         bl ui_put_num
         mov r1, '!'
         or r1, r3
         str r1, r0, 0
         add r0, r0, 2
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_sight1
         br ui_draw_sight
 ui_draw_walk:
         bl ui_put_num
         lea r2, ui_s_sight
 ui_draw_sight:
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, UI_ST_SIGHT
         bl ui_put_num
         lea r2, ui_s_kills
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, UI_ST_KILLS
         bl ui_put_num
 
@@ -755,8 +673,7 @@ ui_draw_nobanner:
         add r0, r0, -MODE_HELP2 ; past the cmp immediate range; r0 is free after
         brz ui_draw_do_help2
         cmp r0, MODE_HELP3-MODE_HELP2
-        brz ui_draw_do_help3
-        br ui_draw_done
+        brnz ui_draw_done
 ui_draw_do_help3:
         bl ui_draw_help3_overlay
         br ui_draw_done
@@ -803,7 +720,7 @@ ui_draw_alarm:
 ui_da_draw:
         sll r3, 8
         lea r2, ui_s_alarm
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, ALARM_MAX
         cmp r1, r2
         brlt ui_da_clamped
@@ -915,7 +832,7 @@ ui_rules_msg:
         cmp r2, 0
         brz ui_rmg_ret
         lea r0, ui_s_rules
-        bl ui_pmsg
+        bl ui_msg
         lea r1, ui_rule_names
         mov r3, 0               ; names so far
 ui_rmg_lp:
@@ -924,18 +841,16 @@ ui_rmg_lp:
         cmp r3, 0
         brz ui_rmg_name
         lea r0, ui_s_comma
-        bl ui_pmsg_add
+        bl ui_msg_add
 ui_rmg_name:
         add r3, r3, 1
         ldr r0, r1, 0
-        bl ui_pmsg_add
+        bl ui_msg_add
 ui_rmg_next:
         add r1, r1, 1
         srl r2, 1
-        cmp r2, 0
         brnz ui_rmg_lp
-        mov r0, A_WARN>>8
-        sll r0, 8
+        lea r0, A_WARN
         bl ui_msg_attr
 ui_rmg_ret:
         pop lr
@@ -956,21 +871,19 @@ ui_put_rules:
         ld r4, st_mods
         cmp r4, 0
         brz ui_prl_ret
-        mov r3, A_WARN>>8
-        sll r3, 8
+        lea r3, A_WARN
         lea r2, ui_s_rules
-        bl ui_put_pstr
+        bl ui_put_str
         lea r1, ui_rule_names
 ui_prl_lp:
         and r2, r4, 1
         brz ui_prl_next
         ldr r2, r1, 0
-        bl ui_put_pstr
+        bl ui_put_str
         srl r4, 1
-        cmp r4, 0
         brz ui_prl_ret          ; the last name: no comma
         lea r2, ui_s_comma
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_prl_step
 ui_prl_next:
         srl r4, 1
@@ -1060,10 +973,9 @@ ui_dst_max:
         mov r0, PR_INV_HDR
         mov r1, PANEL_COL+19
         bl ui_cell_addr
-        mov r3, A_STAIRS>>8
-        sll r3, 8
+        lea r3, A_STAIRS
         lea r2, ui_s_stairs
-        bl ui_put_pstr
+        bl ui_put_str
         pop r1                  ; N/S
         cmp r1, 0
         brz ui_dst_nons
@@ -1082,7 +994,7 @@ ui_dst_noew:
         cmp r2, 0
         brnz ui_dst_num
         lea r2, ui_s_st_here
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_dst_ret
 ui_dst_num:
         mov r1, ' '
@@ -1192,8 +1104,7 @@ ui_dl_remtag:
 ui_dl_numtag:
         mov r4, '1'
         add r3, r3, r4
-        mov r4, A_SELECT>>8
-        sll r4, 8
+        lea r4, A_SELECT
         br ui_dl_puttag
 ui_dl_letter:
         ldr r3, fp, -2
@@ -1238,10 +1149,7 @@ ui_dl_n_dim:
         mov r3, A_DIM>>8
 ui_dl_n_sh:
         sll r3, 8
-        push r4
-        mov r4, UI_PART_NAME_W
-        bl ui_put_str_n
-        pop r4
+        bl ui_put_str
         ; Bar at row_ptr + 16, or one cell farther for a 13-char name
         ldr r1, fp, -1
         add r1, r1, 15
@@ -1299,7 +1207,7 @@ ui_dl_mark:
         ldr r0, fp, -1
         mov r1, 28
         add r0, r0, r1
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_dl_next
 
 ui_dl_fallback:
@@ -1308,15 +1216,12 @@ ui_dl_fallback:
         mov r2, r0
         ldr r0, fp, -1
         add r0, r0, 3
-        mov r3, A_DIM>>8
-        sll r3, 8
-        mov r4, UI_PART_NAME_W
-        bl ui_put_str_n
+        lea r3, A_DIM
+        bl ui_put_str
         br ui_dl_next
 
 ui_dl_empty:
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r2, '-'
         or r2, r3
         str r2, r0, 3
@@ -1415,19 +1320,14 @@ ui_di_sh:
         mov r4, r0
         ldr r0, r4, P_KIND
         bl ui_kind_char
-        mov r3, A_LABEL>>8
-        sll r3, 8
+        lea r3, A_LABEL
         or r0, r3
         ldr r1, fp, -1
         str r0, r1, 3
         add r0, r1, 5
         ldr r2, r4, P_NAME
-        mov r3, A_TEXT>>8
-        sll r3, 8
-        push r4
-        mov r4, UI_PART_NAME_W
-        bl ui_put_str_n
-        pop r4
+        lea r3, A_TEXT
+        bl ui_put_str
         ldr r1, fp, -1
         mov r2, 17
         add r1, r1, r2
@@ -1461,14 +1361,12 @@ ui_di_statgo:
         cmp r1, MODE_RECYCLE
         brz ui_di_rcy
         mov r2, r4
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         bl ui_put_part_stat
         br ui_di_hp
 ui_di_rcy:                      ; MODE_RECYCLE: "core +N", N = the heal prt_recycle would give
         lea r2, ui_s_core_plus
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         bl ui_put_str
         mov r1, r0
         ldr r0, fp, -2
@@ -1487,11 +1385,9 @@ ui_di_hp:
         mov r1, 30
         add r0, r0, r1
         ldr r2, fp, -5
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_num
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r1, '/'
         or r1, r3
         str r1, r0, 0
@@ -1506,15 +1402,12 @@ ui_di_fallback:
         mov r2, r0
         ldr r0, fp, -1
         add r0, r0, 3
-        mov r3, A_DIM>>8
-        sll r3, 8
-        mov r4, UI_PART_NAME_W
-        bl ui_put_str_n
+        lea r3, A_DIM
+        bl ui_put_str
         br ui_di_next
 
 ui_di_empty:
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r2, '-'
         or r2, r3
         str r2, r0, 3
@@ -1576,7 +1469,7 @@ ui_idg_floor:
 ; row per carried entry (MODE_EQUIP: automatic slot, carried digit A_SELECT) or
 ; per slot that takes st_eq_inv's part (MODE_EQUIP_SLOT: slot digit A_SELECT):
 ; "<digit>" + G_ARROW_R + "<slot 1-8> <part it replaces | empty> <deltas>".
-; Deltas (prt_preview) are drawn in ui_pv_tbl order, nonzero only, A_GOOD when
+; Deltas (prt_preview_slot) are drawn in ui_pv_tbl order, nonzero only, A_GOOD when
 ; better and A_BAD when worse, until the next one would pass the panel edge.
         .define UI_EQ_NAME      4       ; offsets from PANEL_COL+1
         .define UI_EQ_DELTA     17      ; names are <= PART_NAME_MAX (12): one gap
@@ -1609,9 +1502,8 @@ ui_draw_equip:
         lea r2, ui_s_eqs_hdr
 ui_deq_hdr:
         str r1, fp, -3
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
         mov r0, 0
         str r0, fp, -2          ; index: inv (MODE_EQUIP) or slot (MODE_EQUIP_SLOT)
 ui_deq_lp:
@@ -1656,8 +1548,7 @@ ui_deq_row:
         ldr r0, r0, S_PART
         cmp r0, PART_NONE
         brnz ui_deq_noatt       ; carried but no slot takes it (PT_SCRAP)
-        mov r3, A_DIM>>8        ; empty entry: dim "<digit> -"
-        sll r3, 8
+        lea r3, A_DIM        ; empty entry: dim "<digit> -"
         or r2, r3
         str r2, r1, 0
         mov r2, '-'
@@ -1674,8 +1565,7 @@ ui_deq_dattr:
         sll r3, 8
         or r2, r3
         str r2, r1, 0
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r2, G_ARROW_R
         or r2, r3
         str r2, r1, 1
@@ -1689,8 +1579,7 @@ ui_deq_sattr:
         sll r3, 8
         or r2, r3
         str r2, r1, 2
-        mov r3, A_TEXT>>8       ; replaced part name
-        sll r3, 8
+        lea r3, A_TEXT       ; replaced part name
         sll r0, SLOT_SHIFT
         lea r2, st_slots
         add r0, r0, r2
@@ -1707,27 +1596,23 @@ ui_deq_sattr:
         bl prt_name
         mov r2, r0
         add r0, r1, UI_EQ_NAME
-        mov r4, UI_PART_NAME_W
-        bl ui_put_str_n
+        bl ui_put_str
         mov r4, 1               ; replacing a part: say when nothing changes
         br ui_deq_deltas
 ui_deq_noatt:
-        mov r3, A_SELECT>>8
-        sll r3, 8
+        lea r3, A_SELECT
         or r2, r3
         str r2, r1, 0           ; digit (r1 = row pointer)
         lea r2, ui_s_eq_noatt
         add r0, r1, UI_EQ_NAME
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         br ui_deq_next
 ui_deq_slot_empty:
         lea r2, ui_s_eq_empty
         add r0, r1, UI_EQ_NAME
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         mov r4, 0
 ui_deq_deltas:
         ldr r0, fp, -1
@@ -1810,7 +1695,6 @@ ui_eqd_neg:
         and r0, r3, UI_PVF_LOW
         xor r1, r0
         mov r0, A_GOOD>>8
-        cmp r1, 0
         brnz ui_eqd_attr
         mov r0, A_BAD>>8
 ui_eqd_attr:
@@ -1939,9 +1823,8 @@ ui_eqd_done:
         brz ui_eqd_out
         ldr r0, fp, -5
         lea r2, ui_s_eq_same
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
 ui_eqd_out:
         mov sp, fp
         pop fp
@@ -2086,10 +1969,38 @@ ui_ff_row:
         ret
         .pool
 
-; ui_put_str (r0=dst_ptr, r2=str, r3=attr -> r0=next_dst_ptr), 4x unrolled
+; ui_put_str (r0=dst_ptr, r2=str, r3=attr -> r0=next_dst_ptr). Takes a .pstring
+; (words (c0 << 8) | c1) or a .string (high bytes empty); both loops are 4x unrolled.
 ui_put_str:
+        push r1
         push r2
         push r4
+        push fp
+        mov fp, 255
+ui_pps_lp:
+        ldr r1, r2, 0
+        mov r4, r1
+        srl r4, 8
+        brz ui_ps_lp            ; the end, or not packed
+        or r4, r3
+        str r4, r0, 0
+        and r1, r1, fp
+        brz ui_ps_d1
+        or r1, r3
+        str r1, r0, 1
+        ldr r1, r2, 1
+        mov r4, r1
+        srl r4, 8
+        brz ui_ps_d2
+        or r4, r3
+        str r4, r0, 2
+        and r1, r1, fp
+        brz ui_ps_d3
+        or r1, r3
+        str r1, r0, 3
+        add r0, r0, 4
+        add r2, r2, 2
+        br ui_pps_lp
 ui_ps_lp:
         ldr r4, r2, 0
         cmp r4, 0
@@ -2121,117 +2032,33 @@ ui_ps_d2:
 ui_ps_d1:
         add r0, r0, 1
 ui_ps_d0:
-        pop r4
-        pop r2
-        ret
-
-; ui_put_str_n (r0=dst_ptr, r2=str, r3=attr, r4=maxlen -> r0=next_dst_ptr)
-; 4x unrolled for maxlen >= 4.
-ui_put_str_n:
-        push r1
-        push r2
-        push r4
-        mov r1, r4
-        sub r1, r1, 3           ; > 0 iff remaining >= 4
-        brp ui_psn_4
-        br ui_psn_tail
-ui_psn_4:
-        ldr r4, r2, 0
-        cmp r4, 0
-        brz ui_psn_d0
-        or r4, r3
-        str r4, r0, 0
-        ldr r4, r2, 1
-        cmp r4, 0
-        brz ui_psn_d1
-        or r4, r3
-        str r4, r0, 1
-        ldr r4, r2, 2
-        cmp r4, 0
-        brz ui_psn_d2
-        or r4, r3
-        str r4, r0, 2
-        ldr r4, r2, 3
-        cmp r4, 0
-        brz ui_psn_d3
-        or r4, r3
-        str r4, r0, 3
-        add r0, r0, 4
-        add r2, r2, 4
-        sub r1, r1, 4
-        brp ui_psn_4
-ui_psn_tail:
-        add r1, r1, 3           ; remaining 0..3
-        brp ui_psn_lp
-        br ui_psn_d0
-ui_psn_lp:
-        ldr r4, r2, 0
-        cmp r4, 0
-        brz ui_psn_d0
-        or r4, r3
-        str r4, r0, 0
-        add r0, r0, 1
-        add r2, r2, 1
-        sub r1, r1, 1
-        brp ui_psn_lp
-        br ui_psn_d0
-ui_psn_d3:
-        add r0, r0, 1
-ui_psn_d2:
-        add r0, r0, 1
-ui_psn_d1:
-        add r0, r0, 1
-ui_psn_d0:
-        pop r4
-        pop r2
-        pop r1
-        ret
-
-; ui_put_pstr (r0=dst_ptr, r2=packed_str, r3=attr -> r0=next_dst_ptr)
-; 2x unrolled (4 chars/iter). Packed words: (c0 << 8) | c1, NUL terminates.
-ui_put_pstr:
-        push r1
-        push r2
-        push r4
-        push fp
-        mov fp, 255
-ui_pps_lp:
-        ldr r1, r2, 0
-        mov r4, r1
-        srl r4, 8
-        brz ui_pps_d0
-        or r4, r3
-        str r4, r0, 0
-        and r1, r1, fp
-        brz ui_pps_d1
-        or r1, r3
-        str r1, r0, 1
-        ldr r1, r2, 1
-        mov r4, r1
-        srl r4, 8
-        brz ui_pps_d2
-        or r4, r3
-        str r4, r0, 2
-        and r1, r1, fp
-        brz ui_pps_d3
-        or r1, r3
-        str r1, r0, 3
-        add r0, r0, 4
-        add r2, r2, 2
-        br ui_pps_lp
-ui_pps_d3:
-        add r0, r0, 1
-ui_pps_d2:
-        add r0, r0, 1
-ui_pps_d1:
-        add r0, r0, 1
-ui_pps_d0:
         pop fp
         pop r4
         pop r2
         pop r1
         ret
         .pool
+
+; ui_put_str_n (r0=dst_ptr, r2=.string, r3=attr, r4=maxlen >= 1): ui_put_str cut to maxlen chars
+ui_put_str_n:
+        push r1
+        push r2
+        push r4
+ui_psn_lp:
+        ldr r1, r2, 0
+        cmp r1, 0
+        brz ui_psn_ret
+        or r1, r3
+        str r1, r0, 0
+        add r0, r0, 1
+        add r2, r2, 1
+        sub r4, r4, 1
+        brp ui_psn_lp
+ui_psn_ret:
+        pop r4
+        pop r2
+        pop r1
+        ret
 
 ; ui_put_num (r0=dst_ptr, r2=val, r3=attr -> r0=next_dst_ptr)
 ui_put_num:
@@ -2315,7 +2142,6 @@ ui_fn_dig:
         sub r4, r4, 1
         str r1, r4, 0
         div r0, r2
-        cmp r0, 0
         brnz ui_fn_dig
         cmp r3, 0
         brz ui_fn_out
@@ -2353,7 +2179,7 @@ ui_dpt_lp:
         srl r0, 4               ; cell_offset (0..2999)
         add r0, r0, r1
         ldr r2, r4, 1
-        bl ui_put_pstr
+        bl ui_put_str
         add r4, r4, 2
         br ui_dpt_lp
 ui_dpt_done:
@@ -2493,11 +2319,11 @@ ui_put_part_stat:
         cmp r1, UT_HACK
         brnz ui_dps_done
 ui_dps_pre:
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_dps_pct
 ui_dps_target:
         lea r2, ui_s_plus
-        bl ui_put_pstr
+        bl ui_put_str
 ui_dps_pct:
         ldr r2, r4, P_U_VALUE
         bl ui_put_num
@@ -2508,7 +2334,7 @@ ui_dps_pct:
         br ui_dps_done
 ui_dps_shield:
         lea r2, ui_s_absorb
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, P_U_VALUE
         bl ui_put_num
         br ui_dps_done
@@ -2521,7 +2347,7 @@ ui_dps_usen:
 ui_dps_urep:
         lea r2, ui_s_rep
 ui_dps_ps_uval:
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, P_U_VALUE
         bl ui_put_num
         br ui_dps_done
@@ -2564,16 +2390,16 @@ ui_dps_weap:
         cmp r2, 0
         brnz ui_dps_wmel
         lea r2, ui_s_sp_r
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, P_W_RANGE
         bl ui_put_num
         br ui_dps_weng
 ui_dps_wmel:
         lea r2, ui_s_sp_mel
-        bl ui_put_pstr
+        bl ui_put_str
 ui_dps_weng:
         lea r2, ui_s_sp_e
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, P_W_ENERGY
         bl ui_put_num
         ldr r2, r4, P_W_FX         ; "e3S": S stun, K knockback, P pierce, E EMP
@@ -2610,16 +2436,14 @@ ui_put_bracket_stat:
         ldr r1, r4, P_KIND
         cmp r1, PK_NONE
         brz ui_pbs_out
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r1, '['
         or r1, r3
         str r1, r0, 0
         mov r1, r0
         ldr r0, r4, P_KIND
         bl ui_kind_char
-        mov r2, A_LABEL>>8
-        sll r2, 8
+        lea r2, A_LABEL
         or r0, r2
         str r0, r1, 1
         mov r0, ' '
@@ -2627,11 +2451,9 @@ ui_put_bracket_stat:
         str r0, r1, 2
         add r0, r1, 3
         mov r2, r4
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_part_stat
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r1, ']'
         or r1, r3
         str r1, r0, 0
@@ -2724,8 +2546,7 @@ ui_dt_idxok:
 
 ui_dt_show_enemy:
         ; Row PR_TGT (19): enemy name
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         ldr r0, fp, -3          ; trec
         ldr r2, r0, ET_NAME
         ldr r0, fp, -1
@@ -2846,14 +2667,13 @@ ui_dt_wnext:
         bl cbt_hit_chance
         mov r1, r0
         mov r0, r4
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_hit
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, r1
         bl ui_put_num
         lea r2, ui_s_pct_dist
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
@@ -2864,9 +2684,8 @@ ui_dt_norng:
         brz ui_dt_chk_hasrng
         mov r0, r4
         lea r2, ui_s_lowe
-        mov r3, A_WARN>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_WARN
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
@@ -2875,11 +2694,9 @@ ui_dt_chk_hasrng:
         brz ui_dt_chk_held
         mov r0, r4
         lea r2, ui_s_oor
-        mov r3, A_WARN>>8
-        sll r3, 8
-        bl ui_put_pstr
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_WARN
+        bl ui_put_str
+        lea r3, A_TEXT
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
@@ -2888,18 +2705,16 @@ ui_dt_chk_held:
         brz ui_dt_noweap
         mov r0, r4
         lea r2, ui_s_held_w
-        mov r3, A_WARN>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_WARN
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
 ui_dt_noweap:
         mov r0, r4
         lea r2, ui_s_norng
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
@@ -2911,9 +2726,8 @@ ui_dt_look:
         mov r1, SCR_COLS
         sub r0, r0, r1
         lea r2, ui_s_look_hdr
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
 
         ; Load and bounds-check (st_look_x, st_look_y)
         ld r0, st_look_x
@@ -2935,9 +2749,8 @@ ui_dt_lxok:
 ui_dt_look_oob:
         ldr r0, fp, -1
         lea r2, ui_s_unexp
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         br ui_dt_done
 
 ui_dt_lin:
@@ -2960,9 +2773,8 @@ ui_dt_lin:
         ; Unknown tile
         ldr r0, fp, -1
         lea r2, ui_s_unexp
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         br ui_dt_look_dist
 
 ui_dt_lknown:
@@ -3034,8 +2846,7 @@ ui_dt_lseen:
         bl prt_full_name
         mov r2, r0
         ldr r0, fp, -1
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_str
         ; Row 20: [kind stat]  hp/max
         ldr r0, fp, -1
@@ -3048,11 +2859,9 @@ ui_dt_lseen:
         add r0, r0, 2
 ui_dt_lb_none:
         ldr r2, fp, -5
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_num
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r1, '/'
         or r1, r3
         str r1, r0, 0
@@ -3065,11 +2874,10 @@ ui_dt_lb_none:
         add r0, r0, r1
         ldr r1, fp, -9          ; idx
         bl ui_tile_name
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         lea r2, ui_s_sp_dist
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
@@ -3079,8 +2887,7 @@ ui_dt_litem_fb:
         bl prt_name
         mov r2, r0
         ldr r0, fp, -1
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_str
         br ui_dt_look_dist
 
@@ -3089,9 +2896,8 @@ ui_dt_ltile:
         ldr r1, fp, -9          ; idx
         bl ui_tile_name
         ldr r0, fp, -1
-        mov r3, A_TEXT>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_TEXT
+        bl ui_put_str
         ; Row 20: "You (core)" if player at cursor, else "Remembered" if not visible
         ldr r4, fp, -7          ; st_game_state
         ldr r0, fp, -2          ; lx
@@ -3106,9 +2912,8 @@ ui_dt_ltile:
         mov r1, SCR_COLS
         add r0, r0, r1
         lea r2, ui_s_you
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
         br ui_dt_look_dist
 ui_dt_lt_rem:
         ldr r0, fp, -8          ; fov
@@ -3118,26 +2923,23 @@ ui_dt_lt_rem:
         mov r1, SCR_COLS
         add r0, r0, r1
         lea r2, ui_s_remem
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
 
 ui_dt_look_dist:
         ldr r0, fp, -1
         mov r1, 2*SCR_COLS
         add r0, r0, r1
         lea r2, ui_s_dist
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         ldr r2, fp, -4
         bl ui_put_num
         br ui_dt_done
 
 ui_dt_none:
         ldr r0, fp, -1
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r2, '-'
         or r2, r3
         str r2, r0, 0
@@ -3193,23 +2995,21 @@ ui_di_put:
         sll r3, 8
         ldr r0, fp, -1
         add r0, r0, 13
-        bl ui_put_pstr
+        bl ui_put_str
         ; "Acts in N"
         ldr r0, fp, -1
         mov r1, 21
         add r0, r0, r1
         lea r2, ui_s_acts_in
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         ldr r2, r4, E_NEXT
         ld r1, st_ply_next
         sub r2, r2, r1
         brp ui_di_tok
         mov r2, 0
 ui_di_tok:
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_num
         ; Row 20 col 17: "Spd S Dmg a-b Rn"
         ldr r0, fp, -1
@@ -3220,11 +3020,11 @@ ui_di_tok:
         cmp r2, 0
         brnz ui_di_spd
         lea r2, ui_s_nomove     ; ET_SPEED 0 (Watcher): never moves
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_di_atk
 ui_di_spd:
         lea r2, ui_s_spd
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, ET_SPEED
         bl ui_put_num
 ui_di_atk:
@@ -3232,11 +3032,11 @@ ui_di_atk:
         cmp r1, 0
         brnz ui_di_dmg
         lea r2, ui_s_noatk
-        bl ui_put_pstr
+        bl ui_put_str
         br ui_di_done
 ui_di_dmg:
         lea r2, ui_s_dmg
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, ET_DMIN
         bl ui_put_num
         mov r1, '-'
@@ -3246,7 +3046,7 @@ ui_di_dmg:
         ldr r2, r4, ET_DMAX
         bl ui_put_num
         lea r2, ui_s_rng
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, ET_RANGE
         bl ui_put_num
 ui_di_done:
@@ -3281,9 +3081,8 @@ ui_ds_auto:
         lea r3, ui_auto_strs
         add r3, r3, r2
         ldr r2, r3, 0
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
         br ui_ds_done
 
 ui_ds_hostiles:
@@ -3291,9 +3090,8 @@ ui_ds_hostiles:
         cmp r2, 0
         brz ui_ds_nooc
         lea r2, ui_s_overclock
-        mov r3, A_WARN>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_WARN
+        bl ui_put_str
         add r0, r0, 1
 ui_ds_nooc:
         push r0                 ; save dst_ptr
@@ -3346,8 +3144,7 @@ ui_ds_next:
         pop r0                  ; dst_ptr
         cmp r2, 0
         brz ui_ds_done
-        mov r3, A_WARN>>8
-        sll r3, 8
+        lea r3, A_WARN
         bl ui_put_num
         cmp r2, 1
         brz ui_ds_one
@@ -3356,7 +3153,7 @@ ui_ds_next:
 ui_ds_one:
         lea r2, ui_s_hostile1
 ui_ds_put:
-        bl ui_put_pstr
+        bl ui_put_str
 ui_ds_done:
         pop lr
         pop r4
@@ -3393,7 +3190,6 @@ ui_tn_ok:
         lea r2, ui_tile_names
         add r2, r2, r1
         ldr r2, r2, 0
-        br ui_tn_out
 ui_tn_out:
         pop r3
         pop r1
@@ -3443,17 +3239,14 @@ ui_dh_go:
         ldr r1, r3, I_PART
         pop r0                  ; dst_ptr
         lea r2, ui_s_here
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
         cmp r4, 0
         brz ui_dh_fallback
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         ldr r2, r4, P_NAME
         bl ui_put_str
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r1, ' '
         or r1, r3
         str r1, r0, 0
@@ -3478,8 +3271,7 @@ ui_dh_tagc:
         bl ui_put_str
         add r0, r0, 1
         mov r2, r4
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         bl ui_put_part_stat
         br ui_dh_done
 ui_dh_fallback:
@@ -3488,8 +3280,7 @@ ui_dh_fallback:
         bl prt_name
         mov r2, r0
         pop r0
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_str
         br ui_dh_done
 ui_dh_fix:
@@ -3507,13 +3298,11 @@ ui_dh_fix:
         pop r0
         push r2
         lea r2, ui_s_here
-        mov r3, A_LABEL>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_LABEL
+        bl ui_put_str
         pop r2
-        mov r3, A_TEXT>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_TEXT
+        bl ui_put_str
         br ui_dh_done
 ui_dh_pop:
         pop r0
@@ -3610,8 +3399,7 @@ ui_dm_run_end:
         ldr r3, r3, 0
         br ui_dm_put
 ui_dm_old:
-        mov r3, A_MSG_OLD>>8
-        sll r3, 8
+        lea r3, A_MSG_OLD
 ui_dm_put:
         ldr r0, fp, -4
         bl ui_put_str
@@ -3696,9 +3484,8 @@ ui_ddt_draw:
         bl ui_fast_fill
         bl ui_cell_addr
         pop r2
-        mov r3, A_TITLE>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_TITLE
+        bl ui_put_str
 ui_ddt_ret:
         pop lr
         pop r4
@@ -3718,8 +3505,7 @@ ui_draw_help_row:
         push lr
         push r0                 ; save row start
         push r1                 ; save st_game_state
-        mov r3, A_HELP>>8
-        sll r3, 8
+        lea r3, A_HELP
         mov r4, G_SPACE
         or r4, r3
         mov r1, SCR_COLS
@@ -3740,7 +3526,7 @@ ui_dhr_ok:
         lea r2, ui_help_tbl
         add r2, r2, r1
         ldr r2, r2, 0
-        bl ui_put_pstr
+        bl ui_put_str
 ui_dhr_done:
         pop lr
         pop r4
@@ -3764,9 +3550,8 @@ ui_draw_heat:
         cmp r1, 0
         brz ui_dht_num
         lea r2, ui_s_venting
-        mov r3, A_BAD>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_BAD
+        bl ui_put_str
         br ui_dht_ret
 ui_dht_num:
         ld r1, st_heat
@@ -3783,7 +3568,7 @@ ui_dht_num:
 ui_dht_put:
         sll r3, 8
         lea r2, ui_s_heat
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, r1
         bl ui_put_num
         mov r1, '/'
@@ -3813,8 +3598,7 @@ ui_draw_help_overlay:
         mov r3, OVL_HELP_COLS
         mov r4, G_SPACE
         bl ui_fast_fill
-        mov r4, A_LABEL>>8
-        sll r4, 8
+        lea r4, A_LABEL
         bl ui_dbox
         lea r4, ui_help_lines
         bl ui_draw_ptbl
@@ -3844,8 +3628,7 @@ ui_draw_help2_overlay:
         mov r3, OVL_HELP_COLS
         mov r4, G_SPACE
         bl ui_fast_fill
-        mov r4, A_LABEL>>8
-        sll r4, 8
+        lea r4, A_LABEL
         bl ui_dbox
         lea r4, ui_help2_lines
         bl ui_draw_ptbl
@@ -3863,8 +3646,7 @@ ui_dh2_robot:
         str r1, r0, 0           ; glyph in its own color
         add r0, r0, 2
         ldr r2, r2, ET_NAME
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_str
 ui_dh2_next:
         add r4, r4, 1
@@ -3911,8 +3693,7 @@ ui_draw_help3_overlay:
         mov r3, OVL_HELP_COLS
         mov r4, G_SPACE
         bl ui_fast_fill
-        mov r4, A_LABEL>>8
-        sll r4, 8
+        lea r4, A_LABEL
         bl ui_dbox
         lea r4, ui_help3_lines
         bl ui_draw_ptbl
@@ -3963,8 +3744,7 @@ ui_dbn_draw:
         bl ui_fast_fill
         add r1, r1, 1
         sub r3, r3, 2
-        mov r4, A_LABEL>>8
-        sll r4, 8
+        lea r4, A_LABEL
         mov r2, G_DHORIZ
         or r4, r2
         mov r2, 1
@@ -3983,9 +3763,8 @@ ui_dbn_text:
         push r2
         bl ui_cell_addr
         lea r2, ui_s_bn_depth
-        mov r3, A_TITLE>>8
-        sll r3, 8
-        bl ui_put_pstr          ; " DEPTH "
+        lea r3, A_TITLE
+        bl ui_put_str          ; " DEPTH "
         mov r2, r4
         bl ui_put_num
         mov r4, ' '
@@ -3997,7 +3776,7 @@ ui_dbn_text:
         str r2, r0, 1
         add r0, r0, 3
         pop r2
-        bl ui_put_pstr          ; band name
+        bl ui_put_str          ; band name
         str r4, r0, 0           ; trailing space
 ui_dbn_ret:
         pop lr
@@ -4033,22 +3812,20 @@ ui_draw_log_overlay:
         mov r3, OVL_LOG_COLS
         mov r4, G_SPACE
         bl ui_fast_fill
-        mov r4, A_LABEL>>8
-        sll r4, 8
+        lea r4, A_LABEL
         bl ui_dbox
 
         mov r0, 1
         mov r1, 25
         bl ui_cell_addr
         lea r2, ui_sl_title
-        mov r3, A_TITLE>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_TITLE
+        bl ui_put_str
         mov r0, 21
         mov r1, 21
         bl ui_cell_addr
         lea r2, ui_sl_close
-        bl ui_put_pstr
+        bl ui_put_str
 
         mov r0, 3
         mov r1, 2
@@ -4103,9 +3880,8 @@ ui_dlo_next:
         brnz ui_dlo_done
         ldr r0, fp, -1
         lea r2, ui_sl_empty
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
 
 ui_dlo_done:
         mov sp, fp
@@ -4135,8 +3911,7 @@ ui_title:
         mov r1, 4
         mov r2, 28
         mov r3, 92
-        mov r4, A_DIM>>8
-        sll r4, 8
+        lea r4, A_DIM
         bl ui_dbox
         mov r0, 16
         mov r1, 14
@@ -4282,22 +4057,19 @@ ui_title_seed_row:
         mov r0, UI_SEED_ROW
         mov r1, 36
         bl ui_cell_addr
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         lea r2, ui_st_seed
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_seed
         mov r4, 4
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_hexn
         ld r1, st_race
         cmp r1, 0
         brnz ui_tsr_done
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         lea r2, ui_st_seed_key
-        bl ui_put_pstr
+        bl ui_put_str
 ui_tsr_done:
         pop lr
         pop r4
@@ -4319,23 +4091,20 @@ ui_title_seed_edit:
         mov r0, UI_SEED_ROW
         mov r1, 26
         bl ui_cell_addr
-        mov r3, A_LABEL>>8
-        sll r3, 8
+        lea r3, A_LABEL
         push r2
         lea r2, ui_st_seed_in
-        bl ui_put_pstr
+        bl ui_put_str
         pop r2
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_hexn
         mov r1, '_'
         or r1, r3
         str r1, r0, 0
         add r0, r0, 1
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         lea r2, ui_st_seed_help
-        bl ui_put_pstr
+        bl ui_put_str
         pop lr
         pop r4
         pop r3
@@ -4376,7 +4145,7 @@ ui_tch_put:
         lea r2, ui_chassis_names
         add r2, r2, r4
         ldr r2, r2, 0
-        bl ui_put_pstr
+        bl ui_put_str
         add r0, r0, 3
         add r4, r4, 1
         cmp r4, CHASSIS_COUNT
@@ -4393,9 +4162,8 @@ ui_tch_put:
         lea r2, ui_chassis_parts
         add r2, r2, r1
         ldr r2, r2, 0
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
         pop lr
         pop r4
         pop r3
@@ -4541,18 +4309,16 @@ ui_end_draw:
         mov r1, 14
         mov r2, 24
         mov r3, 72
-        mov r4, A_BAD>>8
-        sll r4, 8
+        lea r4, A_BAD
         bl ui_dbox
         lea r4, ui_end_dead_tbl
         bl ui_draw_ptbl
         mov r0, 9
         mov r1, 26
         bl ui_cell_addr
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_se_cause
-        bl ui_put_pstr
+        bl ui_put_str
         push r0
         lea r4, st_game_state
         ldr r0, r4, UI_ST_DEATH_CAUSE
@@ -4567,8 +4333,7 @@ ui_end_draw:
         brz ui_end_unk
         ldr r2, r0, ET_NAME
         pop r0
-        mov r3, A_BAD>>8
-        sll r3, 8
+        lea r3, A_BAD
         bl ui_put_str
         br ui_end_after_cause
 ui_end_con:
@@ -4578,21 +4343,18 @@ ui_end_can:
         lea r2, ui_se_canister
 ui_end_env:
         pop r0
-        mov r3, A_BAD>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_BAD
+        bl ui_put_str
         br ui_end_after_cause
 ui_end_unk:
         pop r0
         lea r2, ui_se_unknown
-        mov r3, A_BAD>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_BAD
+        bl ui_put_str
 ui_end_after_cause:
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_se_at_depth
-        bl ui_put_pstr
+        bl ui_put_str
         ldr r2, r4, UI_ST_DEPTH
         bl ui_put_num
         br ui_end_summary
@@ -4603,8 +4365,7 @@ ui_end_won:
         mov r1, 14
         mov r2, 24
         mov r3, 72
-        mov r4, A_GOOD>>8
-        sll r4, 8
+        lea r4, A_GOOD
         bl ui_dbox
         lea r4, ui_end_won_tbl
         bl ui_draw_ptbl
@@ -4615,8 +4376,7 @@ ui_end_summary:
         mov r1, 16
         mov r2, 14
         mov r3, 68
-        mov r4, A_DIM>>8
-        sll r4, 8
+        lea r4, A_DIM
         bl video_box
         ld r0, ui_end_view
         cmp r0, 0
@@ -4643,17 +4403,14 @@ ui_end_sum:
         cmp r2, 0
         brp ui_end_best_n
         lea r2, ui_s_surface
-        mov r3, A_GOOD>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_GOOD
+        bl ui_put_str
         br ui_end_kills
 ui_end_best_n:
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_num
 ui_end_kills:
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         mov r0, 12
         mov r1, 44
         bl ui_cell_addr
@@ -4671,30 +4428,28 @@ ui_end_kills:
         mov r0, 18
         mov r1, 44
         bl ui_cell_addr
-        mov r3, A_TITLE>>8
-        sll r3, 8
+        lea r3, A_TITLE
         bl ui_put_num
         bl ui_end_breakdown
 
         mov r0, 17
         mov r1, 20
         bl ui_cell_addr
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_se_salvaged
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_stat_salvaged
         bl ui_put_num
         lea r2, ui_se_lost
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_stat_lost
         bl ui_put_num
         lea r2, ui_se_recycled
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_stat_recycled
         bl ui_put_num
         lea r2, ui_se_soaked
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_soaked
         bl ui_put_num
 
@@ -4711,26 +4466,22 @@ ui_end_drawn:
         mov r0, 24
         mov r1, 36
         bl ui_cell_addr
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         lea r2, ui_st_seed
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_seed
         mov r4, 4
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_hexn
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         lea r2, ui_s_bar
-        bl ui_put_pstr
+        bl ui_put_str
         ld r1, st_chassis
         lea r2, ui_chassis_names
         add r2, r2, r1
         ldr r2, r2, 0
-        mov r3, A_TEXT>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_TEXT
+        bl ui_put_str
 
         bl video_present
         pop lr
@@ -4754,31 +4505,28 @@ ui_con_line:
         ld r4, st_con_state
         cmp r4, CON_NONE
         brz ui_cn_ret
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_con
-        bl ui_put_pstr
+        bl ui_put_str
         push r0
         ld r0, st_con_part
         mov r1, MOD_CONTRACT
         bl prt_full_name
         mov r2, r0
         pop r0
-        mov r3, A_CONTRACT>>8
-        sll r3, 8
+        lea r3, A_CONTRACT
         bl ui_put_str
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         lea r2, ui_s_con_depth
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_con_depth
         bl ui_put_num
         lea r2, ui_s_con_plus
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, st_con_bonus
         bl ui_put_num
         lea r2, ui_s_con_sep
-        bl ui_put_pstr
+        bl ui_put_str
         ld r1, st_game_state
         cmp r1, GAME_PLAY
         brz ui_cn_play
@@ -4786,13 +4534,11 @@ ui_con_line:
         brnz ui_cn_fail
         cmp r4, CON_HELD
         brnz ui_cn_fail
-        mov r3, A_GOOD>>8
-        sll r3, 8
+        lea r3, A_GOOD
         lea r2, ui_s_con_done
         br ui_cn_put
 ui_cn_fail:
-        mov r3, A_BAD>>8
-        sll r3, 8
+        lea r3, A_BAD
         lea r2, ui_s_con_not
         br ui_cn_put
 ui_cn_play:
@@ -4800,7 +4546,7 @@ ui_cn_play:
         add r2, r2, r4
         ldr r2, r2, 0
 ui_cn_put:
-        bl ui_put_pstr
+        bl ui_put_str
 ui_cn_ret:
         pop lr
         pop r4
@@ -4839,8 +4585,7 @@ ui_end_kill_types:
         bl ui_cell_addr
         mov r4, r0              ; r4 = start (nothing drawn while r0 == r4)
         mov r1, 1               ; type
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
 ui_ekt_lp:
         lea r2, st_kill_types
         add r2, r2, r1
@@ -4871,9 +4616,8 @@ ui_ekt_next:
         cmp r4, r0
         brnz ui_ekt_ret
         lea r2, ui_se_none
-        mov r3, A_DIM>>8
-        sll r3, 8
-        bl ui_put_pstr
+        lea r3, A_DIM
+        bl ui_put_str
 ui_ekt_ret:
         pop lr
         pop r4
@@ -4911,16 +4655,14 @@ ui_edt_get:
         cmp r4, 0
         brz ui_edt_next
         mov r2, r1
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         bl ui_put_num
         mov r2, ':'
         or r2, r3
         str r2, r0, 0
         add r0, r0, 1
         mov r2, r4
-        mov r3, A_TEXT>>8
-        sll r3, 8
+        lea r3, A_TEXT
         bl ui_put_num
         add r0, r0, 1
 ui_edt_next:
@@ -4948,8 +4690,7 @@ ui_end_breakdown:
         mov r0, 19
         mov r1, 32
         bl ui_cell_addr
-        mov r3, A_DIM>>8
-        sll r3, 8
+        lea r3, A_DIM
         mov r2, START_DEPTH
         ldr r1, r4, UI_ST_DEPTH_BEST
         sub r2, r2, r1
@@ -4958,25 +4699,25 @@ ui_end_breakdown:
 ui_ebd_d:
         bl ui_put_num
         lea r2, ui_se_bd_depth
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, SCORE_DEPTH
         bl ui_put_num
         lea r2, ui_se_bd_plus
-        bl ui_put_pstr
+        bl ui_put_str
         push r0
         bl ui_score_kills
         mov r2, r0
         pop r0
         bl ui_put_num
         lea r2, ui_se_bd_kills
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, SCORE_KILL
         bl ui_put_num
         ldr r1, r4, UI_ST_GAME_STATE
         cmp r1, GAME_WON
         brnz ui_ebd_ret
         lea r2, ui_se_bd_win
-        bl ui_put_pstr
+        bl ui_put_str
         ld r2, ui_k_score_win
         bl ui_put_num
 ui_ebd_ret:
@@ -4987,11 +4728,11 @@ ui_ebd_ret:
         cmp r1, 0
         brz ui_ebd_fast
         lea r2, ui_se_bd_plus
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, r1
         bl ui_put_num
         lea r2, ui_se_bd_quiet
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, SCORE_QUIET
         bl ui_put_num
 ui_ebd_fast:
@@ -5002,7 +4743,7 @@ ui_ebd_fast:
         cmp r1, 0
         brz ui_ebd_done
         lea r2, ui_se_bd_fast
-        bl ui_put_pstr
+        bl ui_put_str
         mov r2, r1
         bl ui_put_num
 ui_ebd_done:
@@ -5199,9 +4940,9 @@ ui_db_row_done:
 
 ui_numbuf:      .zero 7
 ui_numend:      .word 0
-ui_s_min_i16:   .string "-32768"
-ui_s_xrep:      .string " x"
-ui_s_core_plus: .string "core +"
+ui_s_min_i16:   .pstring "-32768"
+ui_s_xrep:      .pstring " x"
+ui_s_core_plus: .pstring "core +"
 
 ui_art_glyphs:
         .word G_SPACE
@@ -5930,7 +5671,7 @@ ui_se_bd_fast:    .pstring " + fast win "
 ui_se_load_hdr:   .pstring " FINAL LOADOUT "
 ui_se_prompt:     .pstring "  Press any key to play again  |  L loadout  |  Q to quit  "
 
-; MODE_EQUIP preview: scratch for prt_preview and compact delta table
+; MODE_EQUIP preview: scratch for prt_preview_slot and compact delta table
 ; (2 words/entry: (c0<<8)|c1 label, PV_idx|(UI_PVF_*<<8)), drawn in this order
 ui_pv_buf:      .zero PV_COUNT
 ui_pv_tbl:

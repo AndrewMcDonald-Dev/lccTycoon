@@ -1,7 +1,7 @@
-; Unit driver: ui_bar keeps main's exact fill and color when the arithmetic fits
+; Unit driver: ui_bar_ptr keeps main's exact fill and color when the arithmetic fits
 ; in 16 bits, even for max > 255 (overflow scaling must not kick in early).
-;   ui_bar(0,0,180,301,10): 1800/301 = 5 cells, 900 > 903 no, 1800 >= 903 -> A_WARN
-;   ui_bar(1,0,181,301,10): 1810/301 = 6 cells, 905 > 903 -> A_GOOD
+;   ui_bar_ptr(0,0,180,301,10): 1800/301 = 5 cells, 900 > 903 no, 1800 >= 903 -> A_WARN
+;   ui_bar_ptr(1,0,181,301,10): 1810/301 = 6 cells, 905 > 903 -> A_GOOD
         .lccplus
         .start drv_main
         .include "video_defs.ap"
@@ -15,13 +15,13 @@ drv_main:
         mov r2, 180
         ld r3, drv_k_301
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         mov r0, 1
         mov r1, 0
         mov r2, 181
         ld r3, drv_k_301
         mov r4, 10
-        bl ui_bar
+        bl drv_bar
         ; row 0: cells 0..4 = G_BLOCK|A_WARN, cell 5 = G_LIGHT|A_DIM
         lea r0, st_cells
         ldr r1, r0, 4
@@ -65,5 +65,6 @@ cbt_hit_chance:
         .include "stubs_ui.ap"
         .include "../../src/state.ap"
         .include "../../src/ui.ap"
+        .include "drv_bar.ap"
         .include "video.ap"
         .include "util.ap"

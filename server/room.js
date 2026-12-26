@@ -43,6 +43,10 @@ const CHASSIS = T.chassis.length;       // chassis votes: ballot keys 1-4 (st_ch
 const RULES = T.rules.length;           // rule votes: ballot keys 5-9 (st_mods bits 0-4)
 const FULL_DEPTH = 10;                 // the game's START_DEPTH (games/scrap/src/defs.ap)
 
+// Two snapshots (framePresented) that look the same, tiles included.
+const sameWords = (a, b) => a.length === b.length && a.every((v, i) => v === b[i]);
+const sameFrame = (f, snap, layer) => sameWords(f.snap, snap) && (f.layer && layer ? f.layer.band === layer.band && sameWords(f.layer.cells, layer.cells) : !f.layer && !layer);
+
 class Room {
   // opts: { build, countdownMs = 3000, autoStartMs = 30000 (0: off), endScreenMs = 20000, pollMs = 250, maxPlayers = 8, seed(),
   //         spectateDelayMs = 0 (spectators see each racer's screen this long after the racer does),
@@ -102,11 +106,12 @@ class Room {
     conn.rows = clamp(conn.rows, 1, MAX_ROWS, 24);
     conn.cols = clamp(conn.cols, 1, MAX_COLS, 80);
     const m = { conn, id: ++this.ids, name: this.uniqueName(conn.name), fp: conn.fp || null, ready: false, game: null, result: null, lobbyText: null, view: 'lobby',
-      watch: null, specPrev: new Map(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
+      watch: null, specPrev: new display.DrawnCells(), frames: [], shown: null,   // watch: the racer this member spectates; frames/shown: this racer's delayed screens
       typing: null, sent: [], seedBuf: null,   // typing: chat line being typed (null: not typing); sent: when this member's recent lines went out; seedBuf: custom seed being typed (null: not typing)
       ballot: false, vote: { chassis: null, mods: 0 },   // ballot: the vote page is open; vote: this member's picks (kept between races)
       keys: SCHEMES[0],           // movement key scheme (lobby 'm' cycles; this session only)
-      layer: null,                // the map tiles this member's browser shows (layer.js cells), or null
+      layer: null, tiles: [],     // layer: the map tiles this member's browser shows (layer.js), or null; tiles: two buffers for its own game's
+      bar: null,                  // what row 31 shows during a game, a replay or spectating (see drawBar)
       show: null, page: 0,        // show: the replay being watched ({ game, entry, speed, paused }); page of the replay list
       glyphs: GLYPHS[0], palette: PALETTES[0] };   // lobby 'g' and 'o' cycle them; this session only
     this.members.push(m);
@@ -219,7 +224,12 @@ class Room {
   // The tiles of the frame `game` just sent to m. An error only costs the tiles.
   gameLayer(m, game, addr) {
     if (!this.wantsSprites(m)) { this.sendLayer(m, null); return; }
-    try { const g = game.ghostCopy; this.sendLayer(m, tileLayer(game, g || game.mem, g ? 0 : addr)); }
+    try {
+      const g = game.ghostCopy, spare = m.layer && m.layer.cells === m.tiles[0] ? 1 : 0;
+      const layer = tileLayer(game, g || game.mem, g ? 0 : addr, m.tiles[spare]);
+      if (layer) m.tiles[spare] = layer.cells;
+      this.sendLayer(m, layer);
+    }
     catch (e) { console.error(`[versus] map tiles for ${m.name}: ${e.message}`); this.sendLayer(m, null); }
   }
 
@@ -288,7 +298,7 @@ class Room {
     if (rows < HUD_ROW) return;
     const left = this.phase === 'countdown' && m.ready ? Math.max(1, Math.ceil((this.countdownEnds - Date.now()) / 1000)) : 0;
     const text = T.replayHud(v.entry, { depth: v.game.peek('st_depth'), state: v.game.peek('st_game_state'), speed: v.speed, paused: v.paused, done: v.done, ms: v.game.frame * 50 }, left);
-    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${text.slice(0, width).padEnd(width)}${display.canvasSgr(style)}\x1b8`);
+    this.drawBar(m, v.game, text, width, style);
   }
 
   replayLines(m) {
@@ -743,15 +753,17 @@ class Room {
         return;
       }
       const now = performance.now(), mem = racer.game.mem, b = display.readBlock(mem, addr);
-      const n = 4 + b.rows * b.cols;
-      let snap;
-      if (addr + n <= mem.length) snap = mem.slice(addr, addr + n);
-      else { snap = new Uint16Array(n); for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF]; }
+      const n = 4 + b.rows * b.cols, delayed = this.spectateDelayMs > 0;
+      const last = racer.frames[racer.frames.length - 1] || racer.shown;
+      // Only delayed frames are kept; without a delay one buffer per racer holds the latest.
+      const snap = !delayed && last && last.snap.length === n ? last.snap : new Uint16Array(n);
+      if (addr + n <= mem.length) snap.set(mem.subarray(addr, addr + n));
+      else for (let i = 0; i < n; i++) snap[i] = mem[(addr + i) & 0xFFFF];
       // Delayed frames keep their tiles whenever a browser could turn up to watch them.
       const layer = (this.spectateDelayMs && this.web && this.canSprite) || this.members.some(m => m !== racer && this.wantsSprites(m)) ? tileLayer(racer.game, mem, addr) : null;
-      if (!this.spectateDelayMs) racer.shown = { at: now, snap, layer };
+      if (!delayed) racer.shown = { at: now, snap, layer };
       else {
-        racer.frames.push({ at: now, snap, layer });
+        if (!last || !sameFrame(last, snap, layer)) racer.frames.push({ at: now, snap, layer });   // a still screen costs nothing
         let due = null;
         while (racer.frames.length && racer.frames[0].at <= now - this.spectateDelayMs) due = racer.frames.shift();
         if (!due) return;
@@ -779,6 +791,7 @@ class Room {
 
   paintSpectator(m) {
     m.specPrev.clear();
+    m.bar = null;
     this.sendLayer(m, null);
     this.spectatorWrite(m, () => '\x1b[?25l' + display.fillCanvasAnsi(m.conn.rows, m.conn.cols, styleOf(m)));
     this.drawSpectatorFrame(m);
@@ -794,7 +807,7 @@ class Room {
     const { rows, cols } = m.conn, style = styleOf(m);
     if (rows < HUD_ROW || !m.watch) return;
     const width = Math.min(cols, NEED_COLS);
-    this.spectatorWrite(m, () => `\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${this.spectatorHudText(m, width).padEnd(width)}${display.canvasSgr(style)}`);
+    this.spectatorWrite(m, () => { this.drawBar(m, m.watch, this.spectatorHudText(m, width), width, style); });
   }
 
   // ---- drawing ----------------------------------------------------------------
@@ -814,6 +827,7 @@ class Room {
     const key = `${rows}x${cols} ${m.glyphs} ${m.palette}\n${lines.join('\n')}`;
     if (key === m.lobbyText) return;
     m.lobbyText = key;
+    m.bar = null;
     const sgr = display.canvasSgr(style);
     const accent = display.ansiSgr(11, 0, style, ';1');
     let out = '\x1b[?25l' + display.fillCanvasAnsi(rows, cols, style);
@@ -967,8 +981,15 @@ class Room {
     const { rows, cols } = m.conn, style = styleOf(m);
     if (rows < HUD_ROW) return;
     const width = Math.min(cols, NEED_COLS);
-    const text = this.hudText(m, width).padEnd(width);
-    m.conn.write(`\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${text}${display.canvasSgr(style)}\x1b8`);
+    this.drawBar(m, m.game, this.hudText(m, width), width, style);
+  }
+
+  // Row 31 under the screen of `owner` (a game, or the racer m watches): sent only when it would look different.
+  drawBar(m, owner, text, width, style) {
+    const out = `\x1b7\x1b[${HUD_ROW};1H${display.ansiSgr(15, 3, style)}${text.slice(0, width).padEnd(width)}${display.canvasSgr(style)}\x1b8`;
+    if (m.bar && m.bar.owner === owner && m.bar.repaints === owner.repaints && m.bar.out === out) return;
+    m.bar = { owner, repaints: owner.repaints, out };
+    m.conn.write(out);
   }
 }
 

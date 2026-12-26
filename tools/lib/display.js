@@ -183,13 +183,20 @@ function ansiSgr(fg, bg, style = 'truecolor', extra = '') {
   return `\x1b[0${extra};38;2;${f[0]};${f[1]};${f[2]};48;2;${b[0]};${b[1]};${b[2]}m`;
 }
 
-// ANSI SGR sequences for all 256 styles (bg<<4 | fg), built once per palette and color mode.
+// ANSI SGR sequences for one palette and color mode, built once: full[bg<<4 | fg] sets everything,
+// fg[i] and bg[i] change one color and leave the rest.
 const sgrTables = new Map();
-function sgrTable(style) {
-  const { colorMode, palette: name } = resolveStyle(style);
+function sgrTable({ colorMode, palette: name }) {
   const key = `${name}/${colorMode}`;
-  if (!sgrTables.has(key)) sgrTables.set(key, Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, (s >> 4) & 0xF, { colorMode, palette: name })));
-  return sgrTables.get(key);
+  let t = sgrTables.get(key);
+  if (!t) {
+    const full = Array.from({ length: 256 }, (_, s) => ansiSgr(s & 0xF, s >> 4, { colorMode, palette: name }));
+    const at = colorMode === 'ansi' ? 1 : colorMode === '256' ? 3 : 5;   // parameters of the foreground in `0;fg...;bg...`
+    const part = (s, from, to) => `\x1b[${full[s].slice(2, -1).split(';').slice(from, to).join(';')}m`;
+    t = { full, fg: Array.from({ length: 16 }, (_, i) => part(i, 1, 1 + at)), bg: Array.from({ length: 16 }, (_, i) => part(i << 4, 1 + at)) };
+    sgrTables.set(key, t);
+  }
+  return t;
 }
 
 function canvasSgr(style = 'truecolor') {
@@ -316,43 +323,75 @@ function presentToVTerm(vt, mem, addr) {
   return b;
 }
 
-// Build the ANSI string to update a real terminal; `prev` is a Map keyed by
-// screen position remembering what is already drawn there (clear it when the style changes).
-// opts: a style { colorMode, glyphs, palette }.
-function presentToAnsi(mem, addr, prev, opts = {}) {
-  const sgr = sgrTable(opts);
-  const glyphs = GLYPH_PACKS[resolveStyle(opts).glyphs];
+// What a terminal already shows: the last cell word drawn at each position, -1 for unknown.
+// clear() it when something else drew over the screen or the style changes.
+class DrawnCells {
+  constructor() { this.rows = 0; this.cols = 0; this.cells = new Int32Array(0); }
+  clear() { this.cells.fill(-1); }
+  fit(rows, cols) {
+    if (rows <= this.rows && cols <= this.cols) return;
+    const old = this.cells, oldRows = this.rows, oldCols = this.cols;
+    this.rows = Math.max(rows, oldRows);
+    this.cols = Math.max(cols, oldCols);
+    this.cells = new Int32Array(this.rows * this.cols).fill(-1);
+    for (let r = 0; r < oldRows; r++) this.cells.set(old.subarray(r * oldCols, (r + 1) * oldCols), r * this.cols);
+  }
+}
+
+const MAX_GAP = 4;                    // unchanged cells reprinted between two changes: cheaper than a cursor move
+const DEFAULT_ATTR = DEFAULT_FG | (DEFAULT_BG << 4);
+// Attribute 0 means default colors: readable white on the opaque dark canvas.
+const attrOf = w => (w >>> 8) || DEFAULT_ATTR;
+const isBlank = w => (w & 0xFF) === 32 || (w & 0xFF) === 0;
+// The n cells at `at` as text if the colors `cur` show them all correctly, else ''.
+function textAs(mem, at, n, cur, glyphs) {
+  let text = '';
+  for (let i = 0; i < n; i++) {
+    const w = mem[(at + i) & 0xFFFF], diff = attrOf(w) ^ cur;
+    if (isBlank(w) ? diff & 0xF0 : diff) return '';
+    text += glyphs[w & 0xFF];
+  }
+  return text;
+}
+
+// Build the ANSI string that brings a real terminal from `drawn` (a DrawnCells, updated here) to the block:
+// '' when nothing changed. opts: a style { colorMode, glyphs, palette }.
+function presentToAnsi(mem, addr, drawn, opts = {}) {
   const b = readBlock(mem, addr);
+  drawn.fit(b.top + b.rows, b.left + b.cols);
+  const cells = drawn.cells, cols = b.cols;
   let out = '';
-  let curStyle = -1;
-  const defStyle = DEFAULT_FG | (DEFAULT_BG << 4);
+  let sgr = null, glyphs = null;      // looked up at the first change: most frames have none
+  let cur = -1;                       // the colors in force: bg<<4 | fg
   for (let r = 0; r < b.rows; r++) {
-    let pendingMove = true;
-    const rowBase = b.base + r * b.cols;
-    const keyBase = (b.top + r) * 1024 + b.left;
-    for (let c = 0; c < b.cols; c++) {
-      const w = mem[(rowBase + c) & 0xFFFF];
-      const key = keyBase + c;
-      if (prev.get(key) === w) { pendingMove = true; continue; }
-      prev.set(key, w);
-      if (pendingMove) { out += `\x1b[${b.top + r + 1};${b.left + c + 1}H`; pendingMove = false; }
-      const attr = (w >>> 8) & 0xFF;
-      // attr === 0 means default colors: readable white on the opaque dark canvas.
-      const style = attr === 0 ? defStyle : attr;
-      if (style !== curStyle) {
-        out += sgr[style];
-        curStyle = style;
+    const from = b.base + r * cols, to = (b.top + r) * drawn.cols + b.left;
+    let next = -1;                    // where the cursor is in this row, or -1
+    for (let c = 0; c < cols; c++) {
+      const w = mem[(from + c) & 0xFFFF];
+      if (cells[to + c] === w) continue;
+      cells[to + c] = w;
+      if (!sgr) { const style = resolveStyle(opts); sgr = sgrTable(style); glyphs = GLYPH_PACKS[style.glyphs]; }
+      if (next !== c) {
+        const gap = next >= 0 && c - next <= MAX_GAP ? textAs(mem, from + next, c - next, cur, glyphs) : '';
+        out += gap || `\x1b[${b.top + r + 1};${b.left + c + 1}H`;
+      }
+      next = c + 1;
+      const attr = attrOf(w);
+      if (attr !== cur) {
+        const bg = cur < 0 || (attr ^ cur) & 0xF0, fg = cur < 0 || ((attr ^ cur) & 0xF && !isBlank(w));   // a space shows no foreground
+        if (bg) { out += fg ? sgr.full[attr] : sgr.bg[attr >> 4]; cur = fg ? attr : (cur & 0xF) | (attr & 0xF0); }
+        else if (fg) { out += sgr.fg[attr & 0xF]; cur = attr; }
       }
       out += glyphs[w & 0xFF];
     }
   }
-  if (out) out += canvasSgr(opts);
+  if (out) out += sgr.full[DEFAULT_ATTR];
   return out;
 }
 
 module.exports = {
   TRAP_PRESENT, GLYPHS, GLYPH_PACKS, PALETTES, resolveStyle, FG_PALETTE, BG_PALETTE, FG_256, BG_256,
   sgrFor, detectColorMode, ansiSgr, canvasSgr, fillCanvasAnsi, createAnsiTranslator,
-  readBlock, presentToVTerm, presentToAnsi, DisplayError,
+  readBlock, presentToVTerm, presentToAnsi, DrawnCells, DisplayError,
   assemblerExtension: { mnemonics: { present: { trapVec: TRAP_PRESENT, operandShape: '[sr]' } } },
 };

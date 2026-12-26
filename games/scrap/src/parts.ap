@@ -32,10 +32,10 @@
 ;; prt_attach_slot r0=inv index   -> r0=slot prt_attach would use (same rule, nothing changed), -1 empty entry
 ;; prt_slot_ok      r0=inv index r1=slot -> r0=slot if that slot takes the entry's part kind, else -1 (empty entry, bad slot). Pure.
 ;; prt_slot_count   r0=inv index     -> r0=number of loadout slots that take the entry's part kind, 0 empty entry
-;; prt_preview      r0=inv index r1=buf -> r0=that slot, -1 empty entry (buf untouched). buf[PV_COUNT] = stat after attaching minus now (defs.ap PV_*):
+;; prt_preview_slot r0=inv index r1=buf r2=slot, -1 = prt_attach_slot's pick -> r0=slot, -1 empty entry or prt_slot_ok rejects it (buf untouched).
+;;                   buf[PV_COUNT] = stat after attaching into that slot minus now (defs.ap PV_*):
 ;;                   weapon catalog deltas (an empty slot counts as zeros), derived stats via a trial prt_recalc, armor value, repair sign. Restores loadout,
 ;;                   derived stats, st_energy and st_repair_acc (no side effects)
-;; prt_preview_slot r0=inv index r1=buf r2=slot -> prt_preview for attaching into that slot (-1 = prt_attach_slot's pick); -1 if prt_slot_ok rejects it (buf untouched)
 ;; prt_detach       r0=slot          -> r0=inventory index it went to, -1 slot empty, -2 inventory full (nothing changed). prt_recalc. Clears st_brace_slot if it was that slot (prt_attach swaps and destroyed parts too).
 ;; prt_inv_add      r0=part r1=hp    -> r0=inventory index used, -1 inventory full
 ;; prt_inv_clear    r0=inv index     -> -        empty an inventory entry (callers read S_PART/S_HP first, e.g. to drop it)
@@ -768,25 +768,11 @@ prt_fn_mod:
         add r2, r2, r1
         ldr r2, r2, 0           ; modifier name, ends with a space
         lea r3, prt_fn_buf
-prt_fn_lp1:
-        ldr r0, r2, 0
-        cmp r0, 0
-        brz prt_fn_part
-        str r0, r3, 0
-        add r2, r2, 1
-        add r3, r3, 1
-        br prt_fn_lp1
-prt_fn_part:
+        bl prt_fn_copy
         mov r0, r4
         bl prt_name
         mov r2, r0
-prt_fn_lp2:
-        ldr r0, r2, 0
-        str r0, r3, 0
-        add r2, r2, 1
-        add r3, r3, 1
-        cmp r0, 0
-        brnz prt_fn_lp2
+        bl prt_fn_copy
         lea r0, prt_fn_buf
 prt_fn_out:
         pop lr
@@ -794,6 +780,23 @@ prt_fn_out:
         pop r3
         pop r2
         pop r1
+        ret
+; Unpack the .pstring r2 to r3 with its NUL -> r3 at the NUL. Clobbers r0..r2.
+prt_fn_copy:
+        ldr r1, r2, 0
+        add r2, r2, 1
+        mov r0, r1
+        srl r0, 8
+        str r0, r3, 0
+        brz prt_fc_ret
+        add r3, r3, 1
+        sll r1, 8
+        srl r1, 8
+        str r1, r3, 0
+        brz prt_fc_ret
+        add r3, r3, 1
+        br prt_fn_copy
+prt_fc_ret:
         ret
 prt_fn_buf:     .zero 11+PART_NAME_MAX+1
 prt_mod_names:
@@ -805,13 +808,13 @@ prt_mod_names:
         .word prt_m_5
         .word prt_m_6
         .word prt_m_con
-prt_m_1: .string "Tuned "
-prt_m_2: .string "Reinforced "
-prt_m_3: .string "Battered "
-prt_m_4: .string "Insulated "
-prt_m_5: .string "Stripped "
-prt_m_6: .string "Hot-Wired "
-prt_m_con: .string "[C] "
+prt_m_1: .pstring "Tuned "
+prt_m_2: .pstring "Reinforced "
+prt_m_3: .pstring "Battered "
+prt_m_4: .pstring "Insulated "
+prt_m_5: .pstring "Stripped "
+prt_m_6: .pstring "Hot-Wired "
+prt_m_con: .pstring "[C] "
         .pool
 
 prt_name:
@@ -1081,19 +1084,9 @@ prt_as_out:
         ret
         .pool
 
-; ---- prt_preview (r0=inv index, r1=buf) -> r0=slot, -1 (buf untouched)
 ; buf[PV_*] = stat after attaching minus stat now. Derived stats come from a
 ; real prt_recalc on the swapped loadout, then everything is put back
 ; (loadout, derived stats, st_energy, st_repair_acc), so it is side-effect free.
-prt_preview:
-        push r2
-        push lr
-        mov r2, -1
-        bl prt_preview_slot
-        pop lr
-        pop r2
-        ret
-
 ; ---- prt_preview_slot (r0=inv index, r1=buf, r2=slot, -1 = prt_attach_slot's pick)
 prt_preview_slot:
         push r1
@@ -1984,8 +1977,7 @@ prt_hc_over:
         st r0, st_vent
         lea r0, prt_s_overheat
         bl ui_msg
-        mov r0, A_BAD>>8
-        sll r0, 8
+        lea r0, A_BAD
         bl ui_msg_attr
 prt_hc_ret:
         pop lr
@@ -2320,8 +2312,8 @@ prt_fs_next:
         ret
 
 ; ---- tables & strings -------------------------------------------------------
-prt_s_none:     .string "-"
-prt_s_overheat: .string "Overheated! Weapons locked while they vent."
+prt_s_none:     .pstring "-"
+prt_s_overheat: .pstring "Overheated! Weapons locked while they vent."
 
 prt_pv_zero:    .zero PART_SIZE      ; stand-in catalog record for an empty weapon slot
 prt_pv_old:     .zero PART_SIZE   ; modified copy of the replaced part (prt_preview_slot)
@@ -2346,40 +2338,40 @@ prt_slot_kinds:
         .word PK_UTIL           ; 7
 
 ; Part names (up to 12 chars, PART_NAME_MAX)
-prt_n_1:        .string "Stub Legs"
-prt_n_2:        .string "Strut Legs"
-prt_n_3:        .string "Caster Wheel"
-prt_n_4:        .string "Rim Wheels"
-prt_n_5:        .string "Grip Treads"
-prt_n_6:        .string "Siege Treads"
-prt_n_7:        .string "Lift Fan"
-prt_n_8:        .string "Grav Skimmer"
-prt_n_9:        .string "Cell Pack"
-prt_n_10:       .string "Arc Battery"
-prt_n_11:       .string "Fusion Knot"
-prt_n_12:       .string "Spark Prod"
-prt_n_13:       .string "Rivet Gun"
-prt_n_14:       .string "Scatter Tube"
-prt_n_15:       .string "Pulse Rifle"
-prt_n_16:       .string "Cutter Arm"
-prt_n_17:       .string "Coil Lance"
-prt_n_18:       .string "Ram Hammer"
-prt_n_19:       .string "Scrap Plate"
-prt_n_20:       .string "Hex Armor"
-prt_n_21:       .string "Optic Mast"
-prt_n_22:       .string "Patch Drone"
-prt_n_23:       .string "Aim Gyro"
-prt_n_24:       .string "Jolt Caster"
-prt_n_25:       .string "Barrier Grid"
-prt_n_26:       .string "Salvage Rig"
-prt_n_27:       .string "Thump Gun"
-prt_n_28:       .string "Piston Ram"
-prt_n_29:       .string "Rail Beam"
-prt_n_30:       .string "Lance Array"
-prt_n_31:       .string "Shock Baton"
-prt_n_32:       .string "Arc Jammer"
-prt_n_33:       .string "Signal Tap"
-prt_n_34:       .string "Scrap"
+prt_n_1:        .pstring "Stub Legs"
+prt_n_2:        .pstring "Strut Legs"
+prt_n_3:        .pstring "Caster Wheel"
+prt_n_4:        .pstring "Rim Wheels"
+prt_n_5:        .pstring "Grip Treads"
+prt_n_6:        .pstring "Siege Treads"
+prt_n_7:        .pstring "Lift Fan"
+prt_n_8:        .pstring "Grav Skimmer"
+prt_n_9:        .pstring "Cell Pack"
+prt_n_10:       .pstring "Arc Battery"
+prt_n_11:       .pstring "Fusion Knot"
+prt_n_12:       .pstring "Spark Prod"
+prt_n_13:       .pstring "Rivet Gun"
+prt_n_14:       .pstring "Scatter Tube"
+prt_n_15:       .pstring "Pulse Rifle"
+prt_n_16:       .pstring "Cutter Arm"
+prt_n_17:       .pstring "Coil Lance"
+prt_n_18:       .pstring "Ram Hammer"
+prt_n_19:       .pstring "Scrap Plate"
+prt_n_20:       .pstring "Hex Armor"
+prt_n_21:       .pstring "Optic Mast"
+prt_n_22:       .pstring "Patch Drone"
+prt_n_23:       .pstring "Aim Gyro"
+prt_n_24:       .pstring "Jolt Caster"
+prt_n_25:       .pstring "Barrier Grid"
+prt_n_26:       .pstring "Salvage Rig"
+prt_n_27:       .pstring "Thump Gun"
+prt_n_28:       .pstring "Piston Ram"
+prt_n_29:       .pstring "Rail Beam"
+prt_n_30:       .pstring "Lance Array"
+prt_n_31:       .pstring "Shock Baton"
+prt_n_32:       .pstring "Arc Jammer"
+prt_n_33:       .pstring "Signal Tap"
+prt_n_34:       .pstring "Scrap"
 
 ; ---- part catalog (PART_COUNT = 33 records × PART_SIZE = 16 words) ----------
 ; Fields: P_KIND, P_NAME, P_CELL, P_MAXHP, P_TIER, P_COVER, P_S0..P_S5, 4 pad

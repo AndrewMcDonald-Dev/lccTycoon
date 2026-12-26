@@ -53,6 +53,7 @@ drv_main:
         mov r0, 0
         bl prt_name
         ldr r0, r0, 0
+        srl r0, 8
         st r0, drv_name_none_ch ; '-' = 45
 
         ; Verify every catalog entry and its name length (<= PART_NAME_MAX).
@@ -69,6 +70,9 @@ drv_cat_lp:
 drv_cat_sl:
         ldr r0, r3, 0
         cmp r0, 0
+        brz drv_cat_sldone
+        add r4, r4, 1           ; two chars per word, the last word may hold one
+        sll r0, 8
         brz drv_cat_sldone
         add r4, r4, 1
         add r3, r3, 1

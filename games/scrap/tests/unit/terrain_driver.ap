@@ -27,7 +27,7 @@ drv_main:
         brz drv_walk
 
         ; ============================================================
-        ; T1. st_mtype for pure, mixed, none loadouts + prt_preview
+        ; T1. st_mtype for pure, mixed, none loadouts + prt_preview_slot
         ; ============================================================
         ; prt_init starts with 2x PT_STUB_LEGS -> MT_LEGS (1)
         lea r4, drv_mtype
@@ -74,7 +74,7 @@ drv_main:
         bl drv_set_props
         str r0, r4, 8           ; [8] none = 0
 
-        ; prt_preview must preserve st_mtype
+        ; prt_preview_slot must preserve st_mtype
         mov r0, PT_GRIP_TREADS
         mov r1, PT_GRIP_TREADS
         bl drv_set_props        ; st_mtype = 3
@@ -82,9 +82,10 @@ drv_main:
         mov r1, 12
         bl prt_inv_add          ; inv 0
         lea r1, drv_pv_buf
-        bl prt_preview
+        mov r2, -1              ; the slot prt_attach would pick
+        bl prt_preview_slot
         ld r0, st_mtype
-        str r0, r4, 9           ; [9] still MT_TREADS (3) after prt_preview
+        str r0, r4, 9           ; [9] still MT_TREADS (3) after prt_preview_slot
         mov r0, 0
         bl prt_inv_clear
 

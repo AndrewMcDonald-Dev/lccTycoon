@@ -229,13 +229,14 @@ the robot types are `act_types` in actors.ap.
   by actors (guards and scavengers) and items (loot).
 - **Messages** `st_msg_text` MSG_COUNT 16 × MSG_LEN 64 (copied, NUL-terminated, so a
   message can contain names and numbers), `st_msg_attr[16]`, `st_msg_head`. Written only
-  by `ui_msg*`.
+  by `ui_msg*`. Game text is `.pstring`; `ui_msg`, `ui_msg_add`, and `ui_put_str` read
+  packed and unpacked strings alike.
 - **Display** `st_screen`: header (100, 30, 0, 0) plus `st_cells` (3000).
 
 ### Depth bands, wall joins and accents
 
 - **Why a shadow map (`st_rmap`):** packing a wall join mask into `st_map` bits 4–7 would have required auditing ~10 `st_map` readers across `actors`, `fov`, `items` and `ui` that compare unmasked tile kinds. Keeping `st_rmap` separate preserves every `st_map` invariant and keeps `ren_slow4` branchless at the same per-tile cost.
-- **Wall joining:** each `T_WALL` gets `RK_WALL0` (8) + 4-bit join mask (N=1, E=2, S=4, W=8). A neighbor joins if it is `T_WALL`, `T_DOOR` or `T_DOOR_OPEN`; off-map neighbors never join. Unjoined walls (mask 0, or `ren_tile_cell(T_WALL)`) draw `#`.
+- **Wall joining:** each `T_WALL` gets `RK_WALL0` (8) + 4-bit join mask (N=1, E=2, S=4, W=8). A neighbor joins if it is `T_WALL`, `T_DOOR` or `T_DOOR_OPEN`; off-map neighbors never join. Unjoined walls (mask 0) draw `#`.
 - **Parallel-run rule:** two side-by-side wall runs do not join each other — a horizontal run (E+W joined) drops its N or S join when that neighbor also has joinable tiles on both sides, and a vertical run (N+S joined) does the same for E or W — so double walls draw as two clean lines instead of rows of tees.
 - **Floor accents:** `T_FLOOR` tiles get `RK_ACCENT_A` on hash value 0 and `RK_ACCENT_B` on value 1 of 32 from a pure squared hash of `(x, y, dun_depth)` — using the depth of the last `dun_generate` (`dun_depth`), not `st_depth`, and never the RNG — so shared-seed versus races see identical floors and RNG streams (unit-tested: `dun_rk_all` leaves `rand` output unchanged). Because the squared hash is non-uniform, accents appear on about 1 in 12 floors with A roughly twice as common as B (measured over the full 64×24 map: 76 A + 52 B = 128/1536 at depth 10, 82 A + 40 B = 122/1536 at depth 3).
 - **Depth bands:** `render.ap` selects one of three 128-word tables from `st_depth` each frame (`BAND_SLAG_MIN` 8, `BAND_CONDUIT_MIN` 4), indexed by `(fov << 5) + render kind` (4 blocks of 32: unknown blank, visible, remembered in `A_MEMORY` blue, visible). Seen `T_ROCK` draws as light shade `░` (`G_LIGHT`, gray when visible, `A_MEMORY` blue when remembered; unknown tiles stay blank) — generated floors never place rock next to a walkable tile, so rock only shows through Sapper blast breaches. Remembered tiles stay `A_MEMORY` blue, stairs (`<` bright yellow) are shared across all bands, and unjoined walls draw `#`. Visible colors per band:
@@ -363,9 +364,10 @@ SPAWN_SAFE 6 tiles of the player.
 ## AI
 
 Distance field: `act_run` runs a BFS from the player over `dun_walkable` tiles once per
-player action (1536 words, private to actors; one MAP_SIZE 1536-word BFS queue is shared
-with player pathing `act_player_path` for travel/explore via `act_bfs_release`, keeping
-the field valid so the next rebuild clears it in full instead of using the visit list).
+player action. The field is 1536 words, private to actors, and each rebuild clears the
+whole field. Its BFS queue takes 1536 words of stack for the duration of the search.
+`act_player_path` (travel/explore) takes 3072 words of stack (queue plus first steps)
+and does not touch the field.
 
 - **Sighting:** an enemy sees the player when the distance is ≤ ET_SIGHT and `fov_los`
   is clear. It enters ES_HUNT, sets E_TX/E_TY to the player, and sets E_ALERT to
@@ -439,30 +441,26 @@ the field valid so the next rebuild clears it in full instead of using the visit
 |---|---|
 | display block 100x30 | 3004 |
 | map + fov + rmap 3 × 1536 | 4608 |
-| actors distance field, player-path first steps, shared BFS queue (3 × 1536, private) | 4608 |
+| actors distance field (1536, private) | 1536 |
 | enemies 24×16, items 32×4, slots/inv 24, rooms 48 | ~590 |
 | messages 16×64 + 17 | ~1041 |
 | other state | ~60 |
 | part catalog 26×16 + names, robot types 9×16 + names + drop lists | ~920 |
 | render depth-band tables 3 × 128 | 384 |
-| **measured total / budget.words** | **42,454 / 52000** |
+| **measured total / budget.words** | **37,168 / 52000** |
 
-Measured with `build games/scrap --map` after issue #31; 9,631 of the words are state and display. 2,033
-far-reference rewrites cost 2,235 of them (a fix to
-`tools/lib/assemble.js`, where the upstream assembler emitted no word for an out-of-range
-instruction in pass 2, brought that down from 5,550). In
-`actors`, `act_player_path` calls `act_bfs_release` before reusing the shared queue; the
-AI distance field stays valid and its next rebuild clears the whole field.
+Measured with `build games/scrap --map`: 9,631 of the words are state and display, and
+2,103 far-reference rewrites cost 1,485 words.
 
-Budget policy: `games/scrap/game.json` sets `budget.words` to 52000 (was 40000; harness
-warns at 56,000), deliberately above the `lcc-architect` skill's general ~48K guidance.
-The program grows up from `0x0000` and the stack down from `0xFFFF` with no heap, leaving
-13,536 words of stack at 52,000 words. Measured stack peaks are 153 words across all game
-scenario tests and fuzzed play, and ~845–887 words with a scratch 24-Sapper chain-reaction
-driver (not committed; `cbt_blast` → `cbt_damage_enemy`, ~35 words/level, capped at
-`MAX_ENEMIES` = 24 because each Sapper is freed before the next blast). The only other
-recursion is the FOV scan, bounded by `SIGHT_MAX` = 14 (~210 words). Worst-case stack
-stays under 1K words (>10× margin).
+Budget policy: `games/scrap/game.json` sets `budget.words` to 52000 (harness warns at
+56,000), above the `lcc-architect` skill's general ~48K guidance. The program grows up
+from `0x0000` and the stack down from `0xFFFF` with no heap, leaving 13,536 words of
+stack at 52,000 words. The path searches dominate stack use: the measured peak is 3,095
+words over 34 recorded runs (68,473 frames). A 24-Sapper chain reaction (`cbt_blast` →
+`cbt_damage_enemy`, ~35 words/level, capped at `MAX_ENEMIES` = 24 because each Sapper is
+freed before the next blast) peaks at ~845–887 words and never nests with a path search.
+The only other recursion is the FOV scan, bounded by `SIGHT_MAX` = 14 (~210 words). At
+52,000 words of program, stack margin is about 4×.
 
 ## Modules
 
@@ -479,9 +477,9 @@ preserved.
 | src/dungeon.ap | dun_ | WP1 | generator, tiles, walkable/opaque, random floor, distance | dun_generate dun_get dun_set dun_rk_all dun_walkable dun_opaque dun_random_floor dun_room_of dun_dist dun_fix_at | lcc-simulation |
 | src/fov.ap | fov_ | WP2 | visibility + memory, line of sight | fov_reset fov_update fov_visible fov_known fov_los | lcc-simulation |
 | src/parts.ap | prt_ | WP3 | catalog, slots, inventory, derived stats, energy, repair, damage spread | prt_init prt_recalc prt_info prt_name prt_kind prt_slot_kind prt_attach prt_detach prt_inv_add prt_inv_clear prt_recycle prt_recycle_heal prt_bay_repair prt_damage prt_tick prt_spend_energy prt_random_part prt_random_tier prt_free_slots | lcc-simulation |
-| src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_bar ui_score | lcc-text-graphics |
+| src/ui.ap | ui_ | WP4 | panel, bars, messages, help row, menus, help overlay, title/end screens | ui_init ui_title ui_draw ui_end_screen ui_msg ui_msg_add ui_msg_addn ui_msg_attr ui_score | lcc-text-graphics |
 | src/vfx.ap | vfx_ | WP5 | combat effect queue drawn by render | vfx_add vfx_ptile vfx_new_act vfx_clear vfx_tick | lcc-text-graphics |
-| src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_tile_cell | lcc-text-graphics |
+| src/render.ap | ren_ | WP5 | map viewport layers | ren_draw ren_note_seen | lcc-text-graphics |
 | src/items.ap | itm_ | WP6 | floor item pool, per-floor loot | itm_clear itm_place itm_at itm_remove itm_spawn_floor | lcc-simulation |
 | src/actors.ap | act_ | WP7 | robot types, pool, spawning, scheduler, AI, target cycling | act_init act_clear act_spawn_floor act_spawn act_at act_run act_think act_type_info act_name act_kill act_alert act_next_visible | lcc-simulation |
 | src/combat.ap | cbt_ | WP8 | hit chance, fire, melee, enemy attacks, destruction, drops | cbt_hit_chance cbt_player_fire cbt_player_melee cbt_enemy_attack cbt_damage_enemy cbt_blast | lcc-simulation |

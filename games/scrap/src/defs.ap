@@ -57,7 +57,7 @@
         .define PR_TGT_HDR      18      ; "-- Target --"
         .define PR_TGT          19      ; target rows 19..21
         .define PR_HERE         23      ; "Here: <item on the player's tile>"
-        .define BAR_W           10      ; bar width in cells (ui_bar)
+        .define BAR_W           10      ; bar width in cells (ui_bar_ptr)
 
 ; ---- map ---------------------------------------------------------------
         .define MAP_W           64
@@ -94,7 +94,7 @@
         .define T_STAIRS        5       ; '<' up to the next (shallower) depth
         .define T_RUBBLE        6       ; rubble: walkable, see-through; slows legs/wheels, crushed by treads
         .define T_FIXTURE       7       ; fixture (st_fixtures record at this tile), walkable, see-through; items never land here
-        .define T_KIND_COUNT    8       ; kinds below it have their own unjoined look (ren_tile_cell, ui_tile_names)
+        .define T_KIND_COUNT    8       ; kinds below it have their own unjoined look (render.ap band tables, ui_tile_names)
 ; Kinds from T_CANISTER up are all see-through (invariant 3) and never hold items.
 ; T_CANISTER: solid. A ranged shot whose line passes it (fov_canister) or a blast over it
 ; turns it into T_RUBBLE and calls cbt_blast there (cbt_canister).
@@ -320,7 +320,7 @@
         .define MOD_CONTRACT    16      ; flag: this is the run's contract part ([C] in the panel); its modifier is MOD_NONE
         .define MOD_PCT         40      ; chance % that a found part carries a modifier (hash of seed, depth, tile, part: no RNG draw)
         .define MOD_SALT        8       ; salt of that hash
-;  equip preview (prt_preview): PV_COUNT signed deltas, new minus old, in this order
+;  equip preview (prt_preview_slot): PV_COUNT signed deltas, new minus old, in this order
         .define PV_DMG          0       ; weapon: (dmin+dmax) delta, i.e. 2x average damage
         .define PV_RNG          1       ; weapon: range
         .define PV_NRG          2       ; weapon: energy per shot (lower is better)

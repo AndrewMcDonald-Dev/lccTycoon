@@ -11,12 +11,12 @@
 //                              cross-run code-keyed function cache, and exact
 //                              store-invalidation for self-modifying code)
 
+const { TRAP_FARCALL, TRAP_FARJUMP, TRAP_FARLD, TRAP_FARST, PUSHM, RETM, isStack, listOf, stackOp } = require('./farops');
+
 const MAX_MEMORY = 65536;
 const JIT_THRESHOLD = 48;
 const JIT_MAX_BLOCK = 64;
 const FN_CACHE_MAX = 8192;
-const TRAP_FARCALL = 0x00F1;
-const TRAP_FARJUMP = 0x00F2;
 const EOP_RAND = 0x1F;
 
 // Shared cache of compiled superblock functions keyed by (startPc + exact machine words).
@@ -199,6 +199,16 @@ function fastStep() {
         this.pc = target;
       } else if (tv === TRAP_FARJUMP) {
         this.pc = mem[this.pc];
+      } else if (isStack(tv)) {
+        if (stackOp(mem, r, ir)) this.pc = r[7];
+      } else if (tv === TRAP_FARLD) {
+        r[(ir >>> 9) & 7] = mem[mem[this.pc]];
+        this.pc = (this.pc + 1) & 0xFFFF;
+      } else if (tv === TRAP_FARST) {
+        const addr = mem[this.pc];
+        mem[addr] = r[(ir >>> 9) & 7];
+        if (addr > this.memMax) this.memMax = addr;
+        this.pc = (this.pc + 1) & 0xFFFF;
       } else {
         const reg9 = (ir >>> 9) & 7;
         this.dr = reg9; this.sr = reg9; this.trapvec = tv;
@@ -278,6 +288,17 @@ function compileBlock(mem, startPc, jit) {
         instrs.push({ pc, nextPc, ir, op, tv, target });
         endPc = nextPc + 1;
         break;
+      }
+      if (isStack(tv)) {
+        instrs.push({ pc, nextPc, ir, op, tv });
+        pc = endPc = nextPc;
+        if (tv >= RETM) break;
+        continue;
+      }
+      if ((tv === TRAP_FARLD || tv === TRAP_FARST) && nextPc < 0xFFFF) {
+        pc = endPc = nextPc + 1;
+        instrs.push({ pc: nextPc - 1, nextPc: pc, ir, op, tv, target: mem[nextPc] });
+        continue;
       }
       break;
     }
@@ -378,7 +399,7 @@ function compileBlock(mem, startPc, jit) {
         if (eop === 8 || eop === 9) {
           needNZ = true; needC = true; needV = true;
         }
-      } else if (op === 3 || op === 7) {
+      } else if (op === 3 || op === 7 || ins.tv === TRAP_FARST || (ins.tv & 0xF0) === PUSHM) {
         needNZ = true; needC = true; needV = true;
       }
     }
@@ -419,6 +440,15 @@ function compileBlock(mem, startPc, jit) {
 
   const emitStackCheck = (regExpr) => {
     lines.push(`if(${regExpr}!==0){t=65536-${regExpr};if(t>s.maxStack)s.maxStack=t;}`);
+  };
+
+  const emitLoad = (dr, addr) => {
+    lines.push(`r[${dr}]=mem[${addr}];`);
+    if (dr === 6) emitStackCheck('r[6]');
+  };
+  const emitStore = (sr, addr, ins, i) => {
+    lines.push(`mem[${addr}]=r[${sr}];if(${addr}>s.memMax)s.memMax=${addr};`);
+    lines.push(`if(isCode[${addr}]){jit.invalidate(${addr});${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
   };
 
   for (let i = 0; i < len; i++) {
@@ -468,15 +498,11 @@ function compileBlock(mem, startPc, jit) {
         break;
       }
       case 2: { // LD
-        const addr = (ins.nextPc + ((ir << 23) >> 23)) & 0xFFFF;
-        lines.push(`r[${dr}]=mem[${addr}];`);
-        if (dr === 6) emitStackCheck('r[6]');
+        emitLoad(dr, (ins.nextPc + ((ir << 23) >> 23)) & 0xFFFF);
         break;
       }
       case 3: { // ST
-        const addr = (ins.nextPc + ((ir << 23) >> 23)) & 0xFFFF;
-        lines.push(`mem[${addr}]=r[${dr}];if(${addr}>s.memMax)s.memMax=${addr};`);
-        lines.push(`if(isCode[${addr}]){jit.invalidate(${addr});${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
+        emitStore(dr, (ins.nextPc + ((ir << 23) >> 23)) & 0xFFFF, ins, i);
         break;
       }
       case 4: { // BL / BLR
@@ -657,7 +683,25 @@ function compileBlock(mem, startPc, jit) {
         if (dr === 6) emitStackCheck(`${val}`);
         break;
       }
-      case 15: { // FARCALL / FARJUMP
+      case 15: { // FARCALL / FARJUMP / FARLD / FARST / PUSHM / POPM / RETM
+        if (isStack(ins.tv)) {
+          const regs = listOf(ir), n = regs.length, push = (ins.tv & 0xF0) === PUSHM;
+          lines.push('sp=r[6];');
+          if (push) {
+            const at = k => `(sp-${k + 1})&65535`;
+            regs.forEach((x, k) => lines.push(`mem[${at(k)}]=r[${x}];`));
+            lines.push(`r[6]=(sp-${n})&65535;`);
+            emitStackCheck('r[6]');
+            if (n) lines.push(`if(${regs.map((_, k) => `isCode[${at(k)}]`).join('|')}){${regs.map((_, k) => `jit.invalidate(${at(k)});`).join('')}${flushFlags()}s.pc=${ins.nextPc & 0xFFFF};return ${stepExpr(i + 1)};}`);
+          } else {
+            regs.forEach((x, k) => lines.push(`r[${x}]=mem[(sp+${n - 1 - k})&65535];`));
+            lines.push(`r[6]=(sp+${n})&65535;`);
+            if (ins.tv >= RETM) lines.push(`${flushFlags()}s.pc=r[7];return ${stepExpr(i + 1)};`);
+          }
+          break;
+        }
+        if (ins.tv === TRAP_FARLD) { emitLoad(dr, ins.target); break; }
+        if (ins.tv === TRAP_FARST) { emitStore(dr, ins.target, ins, i); break; }
         if (ins.tv === TRAP_FARCALL) {
           lines.push(`r[7]=${(ins.nextPc + 1) & 0xFFFF};`);
         }
@@ -671,7 +715,7 @@ function compileBlock(mem, startPc, jit) {
   if (isSelfLoop) {
     lines.push('}');
     lines.push(`${flushFlags()}s.pc=${startPc};return done;`);
-  } else if (lastOp !== 0 && lastOp !== 4 && lastOp !== 12 && lastOp !== 15) {
+  } else if (lastOp !== 0 && lastOp !== 4 && lastOp !== 12 && (lastOp !== 15 || (instrs[len - 1].tv !== TRAP_FARCALL && instrs[len - 1].tv !== TRAP_FARJUMP))) {
     lines.push(`${flushFlags()}s.pc=${endPc & 0xFFFF};return ${len};`);
   }
 
@@ -974,7 +1018,29 @@ function fastRun(it, maxSteps, hot = null) {
             s.pc = mem[s.pc];
             break;
           }
+          if (isStack(tv)) {
+            if (stackOp(mem, r, ir)) s.pc = r[7];
+            if (tv < PUSHM + 16) {
+              for (let n = listOf(ir).length, a = r[6]; n > 0; n--, a = (a + 1) & 0xFFFF) if (isCode[a]) jit.invalidate(a);
+              if (r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > s.maxStack) s.maxStack = ss; }
+            }
+            break;
+          }
           const reg9 = (ir >>> 9) & 7;
+          if (tv === TRAP_FARLD) {
+            r[reg9] = mem[mem[s.pc]];
+            s.pc = (s.pc + 1) & 0xFFFF;
+            if (reg9 === 6 && r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > s.maxStack) s.maxStack = ss; }
+            break;
+          }
+          if (tv === TRAP_FARST) {
+            const addr = mem[s.pc];
+            mem[addr] = r[reg9];
+            s.pc = (s.pc + 1) & 0xFFFF;
+            if (addr > s.memMax) s.memMax = addr;
+            if (isCode[addr]) jit.invalidate(addr);
+            break;
+          }
           it.pc = s.pc; it.ir = ir;
           it.n = s.n; it.z = s.z; it.c = s.c; it.v = s.v;
           it.memMax = s.memMax; it.maxStackSize = s.maxStack; it.seed = s.seed;
@@ -1148,7 +1214,23 @@ function fastRunInterpreted(it, mem, r, maxSteps, hot) {
           const tv = ir & 0xFF;
           if (tv === TRAP_FARCALL) { r[7] = (pc + 1) & 0xFFFF; pc = mem[pc]; break; }
           if (tv === TRAP_FARJUMP) { pc = mem[pc]; break; }
+          if (isStack(tv)) {
+            if (stackOp(mem, r, ir)) pc = r[7];
+            if (r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > maxStack) maxStack = ss; }
+            break;
+          }
           const reg9 = (ir >>> 9) & 7;
+          if (tv === TRAP_FARLD) {
+            r[reg9] = mem[mem[pc]]; pc = (pc + 1) & 0xFFFF;
+            if (reg9 === 6 && r[6] !== 0) { const ss = MAX_MEMORY - r[6]; if (ss > maxStack) maxStack = ss; }
+            break;
+          }
+          if (tv === TRAP_FARST) {
+            const addr = mem[pc];
+            mem[addr] = r[reg9]; pc = (pc + 1) & 0xFFFF;
+            if (addr > memMax) memMax = addr;
+            break;
+          }
           it.pc = pc; it.ir = ir; it.n = n; it.z = z; it.c = c; it.v = v;
           it.memMax = memMax; it.maxStackSize = maxStack; it.seed = seed;
           it.instructionsExecuted += pending; total += pending; pending = 0;

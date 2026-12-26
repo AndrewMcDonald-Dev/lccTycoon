@@ -78,7 +78,7 @@
       }
     },
     {
-      "name": "band edges: depths 1-3 Intake (bright white), 4-7 Conduit (cyan), 8-10 Slag (yellow) — ren_tile_cell(T_WALL, visible)",
+      "name": "band edges: depths 1-3 Intake (bright white), 4-7 Conduit (cyan), 8-10 Slag (yellow) — T_WALL, visible",
       "keys": "w",
       "expect": {
         "status": "halted",

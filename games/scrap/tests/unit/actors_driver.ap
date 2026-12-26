@@ -167,12 +167,14 @@ drv_fill_next:
         mov r0, 5
         bl act_name
         ldr r1, r0, 0
+        srl r1, 8
         st r1, drv_name_ch      ; expect 'W' (87)
         mov r0, 5
         bl act_kill
         mov r0, 5
         bl act_name
         ldr r1, r0, 0
+        srl r1, 8
         st r1, drv_name_dead    ; expect '?' (63)
 
         ; ============================================================

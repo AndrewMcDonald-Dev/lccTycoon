@@ -2,7 +2,7 @@
   "game": "ui_bar_exact_driver.ap",
   "scenarios": [
     {
-      "name": "ui_bar matches main exactly for max > 255 when the arithmetic fits (180/301 -> 5 warn cells, 181/301 -> 6 good cells)",
+      "name": "ui_bar_ptr matches main exactly for max > 255 when the arithmetic fits (180/301 -> 5 warn cells, 181/301 -> 6 good cells)",
       "expect": {
         "status": "halted",
         "memory": {

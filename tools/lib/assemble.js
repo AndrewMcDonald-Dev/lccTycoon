@@ -154,7 +154,7 @@ const MAX_OPERANDS = {
   srl: 2, sra: 2, sll: 2, rol: 2, ror: 2, ld: 2, st: 2, lea: 2, rand: 2, cea: 2,
   push: 1, pop: 1, bl: 1, call: 1, jsr: 1, ret: 1,
   add: 3, sub: 3, and: 3, ldr: 3, str: 3, blr: 2, jsrr: 2, jmp: 2,
-  halt: 0, nl: 0, clear: 0, resetc: 0, farcall: 0, farjump: 0,
+  halt: 0, nl: 0, clear: 0, resetc: 0, farcall: 0, farjump: 0, farld: 1, farst: 1,
   dout: 1, udout: 1, hout: 1, aout: 1, sout: 1, din: 1, hin: 1, ain: 1, sin: 1,
   sleep: 1, nbain: 1, cursor: 1, srand: 1, millis: 1, present: 1, sound: 1,
 };
@@ -294,6 +294,7 @@ class CollectingAssembler extends AssemblerPlus {
     this.collected = [];
     this.registerExtension(display.assemblerExtension);
     this.registerExtension(far.assemblerExtension);
+    this.registerExtension(far.stackExtension);
   }
   error(message) {
     this.collected.push({ lineNum: this.lineNum, locCtr: this.locCtr, message, pass: this.pass });
@@ -394,6 +395,10 @@ function build(entryFile, options = {}) {
   const inputName = path.basename(entryFile).replace(/\.[^.]*$/, '') + '.ap';
   const lines = pre.lines.slice();
   const map = pre.map.slice();
+  if (relaxOn) {
+    far.dropUnused(lines, i => path.dirname(map[i].file) === LIB_DIR);
+    far.packStack(lines, i => map[i].isPool);
+  }
   const diagnostics = [];
   const relaxed = [];
   const poolLabelTarget = new Map(); // __farlp_N -> target expression
@@ -454,7 +459,9 @@ function build(entryFile, options = {}) {
           arr.push({ label: vlabel, addr: vaddr });
         }
 
-        // Pre-collect far `bl` and `ld`/`lea`/`st` sites in this pass so veneers
+        // Addresses go to literal pools: `lea`, and the `ld` of a pool entry that has moved out of reach.
+        const needsPool = p => p && p.ops.length === 2 && (p.mn === 'lea' || (p.mn === 'ld' && poolLabelTarget.has(p.ops[1])));
+        // Pre-collect far `bl` and pool sites in this pass so veneers
         // only allocate when >= 3 sites share them and literal pools pick the
         // anchor that covers the most sites for the same target (greedy set-cover).
         const farBlSitesByTarget = new Map();
@@ -471,7 +478,7 @@ function build(entryFile, options = {}) {
             let arr = farBlSitesByTarget.get(realTarget);
             if (!arr) { arr = []; farBlSitesByTarget.set(realTarget, arr); }
             arr.push(addr);
-          } else if ((parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
+          } else if (needsPool(parsed)) {
             const rawTarget = parsed.ops[1];
             const realTarget = (parsed.mn === 'ld' && poolLabelTarget.has(rawTarget)) ? poolLabelTarget.get(rawTarget) : rawTarget;
             let arr = farPoolSitesByTarget.get(realTarget);
@@ -550,7 +557,7 @@ function build(entryFile, options = {}) {
               const fallbackLine = isReRelaxVeneer ? rawLine.replace(rawTarget, realTarget) : rawLine;
               rewrite = far.relaxLine(fallbackLine, `${iter}_${e.lineNum}`);
             }
-          } else if (parsed && (parsed.mn === 'ld' || parsed.mn === 'lea' || parsed.mn === 'st') && parsed.ops.length === 2) {
+          } else if (needsPool(parsed)) {
             const addr = lineAddr[idx];
             const rawTarget = parsed.ops[1];
             const isReRelaxPool = parsed.mn === 'ld' && poolLabelTarget.has(rawTarget);

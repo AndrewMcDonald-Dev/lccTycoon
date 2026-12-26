@@ -229,11 +229,14 @@ These exist only through `tools/lccgame.js` (headless runner and `play`), not in
 |---|---|
 | `present rN` (trap 0xF0) | Draws the display block at address rN to the screen: words `cols, rows, top, left`, then `cols*rows` cells (`glyph \| fg<<8 \| bg<<12`, code page 437). One call per frame. See `lcc-text-graphics`. |
 | `farcall` / `farjump` (0xF1 / 0xF2) | Absolute call / jump to the address in the next word. The build inserts them when a `bl`/`br*` target is out of reach; you rarely write them yourself. |
+| `farld` / `farst` (0xF3 / 0xF4) | Load / store a register at the address in the next word. Inserted by the build when a `ld`/`st` target is out of reach; never written in source. |
+| `pushm` / `popm` / `retm` (0xC0–0xEF) | Push / pop a list of registers in one word (`retm` also returns). Never written in source: the build folds runs of plain `push` lines in `r0 r1 r2 r3 r4 lr fp` order, and `pop` (plus trailing `ret`) in the reverse order, ending a run at any label or other instruction. Push in that order and pop in reverse to collapse a prologue or epilogue to one word and one instruction. Because a run collapses to one word, `label+N` must not point into a `push`/`pop` run; put a label on that line instead (a label ends the run). |
+| `lea rX, CONST` | Loads any 16-bit constant in one instruction from a build-managed literal pool. Use this for color attributes and constants too large for `mov`, instead of `mov` + `sll` or a hand-made `.word` cell. |
 | `.include "file"` | Textual include (once per file), relative path or `lib/`. |
 | `.define NAME expr` | UPPER_CASE integer constants with `+ - * / % << >> & \| ^ ~ ( )` and `'c'`, usable in any operand. |
 | `.pstring "text"` | Packed 2-chars/word NUL-terminated string (`(c0 << 8) \| c1`; trailing `0x0000` for even length; escapes `\n \r \t \\ \" \' \0`). |
 
-Vectors 0xF0–0xF4 are this project's; the upstream LCC+ traps use 0xF5–0xFF.
+Vectors 0xC0–0xEF and 0xF0–0xF4 are this project's; the upstream LCC+ traps use 0xF5–0xFF.
 
 ## ESC / ANSI sequences in strings
 

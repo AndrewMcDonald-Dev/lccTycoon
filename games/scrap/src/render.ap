@@ -30,7 +30,6 @@
 ;
 ;; ren_draw       ()                 -> -        redraw the whole viewport as above; draws into st_cells (the game display, 100x30); st_screen must be the bound display (budget ≤ 150K instructions)
 ;; ren_note_seen  ()                 -> -        call after ui_draw, before present: st_item_seen[i] = 1 for each item on a visible tile that is on the player's tile, or outside the open help/log box (OVL_HELP_*/OVL_LOG_*) with its screen cell showing its part (glyph + fg; not under a robot)
-;; ren_tile_cell  r0=kind r1=visible -> r0=cell for a tile kind in the st_depth band's tile set (r1=1 visible colors, 0 remembered A_MEMORY); T_ROCK → G_LIGHT (seen only through blast breaches); T_WALL → unjoined '#'
 ; ---------------------------------------------------------------------
 
         .define REN_ST_MODE     2
@@ -763,32 +762,6 @@ ren_ovl_log:    .word OVL_LOG_ROW
                 .word OVL_LOG_COL
                 .word OVL_LOG_COL+OVL_LOG_COLS
 
-; ---- ren_tile_cell (r0=kind, r1=visible -> r0=cell) -----------------
-ren_tile_cell:
-        push r2
-        cmp r0, 0
-        brn ren_tc_blank
-        cmp r0, T_KIND_COUNT
-        brlt ren_tc_ok
-ren_tc_blank:
-        mov r0, G_SPACE
-        pop r2
-        ret
-ren_tc_ok:
-        push lr
-        mov r2, r0              ; kind (= its unjoined render kind)
-        bl ren_band
-        add r2, r2, r0
-        mov r0, RK_COUNT
-        add r2, r2, r0          ; fov block 1: visible
-        cmp r1, 0
-        brnz ren_tc_ld
-        add r2, r2, r0          ; fov block 2: remembered
-ren_tc_ld:
-        ldr r0, r2, 0
-        pop lr
-        pop r2
-        ret
         .pool
 
 ; ---- internal: ren_band () -> r0 = st_depth's 256-word band table ------
@@ -1290,7 +1263,7 @@ ren_tbl_slag:
         .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_YELLOW        ; vis RK 1 T_FLOOR
-        .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_BYELLOW        ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_BYELLOW   ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS
@@ -1354,7 +1327,7 @@ ren_tbl_slag:
         .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
-        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined)
         .word GL_DOOR|A_MEMORY          ; mem RK 3 T_DOOR
         .word GL_DOOR_OPEN|A_MEMORY     ; mem RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_MEMORY        ; mem RK 5 T_STAIRS
@@ -1418,7 +1391,7 @@ ren_tbl_slag:
         .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_YELLOW        ; vis RK 1 T_FLOOR
-        .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_YELLOW             ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_BYELLOW        ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_BYELLOW   ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS
@@ -1550,7 +1523,7 @@ ren_tbl_conduit:
         .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_GRAY          ; vis RK 1 T_FLOOR
-        .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_YELLOW         ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_YELLOW    ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS
@@ -1614,7 +1587,7 @@ ren_tbl_conduit:
         .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
-        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined)
         .word GL_DOOR|A_MEMORY          ; mem RK 3 T_DOOR
         .word GL_DOOR_OPEN|A_MEMORY     ; mem RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_MEMORY        ; mem RK 5 T_STAIRS
@@ -1678,7 +1651,7 @@ ren_tbl_conduit:
         .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_GRAY          ; vis RK 1 T_FLOOR
-        .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_CYAN               ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_YELLOW         ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_YELLOW    ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS
@@ -1810,7 +1783,7 @@ ren_tbl_intake:
         .word G_SPACE
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_WHITE         ; vis RK 1 T_FLOOR
-        .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_BCYAN          ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_BCYAN     ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS
@@ -1874,7 +1847,7 @@ ren_tbl_intake:
         .word G_SPACE                   ; vis RK 63 unused
         .word G_LIGHT|A_MEMORY          ; mem RK 0 T_ROCK
         .word GL_FLOOR|A_MEMORY         ; mem RK 1 T_FLOOR
-        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|A_MEMORY              ; mem RK 2 T_WALL (unjoined)
         .word GL_DOOR|A_MEMORY          ; mem RK 3 T_DOOR
         .word GL_DOOR_OPEN|A_MEMORY     ; mem RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_MEMORY        ; mem RK 5 T_STAIRS
@@ -1938,7 +1911,7 @@ ren_tbl_intake:
         .word G_SPACE                   ; mem RK 63 unused
         .word G_LIGHT|FG_GRAY           ; vis RK 0 T_ROCK (seen only through blast breaches)
         .word GL_FLOOR|FG_WHITE         ; vis RK 1 T_FLOOR
-        .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined: ren_tile_cell)
+        .word '#'|FG_BWHITE             ; vis RK 2 T_WALL (unjoined)
         .word GL_DOOR|FG_BCYAN          ; vis RK 3 T_DOOR
         .word GL_DOOR_OPEN|FG_BCYAN     ; vis RK 4 T_DOOR_OPEN
         .word GL_STAIRS|A_STAIRS        ; vis RK 5 T_STAIRS

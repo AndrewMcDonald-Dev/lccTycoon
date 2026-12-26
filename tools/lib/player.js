@@ -24,7 +24,7 @@ class Player extends InterpreterPlus {
       this.outBuf += this.ansiTranslator.translate(String(m));
       if (this.outBuf.length > 65536) this.flush();
     };
-    this.prevCells = new Map();
+    this.prevCells = new display.DrawnCells();
     this.lastBlockAddr = null;
     this.inAltScreen = false;
     this._onResize = () => this.handleResize();
@@ -70,8 +70,8 @@ class Player extends InterpreterPlus {
   step() { return fastStep.call(this); }
 
   executeTRAP() {
+    if (far.isInserted(this.trapvec)) { far.execInserted(this); return; }
     switch (this.trapvec) {
-      case far.TRAP_FARCALL: case far.TRAP_FARJUMP: far.execFarTrap(this); return;
       case display.TRAP_PRESENT:
         try {
           this.lastBlockAddr = this.r[this.sr];

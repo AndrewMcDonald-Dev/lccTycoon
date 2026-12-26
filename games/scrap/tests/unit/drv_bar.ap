@@ -1,0 +1,9 @@
+; Test helper: ui_bar_ptr at a screen position, r0=row r1=col r2=value r3=max r4=width.
+drv_bar:
+        push r0
+        push lr
+        bl video_addr
+        bl ui_bar_ptr
+        pop lr
+        pop r0
+        ret

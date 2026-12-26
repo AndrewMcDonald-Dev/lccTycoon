@@ -1,0 +1,27 @@
+; Test helper: one cell of the st_depth band's tile set (render.ap ren_band).
+; ---- drv_tile_cell (r0=kind, r1=visible -> r0=cell) -----------------
+drv_tile_cell:
+        push r2
+        cmp r0, 0
+        brn drv_tc_l_blank
+        cmp r0, T_KIND_COUNT
+        brlt drv_tc_l_ok
+drv_tc_l_blank:
+        mov r0, G_SPACE
+        pop r2
+        ret
+drv_tc_l_ok:
+        push lr
+        mov r2, r0              ; kind (= its unjoined render kind)
+        bl ren_band
+        add r2, r2, r0
+        mov r0, RK_COUNT
+        add r2, r2, r0          ; fov block 1: visible
+        cmp r1, 0
+        brnz drv_tc_l_ld
+        add r2, r2, r0          ; fov block 2: remembered
+drv_tc_l_ld:
+        ldr r0, r2, 0
+        pop lr
+        pop r2
+        ret

@@ -56,15 +56,20 @@ treat them as the contract. Calling convention for every public routine (same as
   `.zero MAP_W*MAP_H`, `.word G_BLOCK|FG_GREEN`. Define before use (defs at top).
 - `.pstring "text"` — 2-chars-per-word packed NUL-terminated string, expanding to `.word`
   entries `(c0 << 8) | c1` (odd length ends with `(last << 8) | 0`, even length appends
-  `0x0000`; escapes `\n \r \t \\ \" \' \0`).
+  `0x0000`; escapes `\n \r \t \\ \" \' \0`). A reader can tell `.pstring` and `.string`
+  apart because a `.string` word has an empty high byte.
 - **Far references are automatic**: `bl`, `br*`, `ld`, `st`, `lea` whose target is beyond
-  PC-relative reach are rewritten into far forms (registers and flags preserved; costs a few
-  words — `build --verbose` lists them). You do *not* need pointer cells for reach any more.
+  PC-relative reach are rewritten into far forms (registers and flags preserved; `ld`/`st`
+  take one extra word and `lea` shares literal-pool words — `build --verbose` lists them).
+  You do not need pointer cells for reach.
   Immediates are still narrow: `mov` −256..255, `add/sub/cmp/and` −16..15, `ldr/str` offset
-  −32..31 → load bigger constants from a `.word` cell.
+  −32..31 → load larger 16-bit constants with `lea rX, CONST`.
+- **Library dead-code stripping**: the build omits `lib/` routines a game never refers to,
+  so including a library costs only what is used (a game's own unused routines stay).
 - Every error is reported at once as `file:line` with a `hint:` line.
 - Project ISA extensions (also in the lccplus-assembly skill): `present rN` (draw a display
-  block), `farcall`/`farjump` (inserted by the build).
+  block), `farcall`/`farjump`/`farld`/`farst`, and `pushm`/`popm`/`retm` register lists
+  (all inserted by the build).
 
 ## Time, frames and input
 
